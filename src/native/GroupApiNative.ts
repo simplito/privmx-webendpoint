@@ -16,7 +16,6 @@ import {
     Group,
     GroupSummary,
     GroupMemberToAdd,
-    ContainerPolicy,
     CipherRange,
     SpaceLogEntry,
     SequenceAppendResult,
@@ -178,7 +177,7 @@ export class GroupApiNative extends BaseNative {
             UserWithPubKey[],
             Uint8Array,
             Uint8Array,
-            ContainerPolicy | undefined,
+            GroupRulesUpdate | undefined,
             Uint8Array | undefined,
             string,
         ],
@@ -207,11 +206,6 @@ export class GroupApiNative extends BaseNative {
             this.api.lib.GroupApi_updateGroupPrivateMeta(taskId, ptr, args),
         );
     }
-    async updateGroupPolicy(ptr: number, args: [string, ContainerPolicy]): Promise<void> {
-        return this.runAsync<void>((taskId) =>
-            this.api.lib.GroupApi_updateGroupPolicy(taskId, ptr, args),
-        );
-    }
     async deleteGroup(ptr: number, args: [string]): Promise<void> {
         return this.runAsync<void>((taskId) =>
             this.api.lib.GroupApi_deleteGroup(taskId, ptr, args),
@@ -228,6 +222,11 @@ export class GroupApiNative extends BaseNative {
     async rotateGroupKey(ptr: number, args: [string]): Promise<number> {
         return this.runAsync<number>((taskId) =>
             this.api.lib.GroupApi_rotateGroupKey(taskId, ptr, args),
+        );
+    }
+    async cutHistory(ptr: number, args: [string]): Promise<number> {
+        return this.runAsync<number>((taskId) =>
+            this.api.lib.GroupApi_cutHistory(taskId, ptr, args),
         );
     }
     async deriveGroupId(ptr: number, args: [string, Uint8Array]): Promise<string> {

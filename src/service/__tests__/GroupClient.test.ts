@@ -21,8 +21,11 @@ const BY_ALICE = { expectedAuthor: "alice" };
 const seedOf = (path: Location) => new TextEncoder().encode(JSON.stringify(toNativePath(path).map((s) => [s.isId, [...s.value]])));
 const idOf = (kind: string, path: Location) => `${kind}:${new TextDecoder().decode(seedOf(path))}`;
 
+const DEFAULT_RULES = { addMembers: "managers", removeMembers: "managers", replaceMemberKeys: "managers", changeRoles: "managers", changeRules: "managers", changeVisibility: "managers", trimHistory: "nobody", editPublicMeta: "managers", editPrivateMeta: "managers" };
+const FROZEN = { ...DEFAULT_RULES, addMembers: "nobody", removeMembers: "nobody", changeRoles: "nobody", changeRules: "nobody" };
+
 function groupState(over: Record<string, unknown> = {}) {
-    return { contextId: CTX, groupId: "g", creator: "alice", users: ["bob"], managers: ["alice"], policy: {}, statusCode: 0, ...over };
+    return { contextId: CTX, groupId: "g", creator: "alice", users: ["bob"], managers: ["alice"], rules: DEFAULT_RULES, statusCode: 0, ...over };
 }
 
 /** A GroupApi that answers from `returns` and remembers every call. */
@@ -65,15 +68,15 @@ describe("GroupClient: creating", () => {
         ], { privateMeta: DATA });
         expect(created.groupId).toBe("made");
         expect(created.subject).toEqual(CHAT);
-        const [ctx, users, managers, publicMeta, privateMeta, policy, options] = api.createGroup.mock.lastCall!;
+        const [ctx, users, managers, publicMeta, privateMeta, rules, options] = api.createGroup.mock.lastCall!;
         expect([ctx, users, managers]).toEqual([CTX, [BOB], [ALICE]]);
         expect(publicMeta).toEqual(new Uint8Array(0));
         expect(privateMeta).toBe(DATA);
-        expect(policy).toBeUndefined();
+        expect(rules).toBeUndefined();
         expect(options).toEqual({ idSeed: seedOf(CHAT), visibleTo: "members" });
     });
 
-    it("create turns a taken subject into GROUP_ALREADY_EXISTS, and passes the rules as policy", async () => {
+    it("create turns a taken subject into GROUP_ALREADY_EXISTS, and passes the rules on", async () => {
         const taken = Object.assign(new Error("dup"), { name: "DuplicateResourceIdException", code: 0xe6138 });
         expect(await codeOf(setup({ createGroup: taken }).groups.create(CHAT, [{ user: ALICE, role: "manager" }]))).toBe(
             GroupErrorCode.GROUP_ALREADY_EXISTS,
@@ -82,21 +85,32 @@ describe("GroupClient: creating", () => {
         await expect(setup({ createGroup: other }).groups.create(CHAT, [])).rejects.toBe(other);
         const { groups, api } = setup({ createGroup: "g" });
         await groups.create(CHAT, [{ user: ALICE, role: "manager" }], {
-            rules: { addMembers: "user", removeMembers: "manager", updateMeta: "manager" },
+            rules: { addMembers: "members", trimHistory: "managers" },
             visibleTo: "context",
         });
-        expect(api.createGroup.mock.lastCall![5]).toEqual({ addMembers: "user", removeMembers: "manager", update: "manager" });
+        expect(api.createGroup.mock.lastCall![5]).toEqual({ addMembers: "members", trimHistory: "managers" });
         expect(api.createGroup.mock.lastCall![6].visibleTo).toBe("context");
         await expect(groups.create(CHAT, [{ user: ALICE, role: "admin" }])).rejects.toThrow(TypeError);
+    });
+
+    it("create takes a rules preset: team is the defaults, open lets members add members", async () => {
+        const { groups, api } = setup({ createGroup: "g" });
+        await groups.create(CHAT, [{ user: ALICE, role: "manager" }], { rules: "team" });
+        expect(api.createGroup.mock.lastCall![5]).toBeUndefined();
+        await groups.create(CHAT, [{ user: ALICE, role: "manager" }], { rules: "open" });
+        expect(api.createGroup.mock.lastCall![5]).toEqual({ addMembers: "members" });
+        await groups.createUnbound([{ user: ALICE, role: "manager" }], { rules: "open" });
+        expect(api.createGroup.mock.lastCall![5]).toEqual({ addMembers: "members" });
+        await expect(groups.create(CHAT, [], { rules: "closed" as never })).rejects.toThrow(TypeError);
     });
 
     it("createImmutable makes every member a manager and freezes the roster, the roles and the rules", async () => {
         const { groups, api } = setup({ createGroup: "dm" });
         await groups.createImmutable(CHAT, [ALICE, BOB]);
-        const [, users, managers, , , policy] = api.createGroup.mock.lastCall!;
+        const [, users, managers, , , rules] = api.createGroup.mock.lastCall!;
         expect(users).toEqual([]);
         expect(managers).toEqual([ALICE, BOB]);
-        expect(policy).toEqual({ addMembers: "none", removeMembers: "none", updatePolicy: "none" });
+        expect(rules).toEqual({ addMembers: "nobody", removeMembers: "nobody", changeRoles: "nobody", changeRules: "nobody" });
     });
 });
 
@@ -124,8 +138,7 @@ describe("GroupClient: opening", () => {
     });
 
     it("an immutable Group opens only for someone who names exactly its members", async () => {
-        const frozen = { addMembers: "none", removeMembers: "none", updatePolicy: "none" };
-        const fixed = groupState({ users: [], managers: ["alice", "bob"], policy: frozen });
+        const fixed = groupState({ users: [], managers: ["alice", "bob"], rules: FROZEN });
         const { groups } = setup({ getGroup: fixed });
         await expect(groups.open(CHAT, { immutableMembers: ["bob", "alice"] })).resolves.toBeDefined();
         for (const members of [["alice"], ["alice", "carol"], ["alice", "bob", "carol"]]) {
@@ -136,9 +149,9 @@ describe("GroupClient: opening", () => {
         expect(await codeOf(groups.open(CHAT, { createdBy: "alice", immutableMembers: ["alice", "bob"] } as never))).toBe("TypeError");
         // The right two users in a Group that is not frozen: somebody can still be added to it.
         for (const state of [
-            groupState({ users: [], managers: ["alice", "bob"], policy: { ...frozen, addMembers: "manager" } }),
-            groupState({ users: [], managers: ["alice", "bob"], policy: { ...frozen, updatePolicy: undefined } }),
-            groupState({ users: ["bob"], managers: ["alice"], policy: frozen }),
+            groupState({ users: [], managers: ["alice", "bob"], rules: { ...FROZEN, addMembers: "managers" } }),
+            groupState({ users: [], managers: ["alice", "bob"], rules: { ...FROZEN, changeRules: "members" } }),
+            groupState({ users: ["bob"], managers: ["alice"], rules: FROZEN }),
         ]) {
             expect(await codeOf(setup({ getGroup: state }).groups.open(CHAT, { immutableMembers: ["alice", "bob"] }))).toBe(
                 GroupErrorCode.GROUP_MEMBERSHIP_MISMATCH,
@@ -147,8 +160,7 @@ describe("GroupClient: opening", () => {
     });
 
     it("a Group whose state did not verify is refused before its roster or rules are looked at", async () => {
-        const frozen = { addMembers: "none", removeMembers: "none", updatePolicy: "none" };
-        const forged = groupState({ users: [], managers: ["alice", "bob"], policy: frozen, statusCode: GroupErrorCode.GROUP_HISTORY_FORK });
+        const forged = groupState({ users: [], managers: ["alice", "bob"], rules: FROZEN, statusCode: GroupErrorCode.GROUP_HISTORY_FORK });
         const { groups, api } = setup({ getGroup: forged, getGroups: [{ ok: true, group: forged }] });
         expect(await codeOf(groups.open(CHAT, { immutableMembers: ["alice", "bob"] }))).toBe(GroupErrorCode.GROUP_HISTORY_FORK);
         expect(await codeOf(groups.open(CHAT))).toBe(GroupErrorCode.GROUP_HISTORY_FORK);
@@ -206,8 +218,7 @@ describe("GroupClient: opening", () => {
     });
 
     it("openMany refuses immutableMembers next to createdBy or pinnedGroupId, item by item", async () => {
-        const frozen = { addMembers: "none", removeMembers: "none", updatePolicy: "none" };
-        const fixed = { ok: true, group: groupState({ users: [], managers: ["alice", "bob"], policy: frozen }) };
+        const fixed = { ok: true, group: groupState({ users: [], managers: ["alice", "bob"], rules: FROZEN }) };
         const { groups, api } = setup({ getGroups: [fixed, fixed, fixed] });
         const opened = await groups.openMany([
             { subject: CHAT, immutableMembers: ["alice", "bob"], createdBy: "alice" },
@@ -265,7 +276,7 @@ describe("Group: values at subject + place", () => {
         expect(api.decrypt).not.toHaveBeenCalled();
     });
 
-    it("a further reader named by subject is named with its creator, and the Group's signed policy must agree", async () => {
+    it("a further reader named by subject is named with its creator, and the Group's signed rules must agree", async () => {
         const key = (creator: string) => ({ groupId: "b", epoch: 1, pubKey: "PUB", creator });
         const { group, api } = await chat({ getGroupPublicKey: key("bob") });
         await group.encrypt(["discharge", id("d1")], DATA, {
@@ -291,7 +302,7 @@ describe("Group: values at subject + place", () => {
     });
 
     it("membership calls forward to the Group and return the epoch the core made", async () => {
-        const { group, api } = await chat({ removeGroupMembers: 2, replaceGroupMemberKeys: 3, rotateGroupKey: 4 });
+        const { group, api } = await chat({ removeGroupMembers: 2, replaceGroupMemberKeys: 3, rotateGroupKey: 4, cutHistory: 5 });
         await group.add([{ user: BOB, role: "user" }]);
         expect(api.addGroupMembers).toHaveBeenCalledWith(group.groupId, [{ user: BOB, role: "user" }]);
         await expect(group.remove(["bob"])).resolves.toBe(2);
@@ -299,8 +310,11 @@ describe("Group: values at subject + place", () => {
         await expect(group.rotateKey()).resolves.toBe(4);
         await group.setRoles([{ userId: "bob", role: "manager" }]);
         expect(api.setGroupRoles).toHaveBeenCalledWith(group.groupId, [{ userId: "bob", role: "manager" }]);
-        await group.updateRules({ addMembers: "user" });
-        expect(api.updateGroupRules).toHaveBeenCalledWith(group.groupId, { addMembers: "user" });
+        await group.updateRules({ addMembers: "members" });
+        expect(api.updateGroupRules).toHaveBeenCalledWith(group.groupId, { addMembers: "members" });
+        await expect(group.cutHistory()).resolves.toBe(5);
+        expect(api.cutHistory).toHaveBeenCalledWith(group.groupId);
+        await expect(group.rules()).resolves.toEqual(DEFAULT_RULES);
         await group.setVisibility("context");
         expect(api.setGroupVisibility).toHaveBeenCalledWith(group.groupId, "context");
     });

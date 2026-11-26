@@ -594,7 +594,6 @@ export interface GroupGrantWithKey {
  * @param {number} rosterVersion roster version; moves only on `addGroupMembers`/`removeGroupMembers`
  * @param {Uint8Array} publicMeta Group's public metadata
  * @param {Uint8Array} privateMeta Group's private metadata
- * @param {ContainerPolicy} policy Group's policies
  * @param {number} statusCode status code of retrieval and verification of the Group
  * @param {number} schemaVersion version of the Group data structure
  * @param {number} keyVersion epoch counter of the Group identity keypair, incremented on every member removal
@@ -615,31 +614,53 @@ export interface Group {
     rosterVersion: number;
     publicMeta: Uint8Array;
     privateMeta: Uint8Array;
-    policy: ContainerPolicy;
     statusCode: number;
     schemaVersion: number;
     keyVersion: number;
     /** Who beside the members may read the Group's identity key, roster and statements. The Bridge's own setting. */
     visibleTo: "members" | "context";
-    /** The Group's signed rules, resolved. Empty strings when the policy served did not verify. */
+    /** The Group's signed rules. Empty strings when the rules served do not parse. */
     rules: GroupRules;
     type?: string;
 }
 
+/** Who a Group rule allows: its managers, all its members, or nobody. */
+export type Who = "managers" | "members" | "nobody";
+
 /**
- * Who may change what in a Group, as the Group's signed statements bind it.
- * `updateMeta` is the policy's `update`; the other two follow it until set.
+ * Who may do what in a Group, as the Group's signed statements bind it. Every
+ * rule defaults to `"managers"`, except `trimHistory`, which defaults to
+ * `"nobody"`. An operation needs every rule it touches: adding a manager needs
+ * `addMembers` and `changeRoles`, removing one `removeMembers` and
+ * `changeRoles`.
+ *
+ * Fixed, with no rule: any member may rotate the Group key and renew its own
+ * leaf; nobody removes themselves (another member removes them); a Group that
+ * has managers keeps at least one; deleting a Group is the managers'. The
+ * creator holds no privilege of its own.
  */
 export interface GroupRules {
     /** Who may add members. */
-    addMembers: PolicyEntry;
-    /** Who may remove members or replace their keys. */
-    removeMembers: PolicyEntry;
-    /** Who may rewrite the Group's metadata. */
-    updateMeta: PolicyEntry;
+    addMembers: Who;
+    /** Who may remove members. */
+    removeMembers: Who;
+    /** Who may replace members' keys (`GroupApi.replaceGroupMemberKeys`). */
+    replaceMemberKeys: Who;
+    /** Who may grant or revoke the manager role. */
+    changeRoles: Who;
+    /** Who may change these rules (`GroupApi.updateGroupRules`). */
+    changeRules: Who;
+    /** Who may set the Group's visibility (`GroupApi.setGroupVisibility`). The visibility itself is not signed. */
+    changeVisibility: Who;
+    /** Who may cut the Group's history off (`GroupApi.cutHistory`); `"nobody"` by default. */
+    trimHistory: Who;
+    /** Who may rewrite the Group's public metadata. */
+    editPublicMeta: Who;
+    /** Who may rewrite the Group's private metadata. */
+    editPrivateMeta: Who;
 }
 
-/** The rules {@link GroupApi.updateGroupRules} changes; one left out stays as it is. */
+/** Rules for `GroupApi.createGroup` and `GroupApi.updateGroupRules`; one left out keeps its default or current value. */
 export type GroupRulesUpdate = Partial<GroupRules>;
 
 /** A member of a Group and the role {@link GroupApi.setGroupRoles} gives them. */
@@ -656,6 +677,7 @@ export type GroupLogKind =
     | "reseat"
     | "roles"
     | "rotate"
+    /** A change of the Group's rules. */
     | "policy"
     | "selfUpdate";
 
@@ -814,7 +836,7 @@ export interface GroupPublicKey {
     groupId: string;
     epoch: number;
     pubKey: string;
-    /** Who created the Group. Held to the Group's latest signed statement: its policy names the creator. */
+    /** Who created the Group. Held to the Group's latest signed statement: its rules name the creator. */
     creator: string;
 }
 
@@ -1001,7 +1023,7 @@ export interface SequenceMarkInfo {
 }
 
 /**
- * What a Group listing serves: identity, roster, epoch and policies. A page
+ * What a Group listing serves: identity, roster, epoch and rules. A page
  * deliberately carries no `publicMeta`/`privateMeta`, `schemaVersion` or
  * `statusCode` - nothing was decrypted or verified. Call `getGroup` for those.
  *
@@ -1023,7 +1045,8 @@ export interface GroupSummary {
     publicMetaVersion: number;
     privateMetaVersion: number;
     rosterVersion: number;
-    policy: ContainerPolicy;
+    /** The rules as the listing serves them, unverified (a listing carries no signed statement). Empty strings when they do not parse. */
+    rules: GroupRules;
     keyVersion: number;
     visibleTo: "members" | "context";
     type?: string;
@@ -1044,7 +1067,7 @@ export interface GroupSummary {
  * @param {number} keyVersion Group key epoch after the change
  * @param {string} changeKind which operation changed the Group: "created",
  *   "publicMetaUpdated", "privateMetaUpdated", "policyUpdated", "keyRotated",
- *   "memberAdded", "memberRemoved", "eraCut" or "archivePruned"
+ *   "memberAdded", "memberRemoved" or "eraCut" (a history cut, `GroupApi.cutHistory`)
  */
 export interface GroupChangedEventData {
     groupId: string;

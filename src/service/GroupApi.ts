@@ -27,7 +27,6 @@ import {
     GroupGrantWithKey,
     GroupSummary,
     GroupMemberToAdd,
-    ContainerPolicy,
     DecryptedEnvelope,
     DecryptedOutsiderEnvelope,
     DecryptedAnonymousEnvelope,
@@ -266,7 +265,7 @@ function fromNativeDetails(native: NativeDecryptResult["details"]): GroupErrorDe
  * A removal also changes the Group's identity key. `removeGroupMembers` mints a
  * new `keyVersion` and a new `groupPubKey` together, and it is the only call
  * that does: {@link addGroupMembers}, {@link updateGroupPublicMeta},
- * {@link updateGroupPrivateMeta} and {@link updateGroupPolicy} leave both
+ * {@link updateGroupPrivateMeta} and {@link updateGroupRules} leave both
  * alone, while {@link createGroup} mints the first. Anything that copied
  * `groupPubKey` - a grant, a link an outsider seals with - is holding a
  * superseded key afterwards, so re-read it from {@link getGroup} or let
@@ -361,8 +360,11 @@ export class GroupApi extends BaseApi {
      *   never place secrets here
      * @param {Uint8Array} privateMeta metadata encrypted client-side; only Group
      *   members can decrypt it
-     * @param {ContainerPolicy} [policies] fine-grained access rules overriding
-     *   the Context defaults
+     * @param {GroupRulesUpdate} [rules] who may do what in the Group, signed
+     *   into its state with the creator; a rule left out takes its default
+     *   (`"managers"`; `trimHistory` `"nobody"`). The creator must hold
+     *   `editPublicMeta` and `editPrivateMeta` under them, or it could not
+     *   write the Group's metadata.
      * @returns {string} ID of the new Group
      * @throws {NativeError} when the Context does not exist or a listed user is
      *   not registered in it
@@ -373,7 +375,7 @@ export class GroupApi extends BaseApi {
         managers: UserWithPubKey[],
         publicMeta: Uint8Array,
         privateMeta: Uint8Array,
-        policies?: ContainerPolicy,
+        rules?: GroupRulesUpdate,
         options?: { idSeed?: Uint8Array; visibleTo?: "members" | "context" },
     ): Promise<string> {
         return this.native.createGroup(this.servicePtr, [
@@ -382,7 +384,7 @@ export class GroupApi extends BaseApi {
             managers,
             publicMeta,
             privateMeta,
-            policies,
+            rules,
             options?.idSeed,
             options?.visibleTo ?? "members",
         ]);
@@ -407,6 +409,8 @@ export class GroupApi extends BaseApi {
      *     { user: { userId: "erin", pubKey: erinPubKey }, role: "manager" },
      * ]);
      * ```
+     *
+     * Allowed by the `addMembers` rule; adding a manager also needs `changeRoles`.
      *
      * @param {string} groupId ID of the Group, returned by {@link createGroup}
      * @param {GroupMemberToAdd[]} newMembers members to add, each with their
@@ -440,6 +444,11 @@ export class GroupApi extends BaseApi {
      * derived from the Group's own verified history, and metadata carries
      * through untouched.
      *
+     * Allowed by the `removeMembers` rule; removing a manager also needs
+     * `changeRoles`. Nobody removes themselves (the remover mints the key meant
+     * to exclude the leaver): another member does it. Refused when it would
+     * leave a Group that has managers with none.
+     *
      * @param {string} groupId ID of the Group, returned by {@link createGroup}
      * @param {string[]} userIds IDs of the members to remove
      * @returns {Promise<void>} resolves when the members have been removed and
@@ -454,7 +463,7 @@ export class GroupApi extends BaseApi {
     /**
      * Updates a Group's public (unencrypted) metadata, and nothing else.
      *
-     * Public metadata, private metadata and policies are three separate calls,
+     * Public metadata, private metadata and rules are three separate calls,
      * each with its own permission on the Bridge. This one cannot touch the
      * other two - the request it sends has no field to carry them in.
      *
@@ -463,6 +472,8 @@ export class GroupApi extends BaseApi {
      * a caller who loses the check has to re-read the Group and build the update
      * again. The version checked is `Group.publicMetaVersion` alone, so a
      * concurrent private-metadata write cannot make this one lose.
+     *
+     * Allowed by the `editPublicMeta` rule.
      *
      * @param {string} groupId ID of the Group to update
      * @param {Uint8Array} publicMeta new metadata stored unencrypted
@@ -485,7 +496,7 @@ export class GroupApi extends BaseApi {
      *
      * The counterpart of {@link updateGroupPublicMeta}, with its own permission
      * on the Bridge and its own version counter: the version checked is
-     * `Group.privateMetaVersion` alone.
+     * `Group.privateMetaVersion` alone. Allowed by the `editPrivateMeta` rule.
      *
      * @param {string} groupId ID of the Group to update
      * @param {Uint8Array} privateMeta new metadata encrypted client-side
@@ -504,30 +515,6 @@ export class GroupApi extends BaseApi {
     }
 
     /**
-     * Sets a Group's policies, and nothing else.
-     *
-     * Takes no version and performs no version check, unlike the two metadata
-     * calls: the policies live outside the Group's encrypted, signed metadata,
-     * so there is no counter for a caller to know and nothing for a reader to
-     * re-verify. Neither metadata version moves, and two callers racing here
-     * means the later write wins.
-     *
-     * Having a call of its own does **not** make the policy authenticated - it
-     * is held and enforced by the Bridge, covered by no signature.
-     *
-     * @param {string} groupId ID of the Group to update
-     * @param {ContainerPolicy} policies the Group's new policies; required, an
-     *   omitted policy would ask for nothing rather than leave the current one
-     *   alone
-     * @returns {Promise<void>} resolves when the policies have been set
-     * @throws {NativeError} when the Group does not exist or the user lacks
-     *   rights to update its policy
-     */
-    async updateGroupPolicy(groupId: string, policies: ContainerPolicy): Promise<void> {
-        return this.native.updateGroupPolicy(this.servicePtr, [groupId, policies]);
-    }
-
-    /**
      * Permanently deletes a Group. Containers it was granted access to keep
      * existing; the grant simply stops resolving.
      *
@@ -541,7 +528,7 @@ export class GroupApi extends BaseApi {
     }
 
     /**
-     * Fetches a single Group with its metadata, roster, epoch and policies.
+     * Fetches a single Group with its metadata, roster, epoch and rules.
      *
      * This is where a container grant comes from: `Group.groupPubKey` and
      * `Group.keyVersion` are the `groupPubKey` / `groupEpoch` of a
@@ -587,7 +574,7 @@ export class GroupApi extends BaseApi {
      * Lists the Groups of a Context that the user is a member of, one page at a
      * time.
      *
-     * A page carries identity, roster, epoch and policies only - no
+     * A page carries identity, roster, epoch and rules only - no
      * `publicMeta`/`privateMeta` and no verification status. Call
      * {@link getGroup} for those.
      *
@@ -902,7 +889,8 @@ export class GroupApi extends BaseApi {
 
     /**
      * Sets who beside the members may read the Group's identity key, roster and
-     * statements. A manager's call. Making a Group visible to the Context is
+     * statements. Allowed by the `changeVisibility` rule; the visibility itself
+     * is the Bridge's setting, not signed. Making a Group visible to the Context is
      * what lets someone outside it write to it with {@link encryptAsOutsider};
      * it also shows the roster to every user of the Context.
      */
@@ -923,7 +911,7 @@ export class GroupApi extends BaseApi {
      * ({@link Connection.useKeyContinuity}), accept the change first
      * ({@link Connection.acceptKeyChange}), after checking it is genuine.
      *
-     * Allowed by the `removeMembers` rule. The caller cannot be among `userIds`.
+     * Allowed by the `replaceMemberKeys` rule. The caller cannot be among `userIds`.
      *
      * @param {string} groupId ID of the Group
      * @param {string[]} userIds IDs of the members whose key is replaced
@@ -938,8 +926,8 @@ export class GroupApi extends BaseApi {
      * decides what the Bridge and the other members accept from somebody, not
      * what they can read.
      *
-     * Allowed by the `updatePolicy` rule (managers, by default). Refused when it
-     * would leave a Group that has managers with none.
+     * Allowed by the `changeRoles` rule. Refused when it would leave a Group
+     * that has managers with none.
      *
      * @param {string} groupId ID of the Group
      * @param {GroupRoleChange[]} changes the members and the role each takes
@@ -949,9 +937,14 @@ export class GroupApi extends BaseApi {
     }
 
     /**
-     * Changes who may add members, remove members and rewrite the Group's
-     * metadata, leaving the rest of the policy as it is. A signed commit like
-     * {@link updateGroupPolicy}, under the same rule.
+     * Changes the Group's rules ({@link GroupRules}), as a signed commit by a
+     * member the current rules allow `changeRules`. No key, epoch, roster or
+     * metadata version moves.
+     *
+     * Narrowing `editPublicMeta` or `editPrivateMeta` refuses a plane whose
+     * author loses the rule: this call carries it forward under the caller's
+     * name, and is refused before signing when the caller would lose that rule
+     * itself while such a plane exists.
      *
      * @param {string} groupId ID of the Group
      * @param {GroupRulesUpdate} rules the rules to change; one left out stays
@@ -986,11 +979,39 @@ export class GroupApi extends BaseApi {
     }
 
     /**
-     * Replaces the Group's key without changing its members.
+     * Replaces the Group's key without changing its members. Any member may
+     * rotate; content sealed before stays readable to the members.
      * @returns {number} the Group's epoch after the call
      */
     async rotateGroupKey(groupId: string): Promise<number> {
         return this.native.rotateGroupKey(this.servicePtr, [groupId]);
+    }
+
+    /**
+     * The forward-secrecy checkpoint: a rotation whose new epoch leaves no way
+     * down to the earlier ones. The Bridge then deletes the old epochs' keys
+     * it stores, so nobody can derive a key from before the cut, neither from
+     * the current keys nor from the server. Members keep only the keys already
+     * cached on their own devices; a member added later reads nothing from
+     * before the cut.
+     *
+     * Allowed by the `trimHistory` rule (`"nobody"` by default, so set it at
+     * creation or with {@link updateGroupRules}) together with `editPublicMeta`
+     * and `editPrivateMeta`: both metadata planes are carried up to the new
+     * epoch under the caller's name. Charged to the rotation budget like
+     * {@link rotateGroupKey}; containers granted to the Group go stale and are
+     * re-keyed on their next write.
+     *
+     * Every Space naming the Group is re-keyed afterwards, in this session.
+     * What does not complete is retried by this client's next call on the
+     * Group (in memory only); a Space left behind reads `keyIsStale` until
+     * someone rotates it.
+     *
+     * @param {string} groupId ID of the Group
+     * @returns {Promise<number>} the Group's key epoch after the cut
+     */
+    async cutHistory(groupId: string): Promise<number> {
+        return this.native.cutHistory(this.servicePtr, [groupId]);
     }
 
     // ── Files ──────────────────────────────────────────────────────────────

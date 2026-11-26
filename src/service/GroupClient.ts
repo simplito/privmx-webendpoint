@@ -54,7 +54,6 @@ import { GroupErrorCode } from "../native/NativeErrorCodes.js";
 import {
     GroupEventSelectorType,
     GroupEventType,
-    type ContainerPolicy,
     type DecryptedAnonymousEnvelope,
     type DecryptedEnvelope,
     type DecryptedOutsiderEnvelope,
@@ -149,11 +148,32 @@ export interface OpenItem {
 
 export type OpenOutcome = { ok: true; group: Group } | { ok: false; code: number };
 
+/**
+ * A named set of rules for a new Group. `"team"`: the defaults, managers run
+ * the Group. `"open"`: as `"team"`, but any member may add members.
+ */
+export type RulesPreset = "team" | "open";
+
 export interface CreateOptions {
     publicMeta?: Uint8Array;
     privateMeta?: Uint8Array;
-    rules?: GroupRules;
+    /** A preset, or the rules to set; a rule left out takes its default (see {@link GroupRules}). */
+    rules?: RulesPreset | GroupRulesUpdate;
     visibleTo?: "members" | "context";
+}
+
+const PRESETS: Record<RulesPreset, GroupRulesUpdate | undefined> = {
+    team: undefined,
+    open: { addMembers: "members" },
+};
+
+/** Nobody adds or removes members, changes roles or changes the rules: the core's immutable preset. */
+const IMMUTABLE: GroupRulesUpdate = { addMembers: "nobody", removeMembers: "nobody", changeRoles: "nobody", changeRules: "nobody" };
+
+function rulesOf(rules: CreateOptions["rules"]): GroupRulesUpdate | undefined {
+    if (typeof rules !== "string") return rules;
+    if (!(rules in PRESETS)) throw new TypeError(`no rules preset "${rules}"`);
+    return PRESETS[rules];
 }
 
 const EMPTY = new Uint8Array(0);
@@ -171,12 +191,7 @@ function join(subject: Subject | undefined, place: LocationOrNone | Place): Loca
 }
 
 function isImmutable(state: GroupState): boolean {
-    return (
-        state.users.length === 0 &&
-        state.policy.addMembers === "none" &&
-        state.policy.removeMembers === "none" &&
-        state.policy.updatePolicy === "none"
-    );
+    return (Object.keys(IMMUTABLE) as Array<keyof GroupRules>).every((rule) => state.rules[rule] === "nobody");
 }
 
 function isDuplicate(e: unknown): boolean {
@@ -219,7 +234,7 @@ class Core {
         return this.api.deriveGroupId(this.contextId, await this.api.encodePath(subject));
     }
 
-    /** The ID of the Group of `subject`, once its signed policy says `createdBy` made it. */
+    /** The ID of the Group of `subject`, once its signed rules say `createdBy` made it. */
     async groupOfSubject(named: GroupBySubject): Promise<string> {
         if (typeof named.createdBy !== "string" || named.createdBy.length === 0) {
             throw new TypeError("a Group named by its subject is named with the user who created it");
@@ -483,8 +498,39 @@ export class Group<P = Place> {
     updatePrivateMeta(meta: Uint8Array, version: number): Promise<void> {
         return this.core.api.updateGroupPrivateMeta(this.groupId, meta, version);
     }
+    /** @returns {Promise<GroupRules>} the Group's signed rules, as of now */
+    async rules(): Promise<GroupRules> {
+        return (await this.state()).rules;
+    }
+    /**
+     * Changes the rules named; the others stay. Needs `changeRules`.
+     * @param {GroupRulesUpdate} rules the rules to change
+     * @returns {Promise<void>} resolves once the signed change has landed
+     */
     updateRules(rules: GroupRulesUpdate): Promise<void> {
         return this.core.api.updateGroupRules(this.groupId, rules);
+    }
+    /**
+     * The forward-secrecy checkpoint. A key rotation that leaves no way back:
+     * afterwards nobody can derive a key of an epoch before the cut, from the
+     * current keys or from anything the Bridge stores. Members keep only what
+     * their own devices already cached; a member added later reads nothing
+     * written before it. Do it after removing someone whose past access must
+     * end with the device it is on, or on a schedule.
+     *
+     * Needs the `trimHistory` rule (`"nobody"` by default: grant it at
+     * creation or with {@link updateRules}) and `editPublicMeta` and
+     * `editPrivateMeta`, since both metadata planes are carried over to the
+     * new epoch under the caller's name.
+     *
+     * Every Space naming this Group is re-keyed onto the new epoch in this
+     * session; one that is not reads `keyIsStale` until someone rotates it.
+     * Containers granted to the Group re-key on their next write.
+     *
+     * @returns {Promise<number>} the new epoch
+     */
+    cutHistory(): Promise<number> {
+        return this.core.api.cutHistory(this.groupId);
     }
     /**
      * `"context"` lets every user of the Context read the Group's signed
@@ -719,8 +765,8 @@ export class GroupClient {
     private async make(
         subject: Subject | undefined,
         members: GroupMemberToAdd[],
+        rules: GroupRulesUpdate | undefined,
         opts: CreateOptions,
-        policy?: ContainerPolicy,
     ): Promise<string> {
         const users: UserWithPubKey[] = [];
         const managers: UserWithPubKey[] = [];
@@ -730,13 +776,6 @@ export class GroupClient {
             }
             (member.role === "manager" ? managers : users).push(member.user);
         }
-        const rules: ContainerPolicy | undefined =
-            policy ??
-            (opts.rules && {
-                addMembers: opts.rules.addMembers,
-                removeMembers: opts.rules.removeMembers,
-                update: opts.rules.updateMeta,
-            });
         try {
             return await this.core.api.createGroup(
                 this.core.contextId,
@@ -778,7 +817,7 @@ export class GroupClient {
      * knew the subject could have created a Group under it first.
      */
     async create(subject: Subject, members: GroupMemberToAdd[], opts: CreateOptions = {}): Promise<Group> {
-        return new Group(this.core, await this.make(subject, members, opts), subject);
+        return new Group(this.core, await this.make(subject, members, rulesOf(opts.rules), opts), subject);
     }
 
     private async check(item: OpenItem, state: GroupState): Promise<void> {
@@ -795,7 +834,7 @@ export class GroupClient {
         if (item.immutableMembers) {
             const held = [...state.managers].sort().join("\0");
             const expected = [...new Set(item.immutableMembers)].sort().join("\0");
-            if (!isImmutable(state) || held !== expected) {
+            if (!isImmutable(state) || state.users.length > 0 || held !== expected) {
                 throw new GroupClientError(
                     GroupErrorCode.GROUP_MEMBERSHIP_MISMATCH,
                     "not the immutable Group of exactly the expected users",
@@ -874,8 +913,7 @@ export class GroupClient {
      */
     async createImmutable(subject: Subject, users: UserWithPubKey[], opts: Omit<CreateOptions, "rules"> = {}): Promise<Group> {
         const members = users.map((user) => ({ user, role: "manager" }));
-        const frozen: ContainerPolicy = { addMembers: "none", removeMembers: "none", updatePolicy: "none" };
-        return new Group(this.core, await this.make(subject, members, opts, frozen), subject);
+        return new Group(this.core, await this.make(subject, members, IMMUTABLE, opts), subject);
     }
 
     /**
@@ -910,7 +948,7 @@ export class GroupClient {
      * Group has an entity after all.
      */
     async createUnbound(members: GroupMemberToAdd[], opts: CreateOptions = {}): Promise<Group<LocationOrNone>> {
-        return new Group<LocationOrNone>(this.core, await this.make(undefined, members, opts), undefined);
+        return new Group<LocationOrNone>(this.core, await this.make(undefined, members, rulesOf(opts.rules), opts), undefined);
     }
 
     /** Opens a Group by its ID, as it is. No check of who created it or which entity it serves. */
@@ -1046,7 +1084,7 @@ export class GroupClient {
      * is then about that Group.
      *
      * `homeCreatedBy` is who created that Group, checked against its signed
-     * policy: without it, "a member of the Group under this subject" could be
+     * rules: without it, "a member of the Group under this subject" could be
      * a member of a Group somebody else put there. Pass `null` only when you
      * do not rely on `senderIsMember` (the author is checked either way).
      */

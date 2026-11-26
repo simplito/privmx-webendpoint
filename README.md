@@ -293,8 +293,40 @@ changing one moves nothing anybody reads with:
 ```ts
 await groups.setGroupRoles(groupId, [{ userId: "dana", role: "manager" }]);
 
-// Who may add, remove, and rewrite metadata. Here: any member adds, managers remove.
-await groups.updateGroupRules(groupId, { addMembers: "user", removeMembers: "manager" });
+// Who may do what. Here: any member adds, managers may cut the history.
+await groups.updateGroupRules(groupId, { addMembers: "members", trimHistory: "managers" });
+```
+
+Each rule is `"managers"`, `"members"` or `"nobody"`, signed into the Group's
+history. Pass them to `createGroup` too (`GroupClient.create` also takes the
+presets `"team"`, all defaults, and `"open"`, where members add members):
+
+| Rule | Allows | Default |
+|---|---|---|
+| `addMembers` | adding members | managers |
+| `removeMembers` | removing members | managers |
+| `replaceMemberKeys` | `replaceGroupMemberKeys` | managers |
+| `changeRoles` | granting or revoking the manager role | managers |
+| `changeRules` | `updateGroupRules` | managers |
+| `changeVisibility` | `setGroupVisibility` | managers |
+| `trimHistory` | `cutHistory` | nobody |
+| `editPublicMeta` | `updateGroupPublicMeta` | managers |
+| `editPrivateMeta` | `updateGroupPrivateMeta` | managers |
+
+An operation needs every rule it touches: adding or removing a **manager** also
+needs `changeRoles`. Some things have no rule: any member may rotate the key
+and renew their own leaf, nobody removes themselves (another member does), and a
+Group with managers always keeps at least one. `createImmutable` sets
+`addMembers`, `removeMembers`, `changeRoles` and `changeRules` to `"nobody"`.
+
+**Cutting the history off.** `rotateGroupKey` keeps old content readable to the
+members. `cutHistory` is the forward-secrecy checkpoint: after it nobody can
+derive a key from before the cut, from the current keys or from the server, and
+a member added later reads nothing from before it. It needs `trimHistory`,
+`editPublicMeta` and `editPrivateMeta`, and re-keys every Space naming the Group:
+
+```ts
+const epoch = await groups.cutHistory(groupId);
 ```
 
 Every change above is a signed statement, and `getGroupLog` returns them all,
