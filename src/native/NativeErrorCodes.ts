@@ -379,6 +379,11 @@ export const GroupErrorCode = {
     GROUP_SUBJECT_REBOUND: 0xd0023,
     /** Cannot extract SpaceChangedEvent */
     CANNOT_EXTRACT_SPACE_CHANGED_EVENT: 0xd0024,
+    /**
+     * The Bridge's error 0x622B: the Group predates group rules and must be recreated. Raised in the
+     * `"Server"` scope (0xF000), so the full code is `0xF000622B`.
+     */
+    GROUP_RULES_UNSUPPORTED: 0xf000622b,
 } as const;
 
 /**
