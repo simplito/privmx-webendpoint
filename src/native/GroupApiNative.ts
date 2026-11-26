@@ -224,11 +224,6 @@ export class GroupApiNative extends BaseNative {
             this.api.lib.GroupApi_rotateGroupKey(taskId, ptr, args),
         );
     }
-    async cutHistory(ptr: number, args: [string]): Promise<number> {
-        return this.runAsync<number>((taskId) =>
-            this.api.lib.GroupApi_cutHistory(taskId, ptr, args),
-        );
-    }
     async deriveGroupId(ptr: number, args: [string, Uint8Array]): Promise<string> {
         return this.runAsync<string>((taskId) =>
             this.api.lib.GroupApi_deriveGroupId(taskId, ptr, args),

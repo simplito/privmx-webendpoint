@@ -21,7 +21,7 @@ const BY_ALICE = { expectedAuthor: "alice" };
 const seedOf = (path: Location) => new TextEncoder().encode(JSON.stringify(toNativePath(path).map((s) => [s.isId, [...s.value]])));
 const idOf = (kind: string, path: Location) => `${kind}:${new TextDecoder().decode(seedOf(path))}`;
 
-const DEFAULT_RULES = { addMembers: "managers", removeMembers: "managers", replaceMemberKeys: "managers", changeRoles: "managers", changeRules: "managers", changeVisibility: "managers", trimHistory: "nobody", editPublicMeta: "managers", editPrivateMeta: "managers" };
+const DEFAULT_RULES = { addMembers: "managers", removeMembers: "managers", replaceMemberKeys: "managers", changeRoles: "managers", changeRules: "managers", changeVisibility: "managers", editPublicMeta: "managers", editPrivateMeta: "managers" };
 const FROZEN = { ...DEFAULT_RULES, addMembers: "nobody", removeMembers: "nobody", changeRoles: "nobody", changeRules: "nobody" };
 
 function groupState(over: Record<string, unknown> = {}) {
@@ -85,10 +85,10 @@ describe("GroupClient: creating", () => {
         await expect(setup({ createGroup: other }).groups.create(CHAT, [])).rejects.toBe(other);
         const { groups, api } = setup({ createGroup: "g" });
         await groups.create(CHAT, [{ user: ALICE, role: "manager" }], {
-            rules: { addMembers: "members", trimHistory: "managers" },
+            rules: { addMembers: "members", changeVisibility: "members" },
             visibleTo: "context",
         });
-        expect(api.createGroup.mock.lastCall![5]).toEqual({ addMembers: "members", trimHistory: "managers" });
+        expect(api.createGroup.mock.lastCall![5]).toEqual({ addMembers: "members", changeVisibility: "members" });
         expect(api.createGroup.mock.lastCall![6].visibleTo).toBe("context");
         await expect(groups.create(CHAT, [{ user: ALICE, role: "admin" }])).rejects.toThrow(TypeError);
     });
@@ -312,7 +312,7 @@ describe("Group: values at subject + place", () => {
     });
 
     it("membership calls forward to the Group and return the epoch the core made", async () => {
-        const { group, api } = await chat({ removeGroupMembers: 2, replaceGroupMemberKeys: 3, rotateGroupKey: 4, cutHistory: 5 });
+        const { group, api } = await chat({ removeGroupMembers: 2, replaceGroupMemberKeys: 3, rotateGroupKey: 4 });
         await group.add([{ user: BOB, role: "user" }]);
         expect(api.addGroupMembers).toHaveBeenCalledWith(group.groupId, [{ user: BOB, role: "user" }]);
         await expect(group.remove(["bob"])).resolves.toBe(2);
@@ -322,8 +322,6 @@ describe("Group: values at subject + place", () => {
         expect(api.setGroupRoles).toHaveBeenCalledWith(group.groupId, [{ userId: "bob", role: "manager" }]);
         await group.updateRules({ addMembers: "members" });
         expect(api.updateGroupRules).toHaveBeenCalledWith(group.groupId, { addMembers: "members" });
-        await expect(group.cutHistory()).resolves.toBe(5);
-        expect(api.cutHistory).toHaveBeenCalledWith(group.groupId);
         await expect(group.rules()).resolves.toEqual(DEFAULT_RULES);
         await group.setVisibility("context");
         expect(api.setGroupVisibility).toHaveBeenCalledWith(group.groupId, "context");

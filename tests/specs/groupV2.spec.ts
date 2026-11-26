@@ -180,66 +180,6 @@ test.describe("GroupApiV2", () => {
         ]);
     });
 
-    test("A history cut: a member added after it reads nothing from before, the members read what follows", async ({
-        page,
-        backend,
-        cli,
-    }) => {
-        const args = argsOf(backend, await setupUsers(page, cli));
-        const r = await page.evaluate(async ({ bridgeUrl, solutionId, contextId, users }) => {
-            const lib = (window as any).PrivmxWebEndpoint;
-            const { id, GroupErrorCode } = lib;
-            const enc = new TextEncoder();
-            const dec = new TextDecoder();
-            const u = (x: { id: string; pubKey: string }) => ({ userId: x.id, pubKey: x.pubKey });
-            const codeOf = (p: Promise<unknown>) => p.then(() => 0, (e: any) => e?.code ?? String(e));
-            const connect = async (x: { privKey: string }) => {
-                const conn = await lib.Endpoint.connect(x.privKey, solutionId, bridgeUrl);
-                return lib.Endpoint.createGroupApi(conn);
-            };
-            const api1 = await connect(users.u1);
-            const groupId = await api1.createGroup(
-                contextId,
-                [u(users.u2)],
-                [u(users.u1)],
-                enc.encode("pub"),
-                enc.encode("priv"),
-                { trimHistory: "managers" },
-            );
-            const at = (m: string) => ["chat-app", "message", id(m)];
-            const before = await api1.encrypt(groupId, at("m1"), enc.encode("before"));
-            const epoch = await api1.cutHistory(groupId);
-            const after = await api1.encrypt(groupId, at("m2"), enc.encode("after"));
-            await api1.addGroupMembers(groupId, [{ user: u(users.u3), role: "user" }]);
-
-            const api2 = await connect(users.u2);
-            const api3 = await connect(users.u3);
-            const read = async (api: any, m: string, envelope: Uint8Array) =>
-                dec.decode((await api.decrypt(groupId, at(m), envelope, { expectedAuthor: users.u1.id })).data);
-            return {
-                epoch,
-                rules: (await api1.getGroup(groupId)).rules.trimHistory,
-                memberReadsAfter: await read(api2, "m2", after),
-                newcomerReadsAfter: await read(api3, "m2", after),
-                newcomerReadsBefore: await codeOf(read(api3, "m1", before)),
-                // Without trimHistory nobody may cut: the default.
-                refused: await codeOf(
-                    api1
-                        .createGroup(contextId, [], [u(users.u1)], enc.encode(""), enc.encode(""))
-                        .then((g: string) => api1.cutHistory(g)),
-                ),
-                codes: { unauthorized: GroupErrorCode.GROUP_UNAUTHORIZED_SIGNER },
-            };
-        }, args);
-
-        expect(r.epoch).toEqual(2);
-        expect(r.rules).toEqual("managers");
-        expect(r.memberReadsAfter).toEqual("after");
-        expect(r.newcomerReadsAfter).toEqual("after");
-        expect(r.newcomerReadsBefore).not.toEqual(0);
-        expect(r.refused).toEqual(r.codes.unauthorized);
-    });
-
     test("A file as a stream: any size, a range, and a rewritten chunk is refused", async ({
         page,
         backend,

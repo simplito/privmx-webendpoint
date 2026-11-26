@@ -262,9 +262,11 @@ function fromNativeDetails(native: NativeDecryptResult["details"]): GroupErrorDe
  * Remove people in one batch rather than one call per person: the epoch moves
  * once either way.
  *
- * A removal also changes the Group's identity key. `removeGroupMembers` mints a
- * new `keyVersion` and a new `groupPubKey` together, and it is the only call
- * that does: {@link addGroupMembers}, {@link updateGroupPublicMeta},
+ * A removal also changes the Group's identity key: it mints a new
+ * `keyVersion` and a new `groupPubKey` together. So do {@link rotateGroupKey},
+ * {@link replaceGroupMemberKeys}, and a removal by a member who lost the
+ * current key (which abandons the history). {@link addGroupMembers},
+ * {@link setGroupRoles}, {@link updateGroupPublicMeta},
  * {@link updateGroupPrivateMeta} and {@link updateGroupRules} leave both
  * alone, while {@link createGroup} mints the first. Anything that copied
  * `groupPubKey` - a grant, a link an outsider seals with - is holding a
@@ -301,13 +303,14 @@ function fromNativeDetails(native: NativeDecryptResult["details"]): GroupErrorDe
  * user downloads. Neither reveals anything to whoever holds it.
  *
  * ```ts
- * const sealed = await groups.encrypt(groupId, new TextEncoder().encode("ship it"));
- * await myBucket.put(key, sealed);                    // your storage, your rules
+ * const at = ["my-app", "note", id(noteId)];          // where the value lives
+ * const sealed = await groups.encrypt(groupId, at, new TextEncoder().encode("ship it"));
+ * await myBucket.put(noteId, { sealed, author: myUserId }); // your storage, your rules
  *
- * const opened = await groups.decrypt(await myBucket.get(key));
- * if (opened.type === Types.EnvelopeType.ENVELOPE_FROM_MEMBER) {
- *     console.log("signed by", opened.authorPubKey);
- * }
+ * const row = await myBucket.get(noteId);
+ * // Opens only at `at`, and only if `row.author` wrote it; anything else throws.
+ * const opened = await groups.decrypt(groupId, at, row.sealed, { expectedAuthor: row.author });
+ * console.log(new TextDecoder().decode(opened.data), "by", opened.author.userId);
  * ```
  *
  * ## Live notifications
@@ -362,7 +365,7 @@ export class GroupApi extends BaseApi {
      *   members can decrypt it
      * @param {GroupRulesUpdate} [rules] who may do what in the Group, signed
      *   into its state with the creator; a rule left out takes its default
-     *   (`"managers"`; `trimHistory` `"nobody"`). The creator must hold
+     *   (`"managers"`). The creator must hold
      *   `editPublicMeta` and `editPrivateMeta` under them, or it could not
      *   write the Group's metadata.
      * @returns {string} ID of the new Group
@@ -451,9 +454,9 @@ export class GroupApi extends BaseApi {
      *
      * A caller that has lost the Group's current key (its own leaf does not
      * open) still gets the call through, but abandons the Group's history for
-     * every member. That needs, beside the call's own rule, `trimHistory` or
-     * `changeRules`, and both `editPublicMeta` and `editPrivateMeta`; without
-     * them it is refused before anything is sent
+     * every member. That needs, beside the call's own rule, `changeRules`,
+     * `editPublicMeta` and `editPrivateMeta`; without them it is refused
+     * before anything is sent
      * (`GroupErrorCode.GROUP_UNAUTHORIZED_SIGNER`). Recover the key first
      * ({@link Connection.renewIdentity} when your identity key changed and the
      * previous one is at hand), or leave the call to a member who still holds
@@ -583,8 +586,8 @@ export class GroupApi extends BaseApi {
      * Lists the Groups of a Context that the user is a member of, one page at a
      * time.
      *
-     * A page carries identity, roster, epoch and rules only - no
-     * `publicMeta`/`privateMeta` and no verification status. Call
+     * A page carries identity, version counters, epoch and rules only - no
+     * roster, no `publicMeta`/`privateMeta` and no verification status. Call
      * {@link getGroup} for those.
      *
      * @param {string} contextId ID of the Context to enumerate
@@ -924,9 +927,9 @@ export class GroupApi extends BaseApi {
      *
      * A caller that has lost the Group's current key (its own leaf does not
      * open) still gets the call through, but abandons the Group's history for
-     * every member. That needs, beside the call's own rule, `trimHistory` or
-     * `changeRules`, and both `editPublicMeta` and `editPrivateMeta`; without
-     * them it is refused before anything is sent
+     * every member. That needs, beside the call's own rule, `changeRules`,
+     * `editPublicMeta` and `editPrivateMeta`; without them it is refused
+     * before anything is sent
      * (`GroupErrorCode.GROUP_UNAUTHORIZED_SIGNER`). Recover the key first
      * ({@link Connection.renewIdentity} when your identity key changed and the
      * previous one is at hand), or leave the call to a member who still holds
@@ -1006,33 +1009,6 @@ export class GroupApi extends BaseApi {
         return this.native.rotateGroupKey(this.servicePtr, [groupId]);
     }
 
-    /**
-     * The forward-secrecy checkpoint: a rotation whose new epoch leaves no way
-     * down to the earlier ones. The Bridge then deletes the old epochs' keys
-     * it stores, so nobody can derive a key from before the cut, neither from
-     * the current keys nor from anything the Bridge still stores; against a
-     * Bridge that kept copies it depends on the Bridge deleting them. Members keep only the keys already
-     * cached on their own devices; a member added later reads nothing from
-     * before the cut.
-     *
-     * Allowed by the `trimHistory` rule (`"nobody"` by default, so set it at
-     * creation or with {@link updateGroupRules}) together with `editPublicMeta`
-     * and `editPrivateMeta`: both metadata planes are carried up to the new
-     * epoch under the caller's name. Charged to the rotation budget like
-     * {@link rotateGroupKey}; containers granted to the Group go stale and are
-     * re-keyed on their next write.
-     *
-     * Every Space naming the Group is re-keyed afterwards, in this session.
-     * What does not complete is retried by this client's next call on the
-     * Group (in memory only); a Space left behind reads `keyIsStale` until
-     * someone rotates it.
-     *
-     * @param {string} groupId ID of the Group
-     * @returns {Promise<number>} the Group's key epoch after the cut
-     */
-    async cutHistory(groupId: string): Promise<number> {
-        return this.native.cutHistory(this.servicePtr, [groupId]);
-    }
 
     // ── Files ──────────────────────────────────────────────────────────────
     //
@@ -1458,8 +1434,6 @@ export class GroupApi extends BaseApi {
             selectorId,
         ]);
     }
-
-    // --- files, as streams ------------------------------------------------
 
     // ── Spaces: one key for several Groups ─────────────────────────────────
     //

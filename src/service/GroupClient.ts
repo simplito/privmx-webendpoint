@@ -511,29 +511,6 @@ export class Group<P = Place> {
         return this.core.api.updateGroupRules(this.groupId, rules);
     }
     /**
-     * The forward-secrecy checkpoint. A key rotation that leaves no way back:
-     * afterwards nobody can derive a key of an epoch before the cut, from the
-     * current keys or from anything the Bridge still stores (against a Bridge
-     * that kept copies, it depends on the Bridge deleting them). Members keep only what
-     * their own devices already cached; a member added later reads nothing
-     * written before it. Do it after removing someone whose past access must
-     * end with the device it is on, or on a schedule.
-     *
-     * Needs the `trimHistory` rule (`"nobody"` by default: grant it at
-     * creation or with {@link updateRules}) and `editPublicMeta` and
-     * `editPrivateMeta`, since both metadata planes are carried over to the
-     * new epoch under the caller's name.
-     *
-     * Every Space naming this Group is re-keyed onto the new epoch in this
-     * session; one that is not reads `keyIsStale` until someone rotates it.
-     * Containers granted to the Group re-key on their next write.
-     *
-     * @returns {Promise<number>} the new epoch
-     */
-    cutHistory(): Promise<number> {
-        return this.core.api.cutHistory(this.groupId);
-    }
-    /**
      * `"context"` lets every user of the Context read the Group's signed
      * history: its whole membership, past members included. Going back to
      * `"members"` later does not take back what was read.

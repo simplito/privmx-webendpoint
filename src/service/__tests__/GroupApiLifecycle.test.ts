@@ -15,7 +15,7 @@ const PTR = 7;
 
 function setup(returns: Record<string, unknown> = {}) {
     const native: Record<string, Mock> = {};
-    for (const m of ["replaceGroupMemberKeys", "setGroupRoles", "updateGroupRules", "getGroupLog", "cutHistory"]) {
+    for (const m of ["replaceGroupMemberKeys", "setGroupRoles", "updateGroupRules", "getGroupLog"]) {
         native[m] = vi.fn().mockResolvedValue(returns[m]);
     }
     return { api: new GroupApi(native as unknown as GroupApiNative, PTR), native };
@@ -26,12 +26,6 @@ describe("GroupApi roster calls", () => {
         const { api, native } = setup({ replaceGroupMemberKeys: 5 });
         await expect(api.replaceGroupMemberKeys("g1", ["bob"])).resolves.toBe(5);
         expect(native.replaceGroupMemberKeys).toHaveBeenCalledWith(PTR, ["g1", ["bob"]]);
-    });
-
-    it("cutHistory forwards the Group and returns the epoch it made", async () => {
-        const { api, native } = setup({ cutHistory: 9 });
-        await expect(api.cutHistory("g1")).resolves.toBe(9);
-        expect(native.cutHistory).toHaveBeenCalledWith(PTR, ["g1"]);
     });
 
     it("setGroupRoles forwards each member with its role", async () => {

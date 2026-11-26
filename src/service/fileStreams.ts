@@ -343,7 +343,7 @@ export class GroupFileSealer extends TransformStream<Uint8Array, Uint8Array> {
     readonly envelope: Promise<Uint8Array>;
 
     /**
-     * Built by {@link sealGroupFile} or {@link sealGroupFileAnonymously}.
+     * Built by {@link sealGroupFile}, which every `GroupApi.sealFile...` call uses.
      * @internal
      */
     constructor(begin: Promise<number>, api: GroupFileApi) {

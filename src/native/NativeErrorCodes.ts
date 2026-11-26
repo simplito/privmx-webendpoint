@@ -327,7 +327,7 @@ export const GroupErrorCode = {
     GROUP_PUBLIC_DATA_MISMATCH: 0xd0009,
     /** Failed group data integrity check */
     GROUP_DATA_INTEGRITY: 0xd000a,
-    /** Group version chain link broken (G1) */
+    /** Reserved: no longer thrown (was "Group version chain link broken"). Kept so the code is never reused. */
     GROUP_CHAIN_BROKEN: 0xd000b,
     /** Group version signer was not an authorized manager (G2) */
     GROUP_UNAUTHORIZED_SIGNER: 0xd000c,

@@ -248,7 +248,7 @@ console.log(group.keyVersion, group.users);              // 1, ["alice", "bob"]
 `getGroup` also gives you `groupPubKey`, the Group's public key. You need it to
 grant the Group to a container, and to let outsiders encrypt for it.
 
-`listGroups(contextId, pagingQuery)` lists them. A listing page carries no
+`listGroups(contextId, pagingQuery)` lists them. A listing page carries no roster and no
 metadata, because your app decrypted nothing to build it, so read your tag from
 `getGroup`.
 
@@ -293,11 +293,11 @@ changing one moves nothing anybody reads with:
 ```ts
 await groups.setGroupRoles(groupId, [{ userId: "dana", role: "manager" }]);
 
-// Who may do what. Here: any member adds, managers may cut the history.
-await groups.updateGroupRules(groupId, { addMembers: "members", trimHistory: "managers" });
+// Who may do what. Here: any member adds members.
+await groups.updateGroupRules(groupId, { addMembers: "members" });
 ```
 
-Each rule is `"managers"`, `"members"` or `"nobody"`, signed into the Group's
+There are eight rules. Each is `"managers"`, `"members"` or `"nobody"`, signed into the Group's
 history. Pass them to `createGroup` too (`GroupClient.create` also takes the
 presets `"team"`, all defaults, and `"open"`, where members add members):
 
@@ -309,7 +309,6 @@ presets `"team"`, all defaults, and `"open"`, where members add members):
 | `changeRoles` | granting or revoking the manager role | managers |
 | `changeRules` | `updateGroupRules` | managers |
 | `changeVisibility` | `setGroupVisibility` | managers |
-| `trimHistory` | `cutHistory` | nobody |
 | `editPublicMeta` | `updateGroupPublicMeta` | managers |
 | `editPrivateMeta` | `updateGroupPrivateMeta` | managers |
 
@@ -319,16 +318,10 @@ and renew their own leaf, nobody removes themselves (another member does), and a
 Group with managers always keeps at least one. `createImmutable` sets
 `addMembers`, `removeMembers`, `changeRoles` and `changeRules` to `"nobody"`.
 
-**Cutting the history off.** `rotateGroupKey` keeps old content readable to the
-members. `cutHistory` is the forward-secrecy checkpoint: after it nobody can
-derive a key from before the cut, from the current keys or from anything the
-Bridge still stores; forward secrecy against a Bridge that kept copies depends
-on it deleting them. A member added later reads nothing from before the cut. It needs `trimHistory`,
-`editPublicMeta` and `editPrivateMeta`, and re-keys every Space naming the Group:
-
-```ts
-const epoch = await groups.cutHistory(groupId);
-```
+A member who lost the Group's current key can still remove someone, but that
+abandons the Group's history for everyone and needs `changeRules`,
+`editPublicMeta` and `editPrivateMeta` beside `removeMembers`. Without them the
+call is refused: recover the key (`renewIdentity`) or leave it to another member.
 
 Every change above is a signed statement, and `getGroupLog` returns them all,
 verified from the Group's creation:

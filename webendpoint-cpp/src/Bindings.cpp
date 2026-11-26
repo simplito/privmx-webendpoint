@@ -84,7 +84,6 @@ EMSCRIPTEN_BINDINGS(webendpoint) {
     BINDING_FUNCTION(GroupApi, buildSubscriptionQuery)
     BINDING_FUNCTION(GroupApi, buildCustomEventSubscriptionQuery)
     BINDING_FUNCTION(GroupApi, rotateGroupKey)
-    BINDING_FUNCTION(GroupApi, cutHistory)
     BINDING_FUNCTION(GroupApi, decryptMany)
     BINDING_FUNCTION(GroupApi, encryptAsOutsider)
     BINDING_FUNCTION(GroupApi, decryptFromOutsider)

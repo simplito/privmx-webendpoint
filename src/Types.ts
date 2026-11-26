@@ -596,7 +596,8 @@ export interface GroupGrantWithKey {
  * @param {Uint8Array} privateMeta Group's private metadata
  * @param {number} statusCode status code of retrieval and verification of the Group
  * @param {number} schemaVersion version of the Group data structure
- * @param {number} keyVersion epoch counter of the Group identity keypair, incremented on every member removal
+ * @param {number} keyVersion epoch counter of the Group identity keypair, incremented by every removal,
+ *   key rotation and member-key replacement (and when a removal abandons the history)
  * @param {string} type optional type tag
  */
 export interface Group {
@@ -629,8 +630,7 @@ export type Who = "managers" | "members" | "nobody";
 
 /**
  * Who may do what in a Group, as the Group's signed statements bind it. Every
- * rule defaults to `"managers"`, except `trimHistory`, which defaults to
- * `"nobody"`. An operation needs every rule it touches: adding a manager needs
+ * rule defaults to `"managers"`. An operation needs every rule it touches: adding a manager needs
  * `addMembers` and `changeRoles`, removing one `removeMembers` and
  * `changeRoles`.
  *
@@ -652,8 +652,6 @@ export interface GroupRules {
     changeRules: Who;
     /** Who may set the Group's visibility (`GroupApi.setGroupVisibility`). The visibility itself is not signed. */
     changeVisibility: Who;
-    /** Who may cut the Group's history off (`GroupApi.cutHistory`); `"nobody"` by default. */
-    trimHistory: Who;
     /** Who may rewrite the Group's public metadata. */
     editPublicMeta: Who;
     /** Who may rewrite the Group's private metadata. */
@@ -719,19 +717,6 @@ export interface GroupLogEntry {
 export interface GroupMemberToAdd {
     user: UserWithPubKey;
     role: string;
-}
-
-/**
- * Which of a Group's keys sealed an envelope, and therefore what its author
- * field is worth.
- */
-export enum EnvelopeType {
-    /** Sealed with the Group's symmetric data key by a member, and signed by them. */
-    ENVELOPE_FROM_MEMBER = 1,
-    /** Sealed to the Group's identity public key by an outsider using a throwaway keypair. Unattributable. */
-    ENVELOPE_ANONYMOUS = 2,
-    /** Sealed to the Group's identity public key by someone who is not a member, and signed by them. */
-    ENVELOPE_FROM_OUTSIDER = 3,
 }
 
 /** The verified author of a member's envelope. */
@@ -1023,12 +1008,10 @@ export interface SequenceMarkInfo {
 }
 
 /**
- * What a Group listing serves: identity, roster, epoch and rules. A page
- * deliberately carries no `publicMeta`/`privateMeta`, `schemaVersion` or
- * `statusCode` - nothing was decrypted or verified. Call `getGroup` for those.
- *
- * As on {@link Group}, `users` and `managers` are separate lists and the full
- * roster is their union.
+ * What a Group listing serves: identity, version counters, epoch and rules. A
+ * page deliberately carries no roster (`users`/`managers`), no
+ * `publicMeta`/`privateMeta`, `schemaVersion` or `statusCode` - nothing was
+ * decrypted or verified. Call `getGroup` for those.
  *
  * @type {GroupSummary}
  */
@@ -1040,8 +1023,6 @@ export interface GroupSummary {
     creator: string;
     lastModificationDate: number;
     lastModifier: string;
-    users: string[];
-    managers: string[];
     publicMetaVersion: number;
     privateMetaVersion: number;
     rosterVersion: number;
@@ -1067,7 +1048,7 @@ export interface GroupSummary {
  * @param {number} keyVersion Group key epoch after the change
  * @param {string} changeKind which operation changed the Group: "created",
  *   "publicMetaUpdated", "privateMetaUpdated", "policyUpdated", "keyRotated",
- *   "memberAdded", "memberRemoved" or "eraCut" (a history cut, `GroupApi.cutHistory`)
+ *   "memberAdded", "memberRemoved" or "eraCut" (the history was abandoned)
  */
 export interface GroupChangedEventData {
     groupId: string;
