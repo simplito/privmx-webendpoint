@@ -1452,7 +1452,7 @@ export class GroupApi extends BaseApi {
     // by the core; the Bridge cannot add a recipient or plant a key.
 
     /**
-     * Public and private metadata are capped at 64 KiB each.
+     * Public and private metadata are capped at 64 KiB of content per plane.
      *
      * @param {SpaceRecipient[]} recipients the Groups and users the key is wrapped for; the caller must be
      *   among them as a manager, themselves or through a Group
@@ -1529,7 +1529,7 @@ export class GroupApi extends BaseApi {
 
     /**
      * @param {string} spaceId the Space
-     * @param {Uint8Array} meta at most 64 KiB
+     * @param {Uint8Array} meta at most 64 KiB of content
      * @param {number} version the current `publicMetaVersion`
      * @returns {Promise<void>} resolves once it is written
      */
@@ -1539,7 +1539,7 @@ export class GroupApi extends BaseApi {
 
     /**
      * @param {string} spaceId the Space
-     * @param {Uint8Array} meta at most 64 KiB
+     * @param {Uint8Array} meta at most 64 KiB of content
      * @param {number} version the current `privateMetaVersion`
      * @returns {Promise<void>} resolves once it is written
      */

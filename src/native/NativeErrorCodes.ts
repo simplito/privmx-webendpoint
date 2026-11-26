@@ -391,7 +391,8 @@ export const GroupErrorCode = {
     SPACE_ROTATION_RATE_LIMIT: 0xf000622c,
     /**
      * The Bridge's error 0x622D (Server scope): too many Groups in one batch read. Used internally by the
-     * core's Group prefetch, which splits the batch; an app should not see it.
+     * core's Group prefetch, which then reads each Group it did not get one by one (`groupGet`); an app
+     * should not see it.
      */
     GROUP_BATCH_SIZE_EXCEEDED: 0xf000622d,
 } as const;
