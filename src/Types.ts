@@ -801,7 +801,7 @@ export interface GroupErrorDetails {
     userId?: string;
     pubKey?: string;
     /** On a wrong kind of envelope. */
-    envelopeKind?: "member" | "outsider" | "anonymous" | "shared" | "space";
+    envelopeKind?: "member" | "outsider" | "anonymous" | "space";
 }
 
 /** One result of {@link GroupApi.decryptMany}. `code` is a `GroupErrorCode` (or another `NativeError` code). */

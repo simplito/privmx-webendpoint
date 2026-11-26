@@ -185,7 +185,6 @@ function fromNativeDetails(native: NativeDecryptResult["details"]): GroupErrorDe
         native?.envelopeKind === "member" ||
         native?.envelopeKind === "outsider" ||
         native?.envelopeKind === "anonymous" ||
-        native?.envelopeKind === "shared" ||
         native?.envelopeKind === "space"
     ) {
         details.envelopeKind = native.envelopeKind;
@@ -368,6 +367,9 @@ export class GroupApi extends BaseApi {
      *   (`"managers"`). The creator must hold
      *   `editPublicMeta` and `editPrivateMeta` under them, or it could not
      *   write the Group's metadata.
+     * @param {object} [options] `idSeed` derives the Group's ID from a seed;
+     *   `visibleTo: "context"` needs the `changeVisibility` rule and the
+     *   Context's `context/groupSetVisibility` ACL
      * @returns {string} ID of the new Group
      * @throws {NativeError} when the Context does not exist or a listed user is
      *   not registered in it
@@ -1009,7 +1011,6 @@ export class GroupApi extends BaseApi {
         return this.native.rotateGroupKey(this.servicePtr, [groupId]);
     }
 
-
     // ── Files ──────────────────────────────────────────────────────────────
     //
     // A file comes out as two things: the ciphertext, which `encryptFileChunk`
@@ -1299,6 +1300,9 @@ export class GroupApi extends BaseApi {
     /**
      * Checks a checkpoint or a close against the items read.
      *
+     * After a refused mark, reading goes on from the mark's position, so items
+     * already read may come again: de-duplicate them by `index`.
+     *
      * @throws {NativeError} `GroupErrorCode.ENVELOPE_SEQUENCE_ORDER` when an item was missing or forged;
      *   reading may go on, and the next mark attests what follows this one
      */
@@ -1448,9 +1452,12 @@ export class GroupApi extends BaseApi {
     // by the core; the Bridge cannot add a recipient or plant a key.
 
     /**
+     * Public and private metadata are capped at 64 KiB each.
+     *
      * @param {SpaceRecipient[]} recipients the Groups and users the key is wrapped for; the caller must be
      *   among them as a manager, themselves or through a Group
-     * @param {Uint8Array} [idSeed] when set, the Space's ID is `deriveSpaceId(contextId, idSeed)` instead of random
+     * @param {Uint8Array} [idSeed] when set, the Space's ID is `deriveSpaceId(contextId, idSeed)` instead of
+     *   random. The ID of a deleted Space is never free again: creating it fails with `DUPLICATE_RESOURCE_ID`
      * @returns {string} the Space's ID
      */
     async createSpace(
@@ -1485,6 +1492,11 @@ export class GroupApi extends BaseApi {
         };
     }
 
+    /**
+     * Its ID is never reused: a new Space under the same seed fails with `DUPLICATE_RESOURCE_ID`.
+     * @param {string} spaceId the Space to delete
+     * @returns {Promise<void>} resolves once it is deleted
+     */
     async deleteSpace(spaceId: string): Promise<void> {
         return this.native.deleteSpace(this.servicePtr, [spaceId]);
     }
@@ -1508,21 +1520,45 @@ export class GroupApi extends BaseApi {
     /**
      * Makes a new key, wrapped for every recipient's current key, and returns its version.
      *
-     * @throws {NativeError} `GroupErrorCode.SPACE_RECIPIENT_UNAVAILABLE` when the caller cannot see a recipient Group's key
+     * @throws {NativeError} `GroupErrorCode.SPACE_RECIPIENT_UNAVAILABLE` when the caller cannot see a recipient Group's key,
+     *   and `GroupErrorCode.SPACE_ROTATION_RATE_LIMIT` (its data says `retryAt`) when the Space's key was rotated too often
      */
     async rotateSpaceKey(spaceId: string): Promise<number> {
         return this.native.rotateSpaceKey(this.servicePtr, [spaceId]);
     }
 
+    /**
+     * @param {string} spaceId the Space
+     * @param {Uint8Array} meta at most 64 KiB
+     * @param {number} version the current `publicMetaVersion`
+     * @returns {Promise<void>} resolves once it is written
+     */
     async updateSpacePublicMeta(spaceId: string, meta: Uint8Array, version: number): Promise<void> {
         return this.native.updateSpacePublicMeta(this.servicePtr, [spaceId, meta, version]);
     }
 
+    /**
+     * @param {string} spaceId the Space
+     * @param {Uint8Array} meta at most 64 KiB
+     * @param {number} version the current `privateMetaVersion`
+     * @returns {Promise<void>} resolves once it is written
+     */
     async updateSpacePrivateMeta(spaceId: string, meta: Uint8Array, version: number): Promise<void> {
         return this.native.updateSpacePrivateMeta(this.servicePtr, [spaceId, meta, version]);
     }
 
-    /** One symmetric encryption and one signature. When the key is stale, it is replaced first. */
+    /**
+     * One symmetric encryption and one signature. When the key is stale, it is replaced first.
+     *
+     * Every writer must see each recipient Group's current key: otherwise the
+     * write throws `GroupErrorCode.SPACE_RECIPIENT_UNAVAILABLE`, even under a
+     * freshly rotated Space key.
+     *
+     * @param {string} spaceId the Space
+     * @param {LocationOrNone} location where the value lives
+     * @param {Uint8Array} data the plaintext
+     * @returns {Promise<Uint8Array>} the envelope
+     */
     async encryptInSpace(
         spaceId: string,
         location: LocationOrNone,
@@ -1575,6 +1611,17 @@ export class GroupApi extends BaseApi {
         );
     }
 
+    /**
+     * {@link beginFileEncryption} in a Space.
+     *
+     * Every writer must see each recipient Group's current key: otherwise the
+     * write throws `GroupErrorCode.SPACE_RECIPIENT_UNAVAILABLE`, even under a
+     * freshly rotated Space key.
+     *
+     * @param {string} spaceId the Space
+     * @param {LocationOrNone} location where the file lives
+     * @returns {Promise<number>} the file handle
+     */
     async beginFileEncryptionInSpace(spaceId: string, location: LocationOrNone): Promise<number> {
         return this.native.beginFileEncryptionInSpace(this.servicePtr, [
             spaceId,
@@ -1596,6 +1643,18 @@ export class GroupApi extends BaseApi {
         ]);
     }
 
+    /**
+     * {@link beginSequence} in a Space.
+     *
+     * Every writer must see each recipient Group's current key: otherwise the
+     * write throws `GroupErrorCode.SPACE_RECIPIENT_UNAVAILABLE`, even under a
+     * freshly rotated Space key.
+     *
+     * @param {string} spaceId the Space
+     * @param {LocationOrNone} location where the sequence lives
+     * @param {number} [checkpointEvery] a mark after this many items (default 64)
+     * @returns {Promise<number>} the sequence handle
+     */
     async beginSequenceInSpace(
         spaceId: string,
         location: LocationOrNone,

@@ -320,7 +320,8 @@ Group with managers always keeps at least one. `createImmutable` sets
 
 A member who lost the Group's current key can still remove someone, but that
 abandons the Group's history for everyone and needs `changeRules`,
-`editPublicMeta` and `editPrivateMeta` beside `removeMembers`. Without them the
+`editPublicMeta` and `editPrivateMeta` beside `removeMembers` (or beside
+`changeRoles` too, when the one removed is a manager). Without them the
 call is refused: recover the key (`renewIdentity`) or leave it to another member.
 
 Every change above is a signed statement, and `getGroupLog` returns them all,

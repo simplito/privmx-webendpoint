@@ -15,4 +15,10 @@ describe("NativeErrorCodes", () => {
         expect(e.code).toBe(GroupErrorCode.GROUP_RULES_UNSUPPORTED);
         expect(e.code & 0xffff).toBe(0x622b);
     });
+
+    it("the other Bridge group errors sit in the same Server scope", () => {
+        expect(GroupErrorCode.SPACE_ROTATION_RATE_LIMIT).toBe(0xf000 * 0x10000 + 0x622c);
+        expect(GroupErrorCode.GROUP_BATCH_SIZE_EXCEEDED).toBe(0xf000 * 0x10000 + 0x622d);
+        expect(GroupErrorCode.SPACE_ROTATION_RATE_LIMIT & 0xffff).toBe(0x622c);
+    });
 });

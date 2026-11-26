@@ -384,6 +384,16 @@ export const GroupErrorCode = {
      * `"Server"` scope (0xF000), so the full code is `0xF000622B`.
      */
     GROUP_RULES_UNSUPPORTED: 0xf000622b,
+    /**
+     * The Bridge's error 0x622C (Server scope): Space keys are rotated too often. The error's data carries
+     * `retryAt`, when a rotation is accepted again.
+     */
+    SPACE_ROTATION_RATE_LIMIT: 0xf000622c,
+    /**
+     * The Bridge's error 0x622D (Server scope): too many Groups in one batch read. Used internally by the
+     * core's Group prefetch, which splits the batch; an app should not see it.
+     */
+    GROUP_BATCH_SIZE_EXCEEDED: 0xf000622d,
 } as const;
 
 /**

@@ -320,7 +320,10 @@ export class SequenceEncryptor extends TransformStream<Uint8Array, Uint8Array> {
 
 /** What a {@link SequenceDecryptor} emits, one per packet. */
 export type SequenceEvent =
-    /** Decrypted, in place, but not yet confirmed to be the author's: another member could have forged it. */
+    /**
+     * Decrypted, in place, but not yet confirmed to be the author's: another member could have forged it.
+     * After a `rejected` mark, items already seen may come again: de-duplicate by `index`.
+     */
     | { kind: "item"; index: number; data: Uint8Array; missing: number }
     /**
      * A mark verified: items `from .. to-1` are exactly what the author wrote.
@@ -612,6 +615,10 @@ export class GroupOutsider {
 /**
  * One opened Space: one key for several Groups. See "Spaces" on
  * {@link GroupApi} for what it is for and what a stale key means.
+ *
+ * Every writer must see each recipient Group's current key, or its writes
+ * (`encrypt`, `encryptFile`, `encryptSequence`) fail with
+ * `SPACE_RECIPIENT_UNAVAILABLE`, even under a freshly rotated key.
  */
 export class Space<P = Place> {
     /** @internal */
