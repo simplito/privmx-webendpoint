@@ -517,7 +517,9 @@ export class Group<P = Place> {
     /**
      * `"context"` lets every user of the Context read the Group's signed
      * history: its whole membership, past members included. Going back to
-     * `"members"` later does not take back what was read.
+     * `"members"` later does not take back what was read. Needs the
+     * `changeVisibility` rule; a key rotation landing at the same time is
+     * retried by the core.
      */
     setVisibility(visibleTo: "members" | "context"): Promise<void> {
         return this.core.api.setGroupVisibility(this.groupId, visibleTo);
@@ -730,7 +732,7 @@ export class Space<P = Place> {
         return this.core.api.updateSpacePublicMeta(this.spaceId, meta, version);
     }
     /**
-     * Any recipient may write it. `SPACE_VERSION_MISMATCH` when the Space moved: read `state()` and retry.
+     * Any recipient holding the key may write it (signed by them). `SPACE_VERSION_MISMATCH` when the Space moved: read `state()` and retry.
      * @param {Uint8Array} meta at most 64 KiB of content
      * @param {number} version the version it replaces
      * @returns {Promise<void>} resolves once it is written

@@ -454,6 +454,12 @@ export class GroupApi extends BaseApi {
      * to exclude the leaver): another member does it. Refused when it would
      * leave a Group that has managers with none.
      *
+     * When the epoch moves, the metadata planes are carried to it under the
+     * caller's name, each only if the caller holds its rule (`editPublicMeta`
+     * / `editPrivateMeta`). A plane written by a removed member that the caller
+     * may not carry is refused by readers until a member holding the rule
+     * rewrites it.
+     *
      * A caller that has lost the Group's current key (its own leaf does not
      * open) still gets the call through, but abandons the Group's history for
      * every member. That needs, beside the call's own rule, `changeRules`,
@@ -804,6 +810,11 @@ export class GroupApi extends BaseApi {
      * the Context can address an envelope to you and name any Group as its
      * origin.
      *
+     * The recipient Groups come from the envelope's unsigned header: those this
+     * client already holds (read or pinned) are tried first, and at most 8
+     * others are looked up, a request each. An envelope whose route to you lies
+     * past them reads as not addressed to you.
+     *
      * @throws {NativeError} `GroupErrorCode.ENVELOPE_NOT_A_RECIPIENT` when you are not among the recipients,
      *   and `InvalidParams` for `currentEpochOnly`, which a shared read cannot honour
      */
@@ -906,7 +917,9 @@ export class GroupApi extends BaseApi {
      * statements. Allowed by the `changeVisibility` rule; the visibility itself
      * is the Bridge's setting, not signed. Making a Group visible to the Context is
      * what lets someone outside it write to it with {@link encryptAsOutsider};
-     * it also shows the roster to every user of the Context.
+     * it also shows the roster to every user of the Context. When a key
+     * rotation lands at the same time (`ROTATED_ALREADY`), the call is checked
+     * and sent again by itself.
      */
     async setGroupVisibility(groupId: string, visibleTo: "members" | "context"): Promise<void> {
         return this.native.setGroupVisibility(this.servicePtr, [groupId, visibleTo]);
@@ -1563,7 +1576,8 @@ export class GroupApi extends BaseApi {
     }
 
     /**
-     * Any recipient of the Space may write it, not only its managers.
+     * Any recipient holding the Space's key may write it, not only its
+     * managers; it is signed by its writer.
      *
      * A compare-and-swap on `version`: when the Space moved, it fails with
      * `GroupErrorCode.SPACE_VERSION_MISMATCH`; read the Space again and retry.

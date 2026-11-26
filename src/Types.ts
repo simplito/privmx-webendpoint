@@ -853,7 +853,13 @@ export interface SpaceState {
      * whoever was removed still holds this key. The next write replaces it.
      */
     keyIsStale: boolean;
+    /** The Bridge's word: unsigned and unencrypted; anyone the Bridge lets write it may have. */
     publicMeta: Uint8Array;
+    /**
+     * Encrypted under the Space's key and signed by its writer, whom your
+     * UserVerifier vouches for. Any recipient holding the key may have written
+     * it, not only a manager.
+     */
     privateMeta: Uint8Array;
     publicMetaVersion: number;
     privateMetaVersion: number;
@@ -1056,8 +1062,9 @@ export interface GroupSummary {
  * @param {number} rosterVersion roster version after the change
  * @param {number} keyVersion Group key epoch after the change
  * @param {string} changeKind which operation changed the Group: "created",
- *   "publicMetaUpdated", "privateMetaUpdated", "policyUpdated", "keyRotated",
- *   "memberAdded", "memberRemoved" or "eraCut" (the history was abandoned)
+ *   "publicMetaUpdated", "privateMetaUpdated", "policyUpdated" (the rules),
+ *   "keyRotated", "memberAdded", "memberRemoved", "membersReseated",
+ *   "rolesChanged", "visibilityChanged" or "eraCut" (the history was abandoned)
  */
 export interface GroupChangedEventData {
     groupId: string;
@@ -1153,10 +1160,6 @@ export interface ContainerWithoutItemPolicy {
     updaterCanBeRemovedFromManagers?: PolicyBooleanEntry;
     ownerCanBeRemovedFromManagers?: PolicyBooleanEntry;
     forwardSecrecy?: PolicyBooleanEntry;
-    /** Groups only: who can add members. Unset, whoever `update` allows. Refused on any other container. */
-    addMembers?: PolicyEntry;
-    /** Groups only: who can remove members or replace their keys. Unset, whoever `update` allows. */
-    removeMembers?: PolicyEntry;
 }
 
 /**
