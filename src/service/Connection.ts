@@ -546,22 +546,17 @@ export class Connection extends BaseApi {
      * After the user's identity key changed and the previous one is still at
      * hand: from then on every GroupApi of this connection re-wraps the
      * caller's own leaf to the current key by itself, the first time it reads a
-     * Group the current key does not open. Call it right after connecting and
-     * after {@link setPinStore}, before `getGroupApi()`, `groups()` or any
-     * other API of this connection, on every start for as long as some Group
-     * may still be waiting.
+     * Group the current key does not open; a GroupApi made earlier picks it up
+     * too. Call it right after connecting and after {@link setPinStore}, on
+     * every start for as long as some Group may still be waiting.
      *
      * Without the previous key there is nothing to renew with: another member
      * lets the user back in with {@link GroupApi.replaceGroupMemberKeys}.
      *
      * @param {string} previousUserPrivKey the previous identity private key in WIF
      * @returns {Promise<void>} resolves once the previous key is adopted
-     * @throws {Error} when this connection already has a GroupApi
      */
-    async renewIdentity(previousUserPrivKey: string): Promise<void> {
-        if (this.hasApi("groups")) {
-            throw new Error("renewIdentity after the GroupApi was made: call it right after connecting and setPinStore");
-        }
+    renewIdentity(previousUserPrivKey: string): Promise<void> {
         return this.native.renewIdentity(this.servicePtr, [previousUserPrivKey]);
     }
 

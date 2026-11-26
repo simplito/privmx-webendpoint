@@ -94,12 +94,12 @@ describe("Connection key-change calls", () => {
         expect(native.renewIdentity).toHaveBeenCalledWith(PTR, ["WIF"]);
     });
 
-    it("renewIdentity and setPinStore refuse once the GroupApi exists: it would not see them", async () => {
+    it("setPinStore refuses once the GroupApi exists (it reads the store when made); renewIdentity still goes through", async () => {
         const { conn, native } = connection();
         conn.registerApi("groups", 9, {} as never);
-        await expect(conn.renewIdentity("WIF")).rejects.toThrow(/GroupApi/);
         await expect(conn.setPinStore({} as never)).rejects.toThrow(/GroupApi/);
-        expect(native.renewIdentity).not.toHaveBeenCalled();
+        await conn.renewIdentity("WIF");
+        expect(native.renewIdentity).toHaveBeenCalledWith(PTR, ["WIF"]);
     });
 
     it("useKeyContinuity is a call of its own: nothing turns it on by default", async () => {

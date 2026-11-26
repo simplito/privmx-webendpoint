@@ -1524,9 +1524,10 @@ export class GroupApi extends BaseApi {
     /**
      * The current key and every earlier version are wrapped for them: they read what is already there.
      *
-     * A change that would do nothing (a recipient already there, or not
-     * there) or names a mistake throws `InvalidParams`; a retry of a call that
-     * already landed succeeds.
+     * When every recipient named is already in the Space, the call succeeds
+     * and does nothing (a retry after a lost answer looks the same). It throws
+     * `InvalidParams` for a mix of recipients already there and not, or for one
+     * that is there with another role or key.
      */
     async addSpaceRecipients(spaceId: string, recipients: SpaceRecipient[]): Promise<void> {
         return this.native.addSpaceRecipients(this.servicePtr, [
@@ -1538,9 +1539,10 @@ export class GroupApi extends BaseApi {
     /**
      * Makes a new key the removed do not get, and returns its version.
      *
-     * A change that would do nothing (a recipient already there, or not
-     * there) or names a mistake throws `InvalidParams`; a retry of a call that
-     * already landed succeeds.
+     * When every recipient named is already out of the Space, the call
+     * succeeds and does nothing (a retry after a lost answer looks the same).
+     * It throws `InvalidParams` for a mix of recipients still there and
+     * already gone.
      */
     async removeSpaceRecipients(spaceId: string, recipients: SpaceRecipientRef[]): Promise<number> {
         return this.native.removeSpaceRecipients(this.servicePtr, [
