@@ -22,7 +22,7 @@ const seedOf = (path: Location) => new TextEncoder().encode(JSON.stringify(toNat
 const idOf = (kind: string, path: Location) => `${kind}:${new TextDecoder().decode(seedOf(path))}`;
 
 function groupState(over: Record<string, unknown> = {}) {
-    return { contextId: CTX, groupId: "g", creator: "alice", users: ["bob"], managers: ["alice"], policy: {}, ...over };
+    return { contextId: CTX, groupId: "g", creator: "alice", users: ["bob"], managers: ["alice"], policy: {}, statusCode: 0, ...over };
 }
 
 /** A GroupApi that answers from `returns` and remembers every call. */
@@ -144,6 +144,19 @@ describe("GroupClient: opening", () => {
                 GroupErrorCode.GROUP_MEMBERSHIP_MISMATCH,
             );
         }
+    });
+
+    it("a Group whose state did not verify is refused before its roster or rules are looked at", async () => {
+        const frozen = { addMembers: "none", removeMembers: "none", updatePolicy: "none" };
+        const forged = groupState({ users: [], managers: ["alice", "bob"], policy: frozen, statusCode: GroupErrorCode.GROUP_HISTORY_FORK });
+        const { groups, api } = setup({ getGroup: forged, getGroups: [{ ok: true, group: forged }] });
+        expect(await codeOf(groups.open(CHAT, { immutableMembers: ["alice", "bob"] }))).toBe(GroupErrorCode.GROUP_HISTORY_FORK);
+        expect(await codeOf(groups.open(CHAT))).toBe(GroupErrorCode.GROUP_HISTORY_FORK);
+        expect(await codeOf(groups.openPinned(CHAT, "legacy"))).toBe(GroupErrorCode.GROUP_HISTORY_FORK);
+        expect(api.pinGroupToSubject).not.toHaveBeenCalled();
+        expect(await groups.openMany([{ subject: CHAT, immutableMembers: ["alice", "bob"] }])).toEqual([
+            { ok: false, code: GroupErrorCode.GROUP_HISTORY_FORK },
+        ]);
     });
 
     it("openPinned ties the Group's own id to the subject on the device", async () => {

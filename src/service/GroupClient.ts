@@ -782,6 +782,10 @@ export class GroupClient {
     }
 
     private async check(item: OpenItem, state: GroupState): Promise<void> {
+        if (state.statusCode !== 0) {
+            // The core hands back what the Bridge served when it does not verify: its roster and rules are nobody's word.
+            throw new GroupClientError(state.statusCode, "the Group did not verify");
+        }
         if (item.immutableMembers && (item.createdBy !== undefined || item.pinnedGroupId !== undefined)) {
             throw new TypeError("immutableMembers stands alone: not with createdBy or pinnedGroupId");
         }
