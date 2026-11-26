@@ -160,6 +160,32 @@ describe("GroupApi files", () => {
         }
     });
 
+    it("finishFileDecryption reports a Space file's author access, not a shared file's membership", async () => {
+        const inSpace = {
+            sender: { userId: "dave", pubKey: "PK" },
+            homeGroupId: "",
+            via: "sales",
+            sharedWith: { groups: [] as string[], users: [] as string[] },
+            keyVersion: 3,
+            size: 1,
+            complete: true,
+        };
+        for (const [access, expected] of [
+            ["yes", "yes"],
+            ["no", "no"],
+            ["unknown", "unknown"],
+            ["member", "unknown"],
+        ] as const) {
+            const { api } = setup({ finishFileDecryption: { ...inSpace, senderMembership: access } });
+            const info = await api.finishFileDecryption(4);
+            expect(info.authorAccess).toBe(expected);
+            expect(info.via).toBe("sales");
+            expect(info.sender).toEqual(inSpace.sender);
+            expect("homeGroupId" in info).toBe(false);
+            expect("senderIsMember" in info).toBe(false);
+        }
+    });
+
     it("sealFile begins a member's file at the location; openFile seeks for a range", async () => {
         const { api, native } = setup({
             beginFileEncryption: 3,

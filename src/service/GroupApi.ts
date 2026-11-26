@@ -1208,13 +1208,20 @@ export class GroupApi extends BaseApi {
         if (info.sender) result.sender = info.sender;
         if (info.via) {
             result.via = info.via;
-            result.homeGroupId = info.homeGroupId;
-            result.senderIsMember =
-                info.senderMembership === "member"
-                    ? true
-                    : info.senderMembership === "notMember"
-                      ? false
-                      : "unknown";
+            if (info.homeGroupId) {
+                // A shared file: the envelope names the Group it was written in.
+                result.homeGroupId = info.homeGroupId;
+                result.senderIsMember =
+                    info.senderMembership === "member"
+                        ? true
+                        : info.senderMembership === "notMember"
+                          ? false
+                          : "unknown";
+            } else {
+                // A file in a Space: the core reports SpaceOrigin.authorAccess in the same field.
+                result.authorAccess =
+                    info.senderMembership === "yes" ? "yes" : info.senderMembership === "no" ? "no" : "unknown";
+            }
         }
         return result;
     }
@@ -1501,7 +1508,13 @@ export class GroupApi extends BaseApi {
         return this.native.deleteSpace(this.servicePtr, [spaceId]);
     }
 
-    /** The current key and every earlier version are wrapped for them: they read what is already there. */
+    /**
+     * The current key and every earlier version are wrapped for them: they read what is already there.
+     *
+     * A change that would do nothing (a recipient already there, or not
+     * there) or names a mistake throws `InvalidParams`; a retry of a call that
+     * already landed succeeds.
+     */
     async addSpaceRecipients(spaceId: string, recipients: SpaceRecipient[]): Promise<void> {
         return this.native.addSpaceRecipients(this.servicePtr, [
             spaceId,
@@ -1509,7 +1522,13 @@ export class GroupApi extends BaseApi {
         ]);
     }
 
-    /** Makes a new key the removed do not get, and returns its version. */
+    /**
+     * Makes a new key the removed do not get, and returns its version.
+     *
+     * A change that would do nothing (a recipient already there, or not
+     * there) or names a mistake throws `InvalidParams`; a retry of a call that
+     * already landed succeeds.
+     */
     async removeSpaceRecipients(spaceId: string, recipients: SpaceRecipientRef[]): Promise<number> {
         return this.native.removeSpaceRecipients(this.servicePtr, [
             spaceId,
@@ -1528,6 +1547,12 @@ export class GroupApi extends BaseApi {
     }
 
     /**
+     * Public metadata is the Bridge's word: it is neither encrypted nor
+     * signed, so a reader cannot tell who wrote it.
+     *
+     * A compare-and-swap on `version`: when the Space moved, it fails with
+     * `GroupErrorCode.SPACE_VERSION_MISMATCH`; read the Space again and retry.
+     *
      * @param {string} spaceId the Space
      * @param {Uint8Array} meta at most 64 KiB of content
      * @param {number} version the current `publicMetaVersion`
@@ -1538,6 +1563,11 @@ export class GroupApi extends BaseApi {
     }
 
     /**
+     * Any recipient of the Space may write it, not only its managers.
+     *
+     * A compare-and-swap on `version`: when the Space moved, it fails with
+     * `GroupErrorCode.SPACE_VERSION_MISMATCH`; read the Space again and retry.
+     *
      * @param {string} spaceId the Space
      * @param {Uint8Array} meta at most 64 KiB of content
      * @param {number} version the current `privateMetaVersion`

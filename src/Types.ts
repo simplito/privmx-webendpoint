@@ -938,8 +938,10 @@ export interface EnvelopeHeader {
  * {@link GroupApi.finishFileDecryption} and as `info` of the stream readers.
  * Which optional fields are set follows from the call that opened the file:
  * a member's file has `author`, an outsider's `sender`, an anonymous one
- * neither, a shared one `sender` with `homeGroupId`, `senderIsMember` and `via`.
- * A sender is never reported as an author.
+ * neither, a shared one `sender` with `homeGroupId`, `senderIsMember` and `via`,
+ * and one in a Space `sender` with `via` and `authorAccess` (as
+ * {@link SpaceOrigin}: `sender` is the author). A sender is never reported as
+ * a Group member's author.
  *
  * @type {DecryptedFileInfo}
  */
@@ -948,8 +950,15 @@ export interface DecryptedFileInfo {
     sender?: { userId: string; pubKey: string };
     /** For a shared file: as in {@link DecryptedSharedEnvelope}. */
     homeGroupId?: string;
+    /** For a shared file: as in {@link DecryptedSharedEnvelope}. */
     senderIsMember?: boolean | "unknown";
+    /** For a shared file as in {@link DecryptedSharedEnvelope}; for a file in a Space as {@link SpaceOrigin.via}. */
     via?: string;
+    /**
+     * For a file in a Space: as {@link SpaceOrigin.authorAccess}. Only `"yes"`
+     * says the author still has access; check it as for a value.
+     */
+    authorAccess?: "yes" | "no" | "unknown";
     sharedWith: EnvelopeAudience;
     /** The epoch of the Group key the envelope was sealed to. 0 for a shared file. */
     epoch: number;

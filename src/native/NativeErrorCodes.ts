@@ -384,6 +384,21 @@ export const GroupErrorCode = {
      * `"Server"` scope (0xF000), so the full code is `0xF000622B`.
      */
     GROUP_RULES_UNSUPPORTED: 0xf000622b,
+    /** The Bridge's error 0x6225 (Server scope): the change would leave a Group that has managers with none. */
+    GROUP_LAST_MANAGER: 0xf0006225,
+    /** The Bridge's error 0x6226 (Server scope): no such Space, or it was deleted. */
+    SPACE_DOES_NOT_EXIST: 0xf0006226,
+    /**
+     * The Bridge's error 0x6227 (Server scope): the Space moved since the version the call names. A Space
+     * metadata update is a compare-and-swap: read the Space again and retry.
+     */
+    SPACE_VERSION_MISMATCH: 0xf0006227,
+    /** The Bridge's error 0x6228 (Server scope): the wrapped keys sent do not match the Space's recipients. */
+    SPACE_KEYS_INVALID: 0xf0006228,
+    /** The Bridge's error 0x6229 (Server scope): the change would leave the Space with no manager. */
+    SPACE_LAST_MANAGER: 0xf0006229,
+    /** The Bridge's error 0x622A (Server scope): the Space statement does not follow the Space's history. */
+    SPACE_STATEMENT_INVALID: 0xf000622a,
     /**
      * The Bridge's error 0x622C (Server scope): Space keys are rotated too often. The error's data carries
      * `retryAt`, when a rotation is accepted again.

@@ -354,6 +354,10 @@ await connection.useKeyContinuity();                  // right after connecting
 await connection.acceptKeyChange(contextId, "dana", danaOldPubKey, danaPubKey);
 ```
 
+Envelopes are checked as of now: once a key is retired (by `acceptKeyChange` or
+`renewIdentity`), whatever was signed with it is refused, so re-encrypt what
+must stay readable before the change.
+
 ### 3. Encrypt something for a Group
 
 You do not need a container. `encrypt` seals the bytes for the Group, signs them
@@ -682,7 +686,9 @@ if (opened.origin.authorAccess !== "yes") {
 ```
 
 Check `authorAccess`. Someone removed from a team still holds the Space's key
-until it is replaced, so the key alone does not say the author had access. The
+until it is replaced, so the key alone does not say the author had access. A
+file read from a Space reports it too, on `info` (`(await reader.info).authorAccess`),
+and a sequence on `spaceOrigin`. The
 Bridge marks the Space as stale after such a removal and the next write
 replaces the key first. To close the window at once, call `space.rotateKey()`
 right after the removal.

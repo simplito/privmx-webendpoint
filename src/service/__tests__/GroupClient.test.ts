@@ -125,20 +125,17 @@ describe("GroupClient: creating", () => {
 });
 
 describe("GroupClient: opening", () => {
-    const first = (author: string) => ({ totalAvailable: 3, readItems: [{ author }] });
-
-    it("open derives the id, verifies the Group, and checks the creator against the first signed statement", async () => {
-        const { groups, api } = setup({ getGroup: groupState({ creator: "mallory" }), getGroupLog: first("alice") });
+    it("open derives the id, verifies the Group, and checks the creator the verified state names", async () => {
+        const { groups, api } = setup({ getGroup: groupState({ creator: "alice" }) });
         const chat = await groups.open(CHAT, { createdBy: "alice" });
         expect(chat.groupId).toBe(idOf("group", CHAT));
         expect(api.getGroup).toHaveBeenCalledWith(idOf("group", CHAT));
-        expect(api.getGroupLog).toHaveBeenCalledWith("g", { skip: 0, limit: 1, sortOrder: "asc" });
-        // The Bridge's `creator` field said mallory; the signed history said alice, and that is what counts.
         expect(await codeOf(groups.open(CHAT, { createdBy: "mallory" }))).toBe(GroupErrorCode.GROUP_WRONG_CREATOR);
-        // Without an expectation nothing is asked of the log.
-        api.getGroupLog.mockClear();
-        await groups.open(CHAT);
+        // The verified state is enough: the log is not replayed.
         expect(api.getGroupLog).not.toHaveBeenCalled();
+        // A state that did not verify says nothing about its creator.
+        const unverified = setup({ getGroup: groupState({ creator: "alice", statusCode: GroupErrorCode.GROUP_HISTORY_FORK }) });
+        expect(await codeOf(unverified.groups.open(CHAT, { createdBy: "alice" }))).toBe(GroupErrorCode.GROUP_HISTORY_FORK);
     });
 
     it("a Group that does not verify is not opened", async () => {
@@ -193,7 +190,7 @@ describe("GroupClient: opening", () => {
     });
 
     it("openPinned with createdBy checks the signed creator before pinning", async () => {
-        const { groups, api } = setup({ getGroup: groupState(), getGroupLog: first("alice") });
+        const { groups, api } = setup({ getGroup: groupState() });
         await groups.openPinned(CHAT, "legacy", { createdBy: "alice" });
         expect(api.pinGroupToSubject).toHaveBeenCalledTimes(1);
         expect(await codeOf(groups.openPinned(CHAT, "legacy", { createdBy: "mallory" }))).toBe(GroupErrorCode.GROUP_WRONG_CREATOR);
@@ -209,7 +206,6 @@ describe("GroupClient: opening", () => {
                 { ok: false, code: 123 },
                 { ok: true, group: groupState() },
             ],
-            getGroupLog: first("alice"),
         });
         const opened = await groups.openMany([
             { subject: CHAT, createdBy: "alice" },

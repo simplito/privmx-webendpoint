@@ -20,5 +20,14 @@ describe("NativeErrorCodes", () => {
         expect(GroupErrorCode.SPACE_ROTATION_RATE_LIMIT).toBe(0xf000 * 0x10000 + 0x622c);
         expect(GroupErrorCode.GROUP_BATCH_SIZE_EXCEEDED).toBe(0xf000 * 0x10000 + 0x622d);
         expect(GroupErrorCode.SPACE_ROTATION_RATE_LIMIT & 0xffff).toBe(0x622c);
+        const bridge: Array<[keyof typeof GroupErrorCode, number]> = [
+            ["GROUP_LAST_MANAGER", 0x6225],
+            ["SPACE_DOES_NOT_EXIST", 0x6226],
+            ["SPACE_VERSION_MISMATCH", 0x6227],
+            ["SPACE_KEYS_INVALID", 0x6228],
+            ["SPACE_LAST_MANAGER", 0x6229],
+            ["SPACE_STATEMENT_INVALID", 0x622a],
+        ];
+        for (const [name, code] of bridge) expect(GroupErrorCode[name]).toBe(0xf000 * 0x10000 + code);
     });
 });

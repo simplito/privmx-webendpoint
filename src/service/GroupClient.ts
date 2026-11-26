@@ -31,7 +31,8 @@ limitations under the License.
  *   Group's creator is not the one expected.
  * - `openPinned` - a Group that already exists under an ID of its own. The
  *   first time the ID is taken on trust; from then on `openPinned` on this
- *   device refuses any other Group for that subject. `open(subject)` does not
+ *   device refuses any other Group for that subject (across reloads only with
+ *   `connection.setPinStore`; without one, for as long as the GroupApi lives). `open(subject)` does not
  *   consult the pin: it opens the Group the subject derives.
  * - `createImmutable` + `open({ immutableMembers })` - a subject you chose and a roster
  *   frozen for good; opening checks that the Group holds exactly the users
@@ -116,8 +117,8 @@ export type ClientSpaceRecipient = ClientRecipient & { role: "user" | "manager" 
 export type OpenOptions =
     | {
           /**
-           * The user who created the entity. The Group's first, signed statement
-           * names who created the Group; someone else's fails with
+           * The user who created the entity. Every signed statement of the Group
+           * names who created it (the verified `creator`); someone else's fails with
            * `GROUP_WRONG_CREATOR`. For a Space it is the signer of the Space's
            * first statement.
            */
@@ -719,9 +720,21 @@ export class Space<P = Place> {
         );
         return () => events.unsubscribe(ids);
     }
+    /**
+     * The Bridge's word, unsigned. `SPACE_VERSION_MISMATCH` when the Space moved: read `state()` and retry.
+     * @param {Uint8Array} meta at most 64 KiB of content
+     * @param {number} version the version it replaces
+     * @returns {Promise<void>} resolves once it is written
+     */
     updatePublicMeta(meta: Uint8Array, version: number): Promise<void> {
         return this.core.api.updateSpacePublicMeta(this.spaceId, meta, version);
     }
+    /**
+     * Any recipient may write it. `SPACE_VERSION_MISMATCH` when the Space moved: read `state()` and retry.
+     * @param {Uint8Array} meta at most 64 KiB of content
+     * @param {number} version the version it replaces
+     * @returns {Promise<void>} resolves once it is written
+     */
     updatePrivateMeta(meta: Uint8Array, version: number): Promise<void> {
         return this.core.api.updateSpacePrivateMeta(this.spaceId, meta, version);
     }
@@ -843,16 +856,10 @@ export class GroupClient {
                 "an immutable Group: open it with immutableMembers",
             );
         }
-        if (item.createdBy !== undefined) {
-            // The signer of the first statement, verified with the rest of the history - not the Bridge's `creator`.
-            const first = await this.core.api.getGroupLog(state.groupId, { skip: 0, limit: 1, sortOrder: "asc" });
-            const author = first.readItems[0]?.author;
-            if (author !== item.createdBy) {
-                throw new GroupClientError(
-                    GroupErrorCode.GROUP_WRONG_CREATOR,
-                    `the Group was created by ${author ?? "nobody known"}`,
-                );
-            }
+        if (item.createdBy !== undefined && state.creator !== item.createdBy) {
+            // statusCode is 0 (checked above), so `creator` is held to the latest signed statement: the rules every
+            // statement signs name the creator, and the Bridge cannot change it without breaking the chain.
+            throw new GroupClientError(GroupErrorCode.GROUP_WRONG_CREATOR, `the Group was created by ${state.creator}`);
         }
         if (item.pinnedGroupId) {
             await this.core.api.pinGroupToSubject(this.core.contextId, item.subject, item.pinnedGroupId);
@@ -888,6 +895,10 @@ export class GroupClient {
      * in your database). The first open on a device takes the ID on trust;
      * `createdBy` checks the Group's signed creator then too, so another user
      * cannot hand over a Group of their own.
+     *
+     * The tie survives a reload only with a pin store
+     * (`connection.setPinStore`); without one it lasts as long as this
+     * connection's GroupApi.
      *
      * Only `openPinned` (and `openMany` with `pinnedGroupId`) consults the pin;
      * `open(subject)` opens the Group the subject derives, pinned or not.
