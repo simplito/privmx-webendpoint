@@ -188,7 +188,7 @@ test.describe("GroupApiV2", () => {
         const args = argsOf(backend, await setupUsers(page, cli));
         const r = await page.evaluate(async ({ bridgeUrl, solutionId, contextId, users }) => {
             const lib = (window as any).PrivmxWebEndpoint;
-            const { id } = lib;
+            const { id, GroupErrorCode } = lib;
             const enc = new TextEncoder();
             const dec = new TextDecoder();
             const u = (x: { id: string; pubKey: string }) => ({ userId: x.id, pubKey: x.pubKey });
@@ -228,6 +228,7 @@ test.describe("GroupApiV2", () => {
                         .createGroup(contextId, [], [u(users.u1)], enc.encode(""), enc.encode(""))
                         .then((g: string) => api1.cutHistory(g)),
                 ),
+                codes: { unauthorized: GroupErrorCode.GROUP_UNAUTHORIZED_SIGNER },
             };
         }, args);
 
@@ -236,7 +237,7 @@ test.describe("GroupApiV2", () => {
         expect(r.memberReadsAfter).toEqual("after");
         expect(r.newcomerReadsAfter).toEqual("after");
         expect(r.newcomerReadsBefore).not.toEqual(0);
-        expect(r.refused).not.toEqual(0);
+        expect(r.refused).toEqual(r.codes.unauthorized);
     });
 
     test("A file as a stream: any size, a range, and a rewritten chunk is refused", async ({

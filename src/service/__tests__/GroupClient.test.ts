@@ -102,6 +102,16 @@ describe("GroupClient: creating", () => {
         await groups.createUnbound([{ user: ALICE, role: "manager" }], { rules: "open" });
         expect(api.createGroup.mock.lastCall![5]).toEqual({ addMembers: "members" });
         await expect(groups.create(CHAT, [], { rules: "closed" as never })).rejects.toThrow(TypeError);
+        await expect(groups.create(CHAT, [], { rules: "toString" as never })).rejects.toThrow(TypeError);
+        // A frozen roster with plain users could open only pinned: refused, createImmutable is the way.
+        const frozen = { addMembers: "nobody", removeMembers: "nobody", changeRoles: "nobody", changeRules: "nobody" } as const;
+        api.createGroup.mockClear();
+        await expect(groups.create(CHAT, [{ user: ALICE, role: "manager" }, { user: BOB, role: "user" }], { rules: frozen })).rejects.toThrow(
+            TypeError,
+        );
+        expect(api.createGroup).not.toHaveBeenCalled();
+        await groups.create(CHAT, [{ user: ALICE, role: "manager" }], { rules: frozen });
+        expect(api.createGroup.mock.lastCall![5]).toEqual(frozen);
     });
 
     it("createImmutable makes every member a manager and freezes the roster, the roles and the rules", async () => {

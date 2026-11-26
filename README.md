@@ -321,8 +321,9 @@ Group with managers always keeps at least one. `createImmutable` sets
 
 **Cutting the history off.** `rotateGroupKey` keeps old content readable to the
 members. `cutHistory` is the forward-secrecy checkpoint: after it nobody can
-derive a key from before the cut, from the current keys or from the server, and
-a member added later reads nothing from before it. It needs `trimHistory`,
+derive a key from before the cut, from the current keys or from anything the
+Bridge still stores; forward secrecy against a Bridge that kept copies depends
+on it deleting them. A member added later reads nothing from before the cut. It needs `trimHistory`,
 `editPublicMeta` and `editPrivateMeta`, and re-keys every Space naming the Group:
 
 ```ts

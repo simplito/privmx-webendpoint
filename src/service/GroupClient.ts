@@ -172,7 +172,7 @@ const IMMUTABLE: GroupRulesUpdate = { addMembers: "nobody", removeMembers: "nobo
 
 function rulesOf(rules: CreateOptions["rules"]): GroupRulesUpdate | undefined {
     if (typeof rules !== "string") return rules;
-    if (!(rules in PRESETS)) throw new TypeError(`no rules preset "${rules}"`);
+    if (!Object.prototype.hasOwnProperty.call(PRESETS, rules)) throw new TypeError(`no rules preset "${rules}"`);
     return PRESETS[rules];
 }
 
@@ -190,8 +190,8 @@ function join(subject: Subject | undefined, place: LocationOrNone | Place): Loca
     return [...subject, ...(place as Place)] as unknown as Location;
 }
 
-function isImmutable(state: GroupState): boolean {
-    return (Object.keys(IMMUTABLE) as Array<keyof GroupRules>).every((rule) => state.rules[rule] === "nobody");
+function isImmutable(rules: GroupRulesUpdate | undefined): boolean {
+    return (Object.keys(IMMUTABLE) as Array<keyof GroupRules>).every((rule) => rules?.[rule] === "nobody");
 }
 
 function isDuplicate(e: unknown): boolean {
@@ -513,7 +513,8 @@ export class Group<P = Place> {
     /**
      * The forward-secrecy checkpoint. A key rotation that leaves no way back:
      * afterwards nobody can derive a key of an epoch before the cut, from the
-     * current keys or from anything the Bridge stores. Members keep only what
+     * current keys or from anything the Bridge still stores (against a Bridge
+     * that kept copies, it depends on the Bridge deleting them). Members keep only what
      * their own devices already cached; a member added later reads nothing
      * written before it. Do it after removing someone whose past access must
      * end with the device it is on, or on a schedule.
@@ -815,9 +816,18 @@ export class GroupClient {
      * For an identifier that was known before this call (your server numbered
      * the row, a slug, a user's name), always open with `createdBy`: whoever
      * knew the subject could have created a Group under it first.
+     *
+     * Rules that freeze the roster (`addMembers`, `removeMembers`,
+     * `changeRoles` and `changeRules` all `"nobody"`) with plain users among
+     * `members` are refused with a `TypeError`: such a Group could be opened
+     * only with `openPinned`. Use {@link createImmutable}.
      */
     async create(subject: Subject, members: GroupMemberToAdd[], opts: CreateOptions = {}): Promise<Group> {
-        return new Group(this.core, await this.make(subject, members, rulesOf(opts.rules), opts), subject);
+        const rules = rulesOf(opts.rules);
+        if (isImmutable(rules) && members.some((m) => m.role !== "manager")) {
+            throw new TypeError("a frozen roster with plain users opens nowhere: use createImmutable");
+        }
+        return new Group(this.core, await this.make(subject, members, rules, opts), subject);
     }
 
     private async check(item: OpenItem, state: GroupState): Promise<void> {
@@ -834,7 +844,7 @@ export class GroupClient {
         if (item.immutableMembers) {
             const held = [...state.managers].sort().join("\0");
             const expected = [...new Set(item.immutableMembers)].sort().join("\0");
-            if (!isImmutable(state) || state.users.length > 0 || held !== expected) {
+            if (!isImmutable(state.rules) || state.users.length > 0 || held !== expected) {
                 throw new GroupClientError(
                     GroupErrorCode.GROUP_MEMBERSHIP_MISMATCH,
                     "not the immutable Group of exactly the expected users",
@@ -842,7 +852,7 @@ export class GroupClient {
             }
             return;
         }
-        if (isImmutable(state) && !item.pinnedGroupId) {
+        if (isImmutable(state.rules) && !item.pinnedGroupId) {
             // Anyone can make an immutable Group under a subject they chose; it opens only for someone who names its members.
             throw new GroupClientError(
                 GroupErrorCode.GROUP_MEMBERSHIP_MISMATCH,

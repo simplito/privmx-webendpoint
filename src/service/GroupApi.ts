@@ -449,10 +449,19 @@ export class GroupApi extends BaseApi {
      * to exclude the leaver): another member does it. Refused when it would
      * leave a Group that has managers with none.
      *
+     * A caller that has lost the Group's current key (its own leaf does not
+     * open) still gets the call through, but abandons the Group's history for
+     * every member. That needs, beside the call's own rule, `trimHistory` or
+     * `changeRules`, and both `editPublicMeta` and `editPrivateMeta`; without
+     * them it is refused before anything is sent
+     * (`GroupErrorCode.GROUP_UNAUTHORIZED_SIGNER`). Recover the key first
+     * ({@link Connection.renewIdentity} when your identity key changed and the
+     * previous one is at hand), or leave the call to a member who still holds
+     * the key or has those rules.
+     *
      * @param {string} groupId ID of the Group, returned by {@link createGroup}
      * @param {string[]} userIds IDs of the members to remove
-     * @returns {Promise<void>} resolves when the members have been removed and
-     *   the Group's key epoch advanced
+     * @returns {Promise<number>} the Group's key epoch after the removal
      * @throws {NativeError} when the Group does not exist or the user lacks
      *   management rights
      */
@@ -913,6 +922,16 @@ export class GroupApi extends BaseApi {
      *
      * Allowed by the `replaceMemberKeys` rule. The caller cannot be among `userIds`.
      *
+     * A caller that has lost the Group's current key (its own leaf does not
+     * open) still gets the call through, but abandons the Group's history for
+     * every member. That needs, beside the call's own rule, `trimHistory` or
+     * `changeRules`, and both `editPublicMeta` and `editPrivateMeta`; without
+     * them it is refused before anything is sent
+     * (`GroupErrorCode.GROUP_UNAUTHORIZED_SIGNER`). Recover the key first
+     * ({@link Connection.renewIdentity} when your identity key changed and the
+     * previous one is at hand), or leave the call to a member who still holds
+     * the key or has those rules.
+     *
      * @param {string} groupId ID of the Group
      * @param {string[]} userIds IDs of the members whose key is replaced
      * @returns {Promise<number>} the Group's key epoch after the call
@@ -991,7 +1010,8 @@ export class GroupApi extends BaseApi {
      * The forward-secrecy checkpoint: a rotation whose new epoch leaves no way
      * down to the earlier ones. The Bridge then deletes the old epochs' keys
      * it stores, so nobody can derive a key from before the cut, neither from
-     * the current keys nor from the server. Members keep only the keys already
+     * the current keys nor from anything the Bridge still stores; against a
+     * Bridge that kept copies it depends on the Bridge deleting them. Members keep only the keys already
      * cached on their own devices; a member added later reads nothing from
      * before the cut.
      *
