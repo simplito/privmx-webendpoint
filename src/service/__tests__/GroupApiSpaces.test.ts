@@ -236,28 +236,38 @@ describe("GroupApi spaces", () => {
         expect(native.deriveSpaceId).toHaveBeenCalledWith(PTR, ["ctx", bytes]);
     });
 
-    it("getSpaceLog returns the core's verified history as it is", async () => {
-        const page = {
-            totalAvailable: 1,
-            readItems: [
-                {
-                    seq: 1,
-                    kind: "create",
-                    author: "alice",
-                    authorPubKey: "PK",
-                    via: "sales",
-                    date: 5,
-                    keyVersion: 1,
-                    addedGroups: ["sales"],
-                    addedUsers: [] as string[],
-                    removedGroups: [] as string[],
-                    removedUsers: [] as string[],
-                },
-            ],
+    it("getSpaceLog returns the core's verified deltas, refreshed Groups with their epoch", async () => {
+        const create = {
+            seq: 1,
+            kind: "create",
+            author: "alice",
+            authorPubKey: "PK",
+            via: "sales",
+            date: 5,
+            keyVersion: 1,
+            addedGroups: ["sales"],
+            addedUsers: [] as string[],
+            removedGroups: [] as string[],
+            removedUsers: [] as string[],
         };
-        const { api, native } = setup({ getSpaceLog: page });
+        const rotate = { ...create, seq: 2, kind: "rotate", keyVersion: 2, addedGroups: [] as string[] };
+        const { api, native } = setup({
+            getSpaceLog: {
+                totalAvailable: 2,
+                readItems: [
+                    { ...create, refreshedGroups: [] },
+                    { ...rotate, refreshedGroups: [{ groupId: "sales", role: "manager", keyVersion: 4 }] },
+                ],
+            },
+        });
         const query = { skip: 0, limit: 10, sortOrder: "asc" as const };
-        await expect(api.getSpaceLog("s1", query)).resolves.toEqual(page);
+        await expect(api.getSpaceLog("s1", query)).resolves.toEqual({
+            totalAvailable: 2,
+            readItems: [
+                { ...create, refreshedGroups: [] },
+                { ...rotate, refreshedGroups: [{ groupId: "sales", role: "manager", epoch: 4 }] },
+            ],
+        });
         expect(native.getSpaceLog).toHaveBeenCalledWith(PTR, ["s1", query]);
     });
 

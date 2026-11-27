@@ -62,6 +62,7 @@ import type {
     NativeSpaceOrigin,
     NativeSpaceRecipient,
     NativeSpaceState,
+    NativeSpaceLogEntry,
     NativeDecryptedEnvelope,
     NativeDecryptOptions,
     NativeDecryptResult,
@@ -155,6 +156,17 @@ function fromNativeSpaceState(native: NativeSpaceState): SpaceState {
         privateMeta: native.privateMeta,
         publicMetaVersion: native.publicMetaVersion,
         privateMetaVersion: native.privateMetaVersion,
+    };
+}
+
+function fromNativeSpaceLogEntry(native: NativeSpaceLogEntry): SpaceLogEntry {
+    return {
+        ...native,
+        refreshedGroups: native.refreshedGroups.map((g) => ({
+            groupId: g.groupId,
+            role: asRole(g.role),
+            epoch: g.keyVersion,
+        })),
     };
 }
 
@@ -1739,10 +1751,12 @@ export class GroupApi extends BaseApi {
     /**
      * The Space's history: every change of its recipients and its key, verified
      * from the creation. Each statement is signed by a recipient - themselves,
-     * or through a recipient Group, shown by that Group's key.
+     * or through a recipient Group, shown by that Group's key - and each entry
+     * gives what it changed: added, removed and refreshed recipients.
      */
     async getSpaceLog(spaceId: string, pagingQuery: PagingQuery): Promise<PagingList<SpaceLogEntry>> {
-        return this.native.getSpaceLog(this.servicePtr, [spaceId, pagingQuery]);
+        const page = await this.native.getSpaceLog(this.servicePtr, [spaceId, pagingQuery]);
+        return { totalAvailable: page.totalAvailable, readItems: page.readItems.map(fromNativeSpaceLogEntry) };
     }
 
     /**

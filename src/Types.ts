@@ -895,10 +895,22 @@ export interface SpaceLogEntry {
     date: number;
     /** The version of the Space's key after it. */
     keyVersion: number;
+    /**
+     * What it changed. A statement carries only these deltas (and a hash of
+     * the whole roster after it), never the full list of recipients; the list
+     * is what the verified statements add up to ({@link GroupApi.getSpace}).
+     * Added and removed recipients by ID; a creation adds every first recipient.
+     */
     addedGroups: string[];
     addedUsers: string[];
     removedGroups: string[];
     removedUsers: string[];
+    /**
+     * Recipient Groups whose key moved to a later epoch (a member was removed
+     * from the Group since): `epoch` is the Group's epoch the Space's key is
+     * wrapped for from this statement on. The role is unchanged.
+     */
+    refreshedGroups: Array<{ groupId: string; role: "user" | "manager"; epoch: number }>;
 }
 
 export interface DecryptedSpaceEnvelope {

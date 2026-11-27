@@ -17,7 +17,6 @@ import {
     GroupSummary,
     GroupMemberToAdd,
     CipherRange,
-    SpaceLogEntry,
     SequenceAppendResult,
     SequenceItem,
     SequenceItemHeader,
@@ -121,6 +120,20 @@ export interface NativeSpaceState {
     privateMeta: Uint8Array;
     publicMetaVersion: number;
     privateMetaVersion: number;
+}
+export interface NativeSpaceLogEntry {
+    seq: number;
+    kind: "create" | "add" | "remove" | "rotate";
+    author: string;
+    authorPubKey: string;
+    via: string;
+    date: number;
+    keyVersion: number;
+    addedGroups: string[];
+    addedUsers: string[];
+    removedGroups: string[];
+    removedUsers: string[];
+    refreshedGroups: Array<{ groupId: string; role: string; keyVersion: number }>;
 }
 export interface NativeSpaceOrigin {
     author: { userId: string; pubKey: string };
@@ -594,8 +607,8 @@ export class GroupApiNative extends BaseNative {
             this.api.lib.GroupApi_pinGroupToSubject(taskId, ptr, args),
         );
     }
-    async getSpaceLog(ptr: number, args: [string, PagingQuery]): Promise<PagingList<SpaceLogEntry>> {
-        return this.runAsync<PagingList<SpaceLogEntry>>((taskId) =>
+    async getSpaceLog(ptr: number, args: [string, PagingQuery]): Promise<PagingList<NativeSpaceLogEntry>> {
+        return this.runAsync<PagingList<NativeSpaceLogEntry>>((taskId) =>
             this.api.lib.GroupApi_getSpaceLog(taskId, ptr, args),
         );
     }
