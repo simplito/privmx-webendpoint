@@ -564,8 +564,10 @@ test.describe("GroupApiV2", () => {
             const dec = new TextDecoder();
             const u = (x: { id: string; pubKey: string }) => ({ userId: x.id, pubKey: x.pubKey });
             const codeOf = (p: Promise<unknown>) => p.then(() => 0, (e: any) => e?.code ?? String(e));
+            const conns = new Map<string, any>();
             const connect = async (x: { privKey: string }) => {
                 const conn = await lib.Endpoint.connect(x.privKey, solutionId, bridgeUrl);
+                conns.set(x.privKey, conn);
                 return conn.groups(contextId);
             };
             const g1 = await connect(users.u1);
@@ -636,6 +638,7 @@ test.describe("GroupApiV2", () => {
                 // A fresh connection, so no key of version 1 is cached from the first read.
                 ...(await (async () => {
                     await space.addRecipients([{ user: u(users.u2), role: "user" }]);
+                    await conns.get(users.u2.privKey).disconnect();
                     const back = await (await connect(users.u2)).openSpace(project);
                     const old = await back.decrypt(place, note, { expectedAuthor: users.u1.id });
                     return { newcomerReadsOld: [dec.decode(old.data), old.origin.keyVersion] };
