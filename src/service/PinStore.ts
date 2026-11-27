@@ -1,9 +1,14 @@
 /**
  * Where the library keeps what this device has already verified between
- * sessions: for every Group and Space, the last entry of its signed history.
- * With a store, a Group seen once is never again read on trust, and a Bridge
- * that serves an older history is caught even after a page reload. Without one
- * every session starts from first contact.
+ * sessions: for every Group, the last entry of its signed history; for every
+ * Space, its whole verified state (recipients and key commitments), so the next
+ * session checks only the statements since. With a store, a Group or Space seen
+ * once is never again read on trust, and a Bridge that serves an older history
+ * is caught even after a page reload. Without one every session starts from
+ * first contact.
+ *
+ * The Spaces share one blob, rewritten whole on each save: about 250 B a Space,
+ * plus 160 B a recipient and 32 B a key version.
  *
  * Install it with {@link Connection.setPinStore} right after connecting, before
  * any other API of the connection is used. The store must live on the device

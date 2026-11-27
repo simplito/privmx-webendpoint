@@ -1481,7 +1481,30 @@ export class GroupApi extends BaseApi {
     //
     // A Space has a signed history, like a Group. Who its recipients are, which
     // key is current and who made it is what its statements add up to, checked
-    // by the core; the Bridge cannot add a recipient or plant a key.
+    // by the core; the Bridge cannot add a recipient or plant a key. A statement
+    // carries only what it changes (recipients added or removed, a recipient
+    // Group's key moved to a later epoch) and a hash of the whole roster after
+    // it, so its size does not grow with the number of recipients.
+    //
+    // Earlier keys. Only the current key version is wrapped for the recipients.
+    // Each new version also seals the earlier ones it skips to (a key ladder:
+    // about two 60-byte rungs a version, whatever the number of recipients), so
+    // whoever holds the current key reads every earlier version: about
+    // 2*log2(versions back) requests the first time, then from memory for the
+    // session. Every key so derived is checked against the commitment the
+    // Space's signed statement made for its version. A rung that gives another
+    // key is passed by: the reader uses its own wrap of that version, or of one
+    // on the way, while the Bridge keeps it (a rotation by anyone but a manager
+    // keeps the earlier wraps, since the Bridge cannot check a rung), and fails
+    // with `GROUP_DATA_INTEGRITY` otherwise. So a recipient reads the whole
+    // history, a newcomer included, and a removed one gets no later key. The
+    // number of key versions has no ceiling of its own; the Bridge's rotation
+    // rate limit stays.
+    //
+    // With a PinStore set (`Connection.setPinStore`), the device keeps each
+    // Space's verified state: the next session checks only the statements
+    // since, and refuses a history served behind it or rewritten under it
+    // (`GROUP_HISTORY_FORK`).
 
     /**
      * Public and private metadata are capped at 64 KiB of content per plane.
@@ -1534,12 +1557,16 @@ export class GroupApi extends BaseApi {
     }
 
     /**
-     * The current key and every earlier version are wrapped for them: they read what is already there.
+     * The current key is wrapped for them, one wrap each however long the
+     * Space's history: they read the earlier versions down the key ladder, so
+     * they read what is already there (see "Spaces" above).
      *
-     * When every recipient named is already in the Space, the call succeeds
-     * and does nothing (a retry after a lost answer looks the same). It throws
-     * `InvalidParams` for a mix of recipients already there and not, or for one
-     * that is there with another role or key.
+     * Checked against the Space's verified history before anything is sent.
+     * When every recipient named is already in the Space, in the role and (for
+     * a user) with the key given, the call succeeds and does nothing (a retry
+     * after a lost answer looks the same). It throws `InvalidParams` for an
+     * empty list, a recipient named twice, a mix of recipients already there
+     * and not, or one that is there with another role or key.
      */
     async addSpaceRecipients(spaceId: string, recipients: SpaceRecipient[]): Promise<void> {
         return this.native.addSpaceRecipients(this.servicePtr, [
@@ -1549,12 +1576,16 @@ export class GroupApi extends BaseApi {
     }
 
     /**
-     * Makes a new key the removed do not get, and returns its version.
+     * Makes a new key the removed do not get, and returns its version (the
+     * current one when nothing was removed).
      *
+     * Checked against the Space's verified history before anything is sent.
      * When every recipient named is already out of the Space, the call
      * succeeds and does nothing (a retry after a lost answer looks the same).
-     * It throws `InvalidParams` for a mix of recipients still there and
-     * already gone.
+     * It throws `InvalidParams` for an empty list, a mix of recipients still
+     * there and already gone, or a removal that would leave the Space with no
+     * manager (refused before sending, so `SPACE_LAST_MANAGER` is not what the
+     * caller sees).
      */
     async removeSpaceRecipients(spaceId: string, recipients: SpaceRecipientRef[]): Promise<number> {
         return this.native.removeSpaceRecipients(this.servicePtr, [
@@ -1564,7 +1595,8 @@ export class GroupApi extends BaseApi {
     }
 
     /**
-     * Makes a new key, wrapped for every recipient's current key, and returns its version.
+     * Makes a new key, wrapped for every recipient's current key, with its
+     * rungs to the earlier keys, and returns its version.
      *
      * @throws {NativeError} `GroupErrorCode.SPACE_RECIPIENT_UNAVAILABLE` when the caller cannot see a recipient Group's key,
      *   and `GroupErrorCode.SPACE_ROTATION_RATE_LIMIT` (its data says `retryAt`) when the Space's key was rotated too often
@@ -1606,7 +1638,12 @@ export class GroupApi extends BaseApi {
     }
 
     /**
-     * One symmetric encryption and one signature. When the key is stale, it is replaced first.
+     * One symmetric encryption and one signature. When the key is stale, it is
+     * replaced first, by any recipient: nothing is written under a key a
+     * removed member holds. The replacement moves each recipient Group whose
+     * epoch moved to its current key; a reader checks that key against what it
+     * can verify of the Group (refusing one shown wrong), and takes one it
+     * cannot verify (a Group hidden from that reader) as the recipient signed it.
      *
      * Every writer must see each recipient Group's current key: otherwise the
      * write throws `GroupErrorCode.SPACE_RECIPIENT_UNAVAILABLE`, even under a

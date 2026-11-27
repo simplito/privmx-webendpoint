@@ -638,7 +638,7 @@ export class Space<P = Place> {
     state(): Promise<SpaceState> {
         return this.core.api.getSpace(this.spaceId);
     }
-    /** Every change of the recipients and the key, verified from the creation. */
+    /** Every change of the recipients and the key, verified from the creation; each entry gives what it changed. */
     log(query: PagingQuery): Promise<PagingList<SpaceLogEntry>> {
         return this.core.api.getSpaceLog(this.spaceId, query);
     }
@@ -683,6 +683,7 @@ export class Space<P = Place> {
     }
 
     // ── recipients: managers only ──
+    /** One wrap of the current key each; they read the earlier versions down the key ladder. */
     async addRecipients(recipients: ClientSpaceRecipient[]): Promise<void> {
         return this.core.api.addSpaceRecipients(this.spaceId, await spaceRecipients(this.core, recipients));
     }
