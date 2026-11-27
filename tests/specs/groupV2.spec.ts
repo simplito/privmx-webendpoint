@@ -633,9 +633,10 @@ test.describe("GroupApiV2", () => {
                 heard,
                 removedReads: await codeOf(g2.openSpace(project)),
                 // Back in as a user: one wrap of the current key, and version 1 down the key ladder.
+                // A fresh connection, so no key of version 1 is cached from the first read.
                 ...(await (async () => {
                     await space.addRecipients([{ user: u(users.u2), role: "user" }]);
-                    const back = await g2.openSpace(project);
+                    const back = await (await connect(users.u2)).openSpace(project);
                     const old = await back.decrypt(place, note, { expectedAuthor: users.u1.id });
                     return { newcomerReadsOld: [dec.decode(old.data), old.origin.keyVersion] };
                 })()),
@@ -724,7 +725,8 @@ test.describe("GroupApiV2", () => {
             const inSpace = await space.encrypt(place, enc.encode("kept too"));
             await first.conn.disconnect();
 
-            // The next session starts from the stored Space state and checks only what came after it.
+            // The next session loads the stored Space state, and the Space still opens, rotates and reads
+            // a value sealed under an earlier key.
             const second = await session();
             const again = await second.groups.open(subject, { createdBy: users.u1.id });
             const opened = await again.decrypt(place, sealed, { expectedAuthor: users.u1.id });
