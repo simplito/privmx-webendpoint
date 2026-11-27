@@ -1499,10 +1499,11 @@ export class GroupApi extends BaseApi {
     // rotation prunes them, which it does only once it has checked every rung
     // since the last prune and added a repair rung where one did not hold. So
     // once the ladder holds, a recipient reads the whole history, a newcomer
-    // included, and a removed one gets no later key. Garbage rungs a member
-    // wrote are repaired at the next pruning manager rotation; until then a
-    // newcomer (who has no earlier wraps) may not reach the versions behind
-    // them. The number of key versions has no ceiling of its own; the Bridge's
+    // included, and a removed one gets no later key. Bad rungs are repaired at
+    // the next manager rotation and the earlier wraps pruned then, except where
+    // a manager filled a span with four bad rungs (the Bridge keeps no more):
+    // that blocks pruning, not rotations. Until the repair a newcomer (who has
+    // no earlier wraps) may not reach the versions behind bad rungs. The number of key versions has no ceiling of its own; the Bridge's
     // rotation rate limit stays.
     //
     // With a PinStore set (`Connection.setPinStore`), the device keeps each
@@ -1564,8 +1565,8 @@ export class GroupApi extends BaseApi {
      * The current key is wrapped for them, one wrap each however long the
      * Space's history: they read the earlier versions down the key ladder (see
      * {@link rotateSpaceKey}), so they read what is already there. Until a
-     * manager's rotation has repaired rungs a member wrote wrong, a newcomer
-     * may not reach the versions behind them.
+     * manager's rotation has repaired bad rungs, a newcomer may not reach the
+     * versions behind them.
      *
      * Checked against the Space's verified history before anything is sent.
      * When every recipient named is already in the Space, in the role and (for
@@ -1610,7 +1611,8 @@ export class GroupApi extends BaseApi {
      * the commitment the Space's signed history made for it. A manager's
      * rotation first checks every rung since the last prune, adds a repair rung
      * where one does not hold, and only then lets the Bridge drop the earlier
-     * wraps; anyone else's rotation keeps them.
+     * wraps; anyone else's rotation keeps them. A span already holding four
+     * bad rungs (the Bridge keeps no more) blocks the prune, not the rotation.
      *
      * @throws {NativeError} `GroupErrorCode.SPACE_RECIPIENT_UNAVAILABLE` when the caller cannot see a recipient Group's key,
      *   and `GroupErrorCode.SPACE_ROTATION_RATE_LIMIT` (its data says `retryAt`) when the Space's key was rotated too often

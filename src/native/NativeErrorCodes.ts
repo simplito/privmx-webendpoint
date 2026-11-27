@@ -397,12 +397,19 @@ export const GroupErrorCode = {
      * The Bridge's error 0x6228 (Server scope): the wrapped keys sent do not match the Space's recipients
      * (one wrap of the current key each), or a rotation's rungs are not exactly the ladder's set for its version,
      * or a Group wrap names an epoch that is not the Group's current one: the Group moved meanwhile, so read the
-     * Space again and retry.
+     * Space again and retry. Also a Group wrap's epoch below that Group's era floor; a Space rung that is not
+     * exactly 60 bytes; a repair rung at or above the new version, on a span that is not canonical, naming the
+     * same span twice, or with empty data; the request's own rungs plus repair rungs over 64; or a repair for a
+     * span that already holds 4 rungs. For a full span, reading again and retrying does not help: an honest core
+     * skips full spans.
      */
     SPACE_KEYS_INVALID: 0xf0006228,
     /** The Bridge's error 0x6229 (Server scope): the change would leave the Space with no manager. */
     SPACE_LAST_MANAGER: 0xf0006229,
-    /** The Bridge's error 0x622A (Server scope): the Space statement does not follow the Space's history. */
+    /**
+     * The Bridge's error 0x622A (Server scope): the Space statement does not follow the Space's history, or a
+     * rotation asks to `prune` or sends `repairRungs` without a manager standing.
+     */
     SPACE_STATEMENT_INVALID: 0xf000622a,
     /**
      * The Bridge's error 0x622C (Server scope): Space keys are rotated too often. The error's data carries
