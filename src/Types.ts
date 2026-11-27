@@ -906,9 +906,10 @@ export interface SpaceLogEntry {
     removedGroups: string[];
     removedUsers: string[];
     /**
-     * Recipient Groups whose key moved to a later epoch (a member was removed
-     * from the Group since): `epoch` is the Group's epoch the Space's key is
-     * wrapped for from this statement on. The role is unchanged.
+     * Recipient Groups whose key moved to a later epoch (any epoch advance of
+     * the Group: a member removed, a key rotation, a member's key replaced):
+     * `epoch` is the Group's epoch the Space's key is wrapped for from this
+     * statement on. The role is unchanged.
      */
     refreshedGroups: Array<{ groupId: string; role: "user" | "manager"; epoch: number }>;
 }

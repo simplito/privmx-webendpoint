@@ -1493,13 +1493,17 @@ export class GroupApi extends BaseApi {
     // 2*log2(versions back) requests the first time, then from memory for the
     // session. Every key so derived is checked against the commitment the
     // Space's signed statement made for its version. A rung that gives another
-    // key is passed by: the reader uses its own wrap of that version, or of one
-    // on the way, while the Bridge keeps it (a rotation by anyone but a manager
-    // keeps the earlier wraps, since the Bridge cannot check a rung), and fails
-    // with `GROUP_DATA_INTEGRITY` otherwise. So a recipient reads the whole
-    // history, a newcomer included, and a removed one gets no later key. The
-    // number of key versions has no ceiling of its own; the Bridge's rotation
-    // rate limit stays.
+    // key is passed by: the reader tries the other rungs of that version, then
+    // its own wrap of that version or of one on the way, and fails with
+    // `GROUP_DATA_INTEGRITY` otherwise. Earlier wraps are kept until a manager's
+    // rotation prunes them, which it does only once it has checked every rung
+    // since the last prune and added a repair rung where one did not hold. So
+    // once the ladder holds, a recipient reads the whole history, a newcomer
+    // included, and a removed one gets no later key. Garbage rungs a member
+    // wrote are repaired at the next pruning manager rotation; until then a
+    // newcomer (who has no earlier wraps) may not reach the versions behind
+    // them. The number of key versions has no ceiling of its own; the Bridge's
+    // rotation rate limit stays.
     //
     // With a PinStore set (`Connection.setPinStore`), the device keeps each
     // Space's verified state: the next session checks only the statements
@@ -1558,8 +1562,10 @@ export class GroupApi extends BaseApi {
 
     /**
      * The current key is wrapped for them, one wrap each however long the
-     * Space's history: they read the earlier versions down the key ladder, so
-     * they read what is already there (see "Spaces" above).
+     * Space's history: they read the earlier versions down the key ladder (see
+     * {@link rotateSpaceKey}), so they read what is already there. Until a
+     * manager's rotation has repaired rungs a member wrote wrong, a newcomer
+     * may not reach the versions behind them.
      *
      * Checked against the Space's verified history before anything is sent.
      * When every recipient named is already in the Space, in the role and (for
@@ -1597,6 +1603,14 @@ export class GroupApi extends BaseApi {
     /**
      * Makes a new key, wrapped for every recipient's current key, with its
      * rungs to the earlier keys, and returns its version.
+     *
+     * The key ladder: only the current key is wrapped for the recipients, and
+     * each version seals the earlier ones it skips to, so whoever holds the
+     * current key reads every earlier version, each derived key checked against
+     * the commitment the Space's signed history made for it. A manager's
+     * rotation first checks every rung since the last prune, adds a repair rung
+     * where one does not hold, and only then lets the Bridge drop the earlier
+     * wraps; anyone else's rotation keeps them.
      *
      * @throws {NativeError} `GroupErrorCode.SPACE_RECIPIENT_UNAVAILABLE` when the caller cannot see a recipient Group's key,
      *   and `GroupErrorCode.SPACE_ROTATION_RATE_LIMIT` (its data says `retryAt`) when the Space's key was rotated too often
@@ -1644,6 +1658,9 @@ export class GroupApi extends BaseApi {
      * epoch moved to its current key; a reader checks that key against what it
      * can verify of the Group (refusing one shown wrong), and takes one it
      * cannot verify (a Group hidden from that reader) as the recipient signed it.
+     * A known gap the owner accepted: with a lying Bridge, a member of the Space
+     * could so show such a reader a made-up key for that Group, and a made-up
+     * list of recipients signed with it.
      *
      * Every writer must see each recipient Group's current key: otherwise the
      * write throws `GroupErrorCode.SPACE_RECIPIENT_UNAVAILABLE`, even under a

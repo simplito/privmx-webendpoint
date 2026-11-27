@@ -395,7 +395,9 @@ export const GroupErrorCode = {
     SPACE_VERSION_MISMATCH: 0xf0006227,
     /**
      * The Bridge's error 0x6228 (Server scope): the wrapped keys sent do not match the Space's recipients
-     * (one wrap of the current key each), or a rotation's rungs are not exactly the ladder's set for its version.
+     * (one wrap of the current key each), or a rotation's rungs are not exactly the ladder's set for its version,
+     * or a Group wrap names an epoch that is not the Group's current one: the Group moved meanwhile, so read the
+     * Space again and retry.
      */
     SPACE_KEYS_INVALID: 0xf0006228,
     /** The Bridge's error 0x6229 (Server scope): the change would leave the Space with no manager. */

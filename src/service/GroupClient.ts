@@ -616,8 +616,9 @@ export class GroupOutsider {
 }
 
 /**
- * One opened Space: one key for several Groups. See "Spaces" on
- * {@link GroupApi} for what it is for and what a stale key means.
+ * One opened Space: one key for several Groups. See
+ * {@link GroupApi.rotateSpaceKey} for the key ladder and
+ * {@link GroupApi.encryptInSpace} for what a stale key means.
  *
  * Every writer must see each recipient Group's current key, or its writes
  * (`encrypt`, `encryptFile`, `encryptSequence`) fail with
