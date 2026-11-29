@@ -425,12 +425,6 @@ test.describe("GroupApiV2", () => {
             await c1.groups.createImmutable(dm, [u(users.u1), u(users.u2)]);
             const dmState = await (await c2.groups.open(dm, { immutableMembers: [users.u2.id, users.u1.id] })).state();
 
-            // A Group with an id of its own, tied to a subject on this device.
-            const legacyId = await c1.api.createGroup(contextId, [u(users.u2)], [u(users.u1)], enc.encode(""), enc.encode(""));
-            const otherId = await c1.api.createGroup(contextId, [], [u(users.u1)], enc.encode(""), enc.encode(""));
-            const room = ["chat-app", "room", id("r1")];
-            const pinned = await c1.groups.openPinned(room, legacyId);
-
             // No entity at all.
             const unbound = await c1.groups.createUnbound([
                 { user: u(users.u1), role: "manager" },
@@ -454,15 +448,11 @@ test.describe("GroupApiV2", () => {
                 dmFrozen: await codeOf(
                     (await c1.groups.open(dm, { immutableMembers: [users.u1.id, users.u2.id] })).add([{ user: u(users.u3), role: "user" }]),
                 ),
-                pinnedId: pinned.groupId === legacyId,
-                rebound: await codeOf(c1.groups.openPinned(room, otherId)),
-                pinnedAgain: await codeOf(c1.groups.openPinned(room, legacyId)),
                 unbound: dec.decode(unboundRead.data),
                 codes: {
                     creator: GroupErrorCode.GROUP_WRONG_CREATOR,
                     exists: GroupErrorCode.GROUP_ALREADY_EXISTS,
                     mismatch: GroupErrorCode.GROUP_MEMBERSHIP_MISMATCH,
-                    rebound: GroupErrorCode.GROUP_SUBJECT_REBOUND,
                 },
                 ids: [users.u1.id, users.u2.id],
             };
@@ -478,9 +468,6 @@ test.describe("GroupApiV2", () => {
         expect(r.dmOthers).toEqual(r.codes.mismatch);
         expect(r.dmAsOrdinary).toEqual(r.codes.mismatch);
         expect(r.dmFrozen).not.toEqual(0);
-        expect(r.pinnedId).toBe(true);
-        expect(r.rebound).toEqual(r.codes.rebound);
-        expect(r.pinnedAgain).toEqual(0);
         expect(r.unbound).toEqual("room talk");
     });
 

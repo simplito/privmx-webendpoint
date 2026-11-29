@@ -643,7 +643,6 @@ Pick the pair that fits the entity:
 | An entity, id made at random just now | `create(subject, members)` | `open(subject)` |
 | An entity whose id was known earlier | `create(subject, members)` | `open(subject, { createdBy })` |
 | A 1:1 chat named by its two users | `createImmutable(subject, users)` | `open(subject, { immutableMembers: userIds })` |
-| A Group that already has an ID | `GroupApi.createGroup` | `openPinned(subject, groupId)` |
 | No entity at all | `createUnbound(members)` | `openUnbound(groupId)` |
 
 Never "open it, and create it if it is not there". That is how a Group someone

@@ -602,11 +602,6 @@ export class GroupApiNative extends BaseNative {
             this.api.lib.GroupApi_encodePath(taskId, ptr, args),
         );
     }
-    async pinGroupToSubject(ptr: number, args: [string, NativeSegment[], string]): Promise<void> {
-        return this.runAsync<void>((taskId) =>
-            this.api.lib.GroupApi_pinGroupToSubject(taskId, ptr, args),
-        );
-    }
     async getSpaceLog(ptr: number, args: [string, PagingQuery]): Promise<PagingList<NativeSpaceLogEntry>> {
         return this.runAsync<PagingList<NativeSpaceLogEntry>>((taskId) =>
             this.api.lib.GroupApi_getSpaceLog(taskId, ptr, args),

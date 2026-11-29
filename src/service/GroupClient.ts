@@ -29,11 +29,6 @@ limitations under the License.
  *   your server numbered), another user is caught instead: `create` fails with
  *   `GROUP_ALREADY_EXISTS`, and `open(subject, { createdBy })` fails when the
  *   Group's creator is not the one expected.
- * - `openPinned` - a Group that already exists under an ID of its own. The
- *   first time the ID is taken on trust; from then on `openPinned` on this
- *   device refuses any other Group for that subject (across reloads only with
- *   `connection.setPinStore`; without one, for as long as the GroupApi lives). `open(subject)` does not
- *   consult the pin: it opens the Group the subject derives.
  * - `createImmutable` + `open({ immutableMembers })` - a subject you chose and a roster
  *   frozen for good; opening checks that the Group holds exactly the users
  *   you expect.
@@ -136,15 +131,13 @@ export type OpenOptions =
 
 /**
  * One Group to open with {@link GroupClient.openMany}. `immutableMembers` stands
- * alone; `createdBy` may go with `pinnedGroupId`.
+ * alone.
  */
 export interface OpenItem {
     subject: Subject;
     createdBy?: string;
     /** As in {@link GroupClient.open} with `immutableMembers`. */
     immutableMembers?: string[];
-    /** As in {@link GroupClient.openPinned}. */
-    pinnedGroupId?: string;
 }
 
 export type OpenOutcome = { ok: true; group: Group } | { ok: false; code: number };
@@ -820,8 +813,8 @@ export class GroupClient {
      *
      * Rules that freeze the roster (`addMembers`, `removeMembers`,
      * `changeRoles` and `changeRules` all `"nobody"`) with plain users among
-     * `members` are refused with a `TypeError`: such a Group could be opened
-     * only with `openPinned`. Use {@link createImmutable}.
+     * `members` are refused with a `TypeError`: such a Group could not be
+     * opened. Use {@link createImmutable}.
      */
     async create(subject: Subject, members: GroupMemberToAdd[], opts: CreateOptions = {}): Promise<Group> {
         const rules = rulesOf(opts.rules);
@@ -836,8 +829,8 @@ export class GroupClient {
             // The core hands back what the Bridge served when it does not verify: its roster and rules are nobody's word.
             throw new GroupClientError(state.statusCode, "the Group did not verify");
         }
-        if (item.immutableMembers && (item.createdBy !== undefined || item.pinnedGroupId !== undefined)) {
-            throw new TypeError("immutableMembers stands alone: not with createdBy or pinnedGroupId");
+        if (item.immutableMembers && item.createdBy !== undefined) {
+            throw new TypeError("immutableMembers stands alone: not with createdBy");
         }
         if (state.contextId !== this.core.contextId) {
             throw new TypeError("a Group of another Context");
@@ -853,7 +846,7 @@ export class GroupClient {
             }
             return;
         }
-        if (isImmutable(state.rules) && !item.pinnedGroupId) {
+        if (isImmutable(state.rules)) {
             // Anyone can make an immutable Group under a subject they chose; it opens only for someone who names its members.
             throw new GroupClientError(
                 GroupErrorCode.GROUP_MEMBERSHIP_MISMATCH,
@@ -864,9 +857,6 @@ export class GroupClient {
             // statusCode is 0 (checked above), so `creator` is held to the latest signed statement: the rules every
             // statement signs name the creator, and the Bridge cannot change it without breaking the chain.
             throw new GroupClientError(GroupErrorCode.GROUP_WRONG_CREATOR, `the Group was created by ${state.creator}`);
-        }
-        if (item.pinnedGroupId) {
-            await this.core.api.pinGroupToSubject(this.core.contextId, item.subject, item.pinnedGroupId);
         }
     }
 
@@ -891,31 +881,6 @@ export class GroupClient {
     }
 
     /**
-     * Opens a Group that exists under an ID of its own and ties it to
-     * `subject` on this device. Fails with `GROUP_SUBJECT_REBOUND` when the
-     * device knows the subject under another Group.
-     *
-     * For Groups made before subjects (`GroupApi.createGroup`, a random ID kept
-     * in your database). The first open on a device takes the ID on trust;
-     * `createdBy` checks the Group's signed creator then too, so another user
-     * cannot hand over a Group of their own.
-     *
-     * The tie survives a reload only with a pin store
-     * (`connection.setPinStore`); without one it lasts as long as this
-     * connection's GroupApi.
-     *
-     * Only `openPinned` (and `openMany` with `pinnedGroupId`) consults the pin;
-     * `open(subject)` opens the Group the subject derives, pinned or not.
-     */
-    async openPinned(subject: Subject, groupId: string, opts: { createdBy?: string } = {}): Promise<Group> {
-        await this.check(
-            { subject, pinnedGroupId: groupId, createdBy: opts.createdBy },
-            await this.core.api.getGroup(groupId),
-        );
-        return new Group(this.core, groupId, subject);
-    }
-
-    /**
      * Creates a Group under a subject you chose, with exactly `users` (all of
      * them managers: nobody is more than another) and a roster, roles and
      * rules that can never change. Members can still rotate the key.
@@ -928,11 +893,11 @@ export class GroupClient {
     /**
      * Opens many Groups with one read of their states. One result per item,
      * in order; a Group that failed reports its own code, and an item with
-     * `immutableMembers` next to `createdBy` or `pinnedGroupId` fails on its own.
+     * `immutableMembers` next to `createdBy` fails on its own.
      */
     async openMany(items: OpenItem[]): Promise<OpenOutcome[]> {
         const groupIds = await Promise.all(
-            items.map((item) => item.pinnedGroupId ?? this.core.groupIdOf(item.subject)),
+            items.map((item) => this.core.groupIdOf(item.subject)),
         );
         const states = await this.core.api.getGroups(groupIds);
         return Promise.all(
@@ -953,8 +918,8 @@ export class GroupClient {
     /**
      * Creates a Group that belongs to no entity, under a random ID
      * (`group.groupId`), which your app stores. Whoever tells a device which ID
-     * to open chooses the Group it encrypts for: prefer `openPinned` when the
-     * Group has an entity after all.
+     * to open chooses the Group it encrypts for: when the Group has an entity
+     * after all, use {@link create} with its subject.
      */
     async createUnbound(members: GroupMemberToAdd[], opts: CreateOptions = {}): Promise<Group<LocationOrNone>> {
         return new Group<LocationOrNone>(this.core, await this.make(undefined, members, rulesOf(opts.rules), opts), undefined);
@@ -1056,7 +1021,7 @@ export class GroupClient {
      * request; its envelopes are unsigned and read with `decryptAnonymous`.
      *
      * Only for a Group whose ID follows from its subject. A Group with an ID
-     * of its own (opened with `openPinned`) gets no anonymous writer here: use
+     * of its own gets no anonymous writer here: use
      * `GroupApi.encryptAnonymously` with its ID and key.
      *
      * @param subject the subject of the Group the key belongs to; a key of

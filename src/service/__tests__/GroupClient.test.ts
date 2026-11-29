@@ -168,33 +168,12 @@ describe("GroupClient: opening", () => {
 
     it("a Group whose state did not verify is refused before its roster or rules are looked at", async () => {
         const forged = groupState({ users: [], managers: ["alice", "bob"], rules: FROZEN, statusCode: GroupErrorCode.GROUP_HISTORY_FORK });
-        const { groups, api } = setup({ getGroup: forged, getGroups: [{ ok: true, group: forged }] });
+        const { groups } = setup({ getGroup: forged, getGroups: [{ ok: true, group: forged }] });
         expect(await codeOf(groups.open(CHAT, { immutableMembers: ["alice", "bob"] }))).toBe(GroupErrorCode.GROUP_HISTORY_FORK);
         expect(await codeOf(groups.open(CHAT))).toBe(GroupErrorCode.GROUP_HISTORY_FORK);
-        expect(await codeOf(groups.openPinned(CHAT, "legacy"))).toBe(GroupErrorCode.GROUP_HISTORY_FORK);
-        expect(api.pinGroupToSubject).not.toHaveBeenCalled();
         expect(await groups.openMany([{ subject: CHAT, immutableMembers: ["alice", "bob"] }])).toEqual([
             { ok: false, code: GroupErrorCode.GROUP_HISTORY_FORK },
         ]);
-    });
-
-    it("openPinned ties the Group's own id to the subject on the device", async () => {
-        const { groups, api } = setup({ getGroup: groupState() });
-        const room = await groups.openPinned(CHAT, "legacy");
-        expect(room.groupId).toBe("legacy");
-        expect(api.pinGroupToSubject).toHaveBeenCalledWith(CTX, CHAT, "legacy");
-        const rebound = Object.assign(new Error("rebound"), { code: GroupErrorCode.GROUP_SUBJECT_REBOUND });
-        expect(await codeOf(setup({ getGroup: groupState(), pinGroupToSubject: rebound }).groups.openPinned(CHAT, "other"))).toBe(
-            GroupErrorCode.GROUP_SUBJECT_REBOUND,
-        );
-    });
-
-    it("openPinned with createdBy checks the signed creator before pinning", async () => {
-        const { groups, api } = setup({ getGroup: groupState() });
-        await groups.openPinned(CHAT, "legacy", { createdBy: "alice" });
-        expect(api.pinGroupToSubject).toHaveBeenCalledTimes(1);
-        expect(await codeOf(groups.openPinned(CHAT, "legacy", { createdBy: "mallory" }))).toBe(GroupErrorCode.GROUP_WRONG_CREATOR);
-        expect(api.pinGroupToSubject).toHaveBeenCalledTimes(1);
     });
 
     it("openMany reads the states once and reports each Group on its own", async () => {
@@ -204,35 +183,30 @@ describe("GroupClient: opening", () => {
                 { ok: true, group: groupState() },
                 { ok: true, group: groupState() },
                 { ok: false, code: 123 },
-                { ok: true, group: groupState() },
             ],
         });
         const opened = await groups.openMany([
             { subject: CHAT, createdBy: "alice" },
             { subject: other, createdBy: "bob" },
             { subject: other },
-            { subject: other, pinnedGroupId: "legacy" },
         ]);
         expect(api.getGroups).toHaveBeenCalledTimes(1);
-        expect(api.getGroups).toHaveBeenCalledWith([idOf("group", CHAT), idOf("group", other), idOf("group", other), "legacy"]);
+        expect(api.getGroups).toHaveBeenCalledWith([idOf("group", CHAT), idOf("group", other), idOf("group", other)]);
         expect(opened.map((o) => ("group" in o ? o.group.groupId : o.code))).toEqual([
             idOf("group", CHAT),
             GroupErrorCode.GROUP_WRONG_CREATOR,
             123,
-            "legacy",
         ]);
     });
 
-    it("openMany refuses immutableMembers next to createdBy or pinnedGroupId, item by item", async () => {
+    it("openMany refuses immutableMembers next to createdBy, item by item", async () => {
         const fixed = { ok: true, group: groupState({ users: [], managers: ["alice", "bob"], rules: FROZEN }) };
-        const { groups, api } = setup({ getGroups: [fixed, fixed, fixed] });
+        const { groups } = setup({ getGroups: [fixed, fixed] });
         const opened = await groups.openMany([
             { subject: CHAT, immutableMembers: ["alice", "bob"], createdBy: "alice" },
-            { subject: CHAT, immutableMembers: ["alice", "bob"], pinnedGroupId: "legacy" },
             { subject: CHAT, immutableMembers: ["alice", "bob"] },
         ]);
-        expect(opened.map((o) => o.ok)).toEqual([false, false, true]);
-        expect(api.pinGroupToSubject).not.toHaveBeenCalled();
+        expect(opened.map((o) => o.ok)).toEqual([false, true]);
     });
 
     it("an unbound Group takes a full location, or none when that is said", async () => {

@@ -1824,19 +1824,6 @@ export class GroupApi extends BaseApi {
     }
 
     /**
-     * Ties a Group to a subject on this device.
-     *
-     * @throws {NativeError} `GroupErrorCode.GROUP_SUBJECT_REBOUND` when the device knows the subject under another Group
-     */
-    async pinGroupToSubject(contextId: string, subject: Location, groupId: string): Promise<void> {
-        return this.native.pinGroupToSubject(this.servicePtr, [
-            contextId,
-            toNativePath(subject),
-            groupId,
-        ]);
-    }
-
-    /**
      * Encrypts a file for a Group as a stream: plaintext in, ciphertext out.
      * The envelope settles once the stream has been read to the end. No size is
      * needed up front.

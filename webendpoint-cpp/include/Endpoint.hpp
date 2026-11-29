@@ -126,7 +126,6 @@ API_FUNCTION_HEADER(GroupApi, beginSequenceInSpace)
 API_FUNCTION_HEADER(GroupApi, openSequenceInSpace)
 API_FUNCTION_HEADER(GroupApi, getSpaceSequenceOrigin)
 API_FUNCTION_HEADER(GroupApi, encodePath)
-API_FUNCTION_HEADER(GroupApi, pinGroupToSubject)
 API_FUNCTION_HEADER(GroupApi, getSpaceLog)
 API_FUNCTION_HEADER(GroupApi, abortFile)
 
