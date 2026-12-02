@@ -73,7 +73,7 @@ import { Group } from "./Group.js";
 import { GroupOutsider } from "./GroupOutsider.js";
 import { Space } from "./Space.js";
 
-/** The Groups and Spaces of one Context, addressed by subject. From `connection.groups(contextId)`. */
+/** The Groups and Spaces of one Context, addressed by subject. From `connection.createGroupClient(contextId)`. */
 export class GroupClient {
     private readonly core: Core;
 

@@ -6,7 +6,7 @@
  * ciphertext is parked in a store that can read none of it.
  *
  * No Thread, no Store, no Inbox, no Search - the only PrivMX data API here is
- * GroupApi, used through `connection.groups()`. (CryptoApi still generates your key; without one there is nothing to
+ * GroupApi, used through `connection.createGroupClient()`. (CryptoApi still generates your key; without one there is nothing to
  * connect with.)
  */
 import { useEffect, useRef, useState } from "react";

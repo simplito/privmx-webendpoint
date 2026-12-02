@@ -602,7 +602,7 @@ Group is named by its **subject**, the path of the entity it belongs to, and
 its ID follows from that path.
 
 ```ts
-const client = await conn.groups(contextId);
+const client = await conn.createGroupClient(contextId);
 
 // A new chat: the Group under its subject. Store who created it with the row.
 const chatId = crypto.randomUUID();

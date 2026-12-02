@@ -3,7 +3,7 @@
 Anyone with a link can send your team a message and a file that only the team can
 open. No account, no login, and nothing readable in transit or at rest.
 
-Built on **GroupApi alone**, through `GroupClient` (`connection.groups(contextId)`):
+Built on `GroupClient` (`connection.createGroupClient(contextId)`):
 no Thread, no Store, no Inbox, no Search. The only other API in the code is
 `CryptoApi`, to generate your key.
 

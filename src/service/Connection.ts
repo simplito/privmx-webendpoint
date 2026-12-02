@@ -392,10 +392,13 @@ export class Connection extends BaseApi {
      * they serve instead of by an ID read from a server. Built on
      * {@link getGroupApi}; see {@link GroupClient}.
      *
+     * Each call makes a new client object for the Context; it sends nothing to
+     * PrivMX Bridge and creates no Group. Keep one per Context and reuse it.
+     *
      * @param {string} contextId the Context the Groups live in
      * @returns {Promise<GroupClient>} a client for that Context
      */
-    async groups(contextId: string): Promise<GroupClient> {
+    async createGroupClient(contextId: string): Promise<GroupClient> {
         return new GroupClient(await this.getGroupApi(), contextId, () => this.getEventManager());
     }
 
@@ -528,7 +531,7 @@ export class Connection extends BaseApi {
      * has already verified about Groups and Spaces - see {@link PinStore}.
      * Without it a reload forgets, and a Bridge may serve an older history.
      *
-     * Call it right after connecting, before `getGroupApi()`, `groups()` or any
+     * Call it right after connecting, before `getGroupApi()`, `createGroupClient()` or any
      * other API of this connection: each reads the store when it is created.
      *
      * @param {PinStore} store e.g. `new IndexedDbPinStore()`

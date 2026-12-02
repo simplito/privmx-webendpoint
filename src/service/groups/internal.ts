@@ -138,7 +138,7 @@ export class Core {
     async eventManager(): Promise<EventManager> {
         if (!this.events) {
             throw new TypeError(
-                "this GroupClient was made without an event manager; use connection.groups()",
+                "this GroupClient was made without an event manager; use connection.createGroupClient()",
             );
         }
         return this.events();

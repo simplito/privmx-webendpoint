@@ -147,7 +147,7 @@ export class Peer {
         this.contextId = contextId;
         this.me = { userId: this.userId, pubKey };
         this.connection = await Endpoint.connect(privateKey, solutionId, bridgeUrl);
-        this.groups = await this.connection.groups(this.contextId);
+        this.groups = await this.connection.createGroupClient(this.contextId);
         this.threadApi = await Endpoint.createThreadApi(this.connection);
         this.searchApi = await Endpoint.createSearchApi(this.connection);
         this.setStatus("connected", "warn");

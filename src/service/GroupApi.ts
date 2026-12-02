@@ -574,7 +574,7 @@ export class GroupApi extends BaseApi {
      * Check `statusCode` before you use the result. When the Group's history
      * does not verify, this does not throw: it returns `statusCode !== 0`, an
      * empty `groupPubKey` and empty metadata, and a roster and rules that are
-     * only PrivMX Bridge's word. `GroupClient` (`connection.groups()`) checks
+     * only PrivMX Bridge's word. `GroupClient` (`connection.createGroupClient()`) checks
      * this for you and throws.
      *
      * @param {string} groupId ID of the Group to fetch

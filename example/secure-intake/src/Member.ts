@@ -1,6 +1,6 @@
 /**
  * One member of the receiving team. Everything it does with PrivMX goes through
- * the Group of the intake box, opened by its subject with `connection.groups()` -
+ * the Group of the intake box, opened by its subject with `connection.createGroupClient()` -
  * there is no Thread, Store, Inbox, Kvdb or Search anywhere in this demo.
  * Deliberately React-free; the pane subscribes to it.
  */
@@ -151,7 +151,7 @@ export class Member {
         this.contextId = contextId;
         this.me = { userId: this.userId, pubKey };
         this.connection = await Endpoint.connect(privateKey, solutionId, bridgeUrl);
-        this.groups = await this.connection.groups(contextId);
+        this.groups = await this.connection.createGroupClient(contextId);
 
         this.setStatus("connected", "warn");
         log(this.userId, `connected (public key ${pubKey.slice(0, 10)}…)`);

@@ -399,7 +399,7 @@ test.describe("GroupApiV2", () => {
                 );
             const connect = async (x: { privKey: string }) => {
                 const conn = await lib.Endpoint.connect(x.privKey, solutionId, bridgeUrl);
-                return { groups: await conn.groups(contextId), api: await lib.Endpoint.createGroupApi(conn) };
+                return { groups: await conn.createGroupClient(contextId), api: await lib.Endpoint.createGroupApi(conn) };
             };
             const c1 = await connect(users.u1);
             const c2 = await connect(users.u2);
@@ -480,7 +480,7 @@ test.describe("GroupApiV2", () => {
             const dec = new TextDecoder();
             const u = (x: { id: string; pubKey: string }) => ({ userId: x.id, pubKey: x.pubKey });
             const connect = async (x: { privKey: string }) =>
-                (await lib.Endpoint.connect(x.privKey, solutionId, bridgeUrl)).groups(contextId);
+                (await lib.Endpoint.connect(x.privKey, solutionId, bridgeUrl)).createGroupClient(contextId);
             const collect = async (readable: ReadableStream<any>) => {
                 const all: any[] = [];
                 await readable.pipeTo(new WritableStream({ write: (c) => void all.push(c) }));
@@ -555,7 +555,7 @@ test.describe("GroupApiV2", () => {
             const connect = async (x: { privKey: string }) => {
                 const conn = await lib.Endpoint.connect(x.privKey, solutionId, bridgeUrl);
                 conns.set(x.privKey, conn);
-                return conn.groups(contextId);
+                return conn.createGroupClient(contextId);
             };
             const g1 = await connect(users.u1);
             const g2 = await connect(users.u2);
@@ -702,7 +702,7 @@ test.describe("GroupApiV2", () => {
                         return stored;
                     },
                 });
-                return { conn, seen, groups: await conn.groups(contextId) };
+                return { conn, seen, groups: await conn.createGroupClient(contextId) };
             };
             const subject = ["chat-app", "chat", id("pinned")];
             const place = ["message", id("m1")];
