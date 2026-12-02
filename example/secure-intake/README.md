@@ -19,8 +19,8 @@ cd example/secure-intake && npm install && npm run dev
 the link and nothing else. Press *Open the intake box*, then send something from
 the right.
 
-- The Group is named by its **subject**, `["secure-intake", "inbox", id(teamId)]`,
-  and its ID follows from it. The team's name existed before the Group, so you
+- The Group is named by its **subject**, `["secure-intake", "inbox", id(userId)]`
+  (the box of the member who runs it), and its ID follows from it. That name existed before the Group, so you
   open it with `open(subject, { createdBy })`: a Group somebody else made under
   that subject is refused, not used.
 - The link carries the Context, the subject and the key from

@@ -77,6 +77,7 @@ import { Space } from "./Space.js";
 export class GroupClient {
     private readonly core: Core;
 
+    /** @internal Use `connection.createGroupClient(contextId)`. */
     constructor(api: GroupApi, contextId: string, events?: () => Promise<EventManager>) {
         this.core = new Core(api, contextId, events);
     }
@@ -259,7 +260,7 @@ export class GroupClient {
                         group: new Group(this.core, groupIds[i], item.subject, state.group.creator),
                     };
                 } catch (e) {
-                    return { ok: false, code: codeOf(e) };
+                    return { ok: false, code: codeOf(e), error: e };
                 }
             }),
         );
@@ -342,6 +343,7 @@ export class GroupClient {
         return new Space(this.core, spaceId, subject, state.createdBy);
     }
 
+    /** Creates a Space that belongs to no entity, under a random ID (`space.spaceId`) that your app stores. Prefer {@link createSpace} when the Space serves an entity. */
     async createUnboundSpace(
         recipients: ClientSpaceRecipient[],
         opts: { publicMeta?: Uint8Array; privateMeta?: Uint8Array } = {},
@@ -360,6 +362,7 @@ export class GroupClient {
         );
     }
 
+    /** Opens a Space by its ID, as it is. The ID is trusted: whoever tells a device which ID to open chooses the Space it encrypts for. */
     async openUnboundSpace(spaceId: string): Promise<Space<LocationOrNone>> {
         const state = await this.core.api.getSpace(spaceId);
         if (state.contextId !== this.core.contextId) {

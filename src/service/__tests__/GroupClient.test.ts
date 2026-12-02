@@ -191,9 +191,9 @@ describe("GroupClient: opening", () => {
         const { groups } = setup({ getGroup: forged, getGroups: [{ ok: true, group: forged }] });
         expect(await codeOf(groups.open(CHAT, { immutableMembers: ["alice", "bob"] }))).toBe(GroupErrorCode.GROUP_HISTORY_FORK);
         expect(await codeOf(groups.open(CHAT, { createdBy: "alice" }))).toBe(GroupErrorCode.GROUP_HISTORY_FORK);
-        expect(await groups.openMany([{ subject: CHAT, immutableMembers: ["alice", "bob"] }])).toEqual([
-            { ok: false, code: GroupErrorCode.GROUP_HISTORY_FORK },
-        ]);
+        const [outcome] = await groups.openMany([{ subject: CHAT, immutableMembers: ["alice", "bob"] }]);
+        expect(outcome).toMatchObject({ ok: false, code: GroupErrorCode.GROUP_HISTORY_FORK });
+        expect(outcome.ok === false && outcome.error).toBeInstanceOf(GroupClientError);
     });
 
     it("state(), rules() and openUnbound refuse a Group that stopped verifying, as a NativeError", async () => {

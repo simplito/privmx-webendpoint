@@ -76,6 +76,7 @@ export class Group<P = Place> {
     async state(): Promise<GroupState> {
         return verified(await this.core.api.getGroup(this.groupId));
     }
+    /** The signed history of the Group, verified from its creation: who added, removed or promoted whom, and when. */
     log(query: PagingQuery): Promise<PagingList<GroupLogEntry>> {
         return this.core.api.getGroupLog(this.groupId, query);
     }
@@ -93,6 +94,7 @@ export class Group<P = Place> {
             await this.core.alsoFor(opts.alsoFor),
         );
     }
+    /** Reads a member's envelope written at `place`. `opts.expectedAuthor` is required (or `ANY_AUTHOR`); another author fails with `ENVELOPE_UNVERIFIED_AUTHOR`. */
     async decrypt(
         place: P,
         envelope: Uint8Array,
@@ -138,6 +140,7 @@ export class Group<P = Place> {
                 .then((options) => api.beginFileEncryption(this.groupId, location, options)),
         );
     }
+    /** Reads a member's file written at `place`, as a stream. `opts.from` / `opts.length` read part of it. */
     async openFile(
         place: P,
         envelope: Uint8Array,
@@ -145,6 +148,7 @@ export class Group<P = Place> {
     ): Promise<GroupFileReader> {
         return this.core.api.openFile(this.groupId, this.at(place), envelope, opts);
     }
+    /** Reads a file a writer from outside the Group wrote at `place`; the result names a sender, not an author. */
     async openFileFromOutsider(
         place: P,
         envelope: Uint8Array,
@@ -152,6 +156,7 @@ export class Group<P = Place> {
     ): Promise<GroupFileReader> {
         return this.core.api.openFileFromOutsider(this.groupId, this.at(place), envelope, opts);
     }
+    /** Reads a file sent with no account (unsigned) at `place`. Never show it as written by a person. */
     async openAnonymousFile(
         place: P,
         envelope: Uint8Array,
@@ -174,6 +179,7 @@ export class Group<P = Place> {
             await closeOnError(api, handle, () => api.getSequenceHeader(handle)),
         );
     }
+    /** Reads a sequence written at `place`, as a stream of events. Apply only what a `verified` event covers; see {@link SequenceDecryptor}. */
     async decryptSequence(
         place: P,
         header: Uint8Array,
@@ -210,6 +216,7 @@ export class Group<P = Place> {
     replaceMemberKey(userIds: string[]): Promise<number> {
         return this.core.api.replaceGroupMemberKeys(this.groupId, userIds);
     }
+    /** Changes roles; nobody loses access. Needs `changeRoles` (and `addMembers` to promote, `removeMembers` to demote a manager). */
     setRoles(changes: GroupRoleChange[]): Promise<void> {
         return this.core.api.setGroupRoles(this.groupId, changes);
     }
@@ -221,9 +228,11 @@ export class Group<P = Place> {
     rotateKey(): Promise<number> {
         return this.core.api.rotateGroupKey(this.groupId);
     }
+    /** Replaces the public metadata, readable by PrivMX Bridge. `version` is the current `publicMetaVersion` from `state()`; if someone changed it meanwhile, the call fails: read `state()` and retry. Needs `editPublicMeta`. */
     updatePublicMeta(meta: Uint8Array, version: number): Promise<void> {
         return this.core.api.updateGroupPublicMeta(this.groupId, meta, version);
     }
+    /** Replaces the private metadata, readable by members only. `version` is the current `privateMetaVersion` from `state()`; if someone changed it meanwhile, the call fails: read `state()` and retry. Needs `editPrivateMeta`. */
     updatePrivateMeta(meta: Uint8Array, version: number): Promise<void> {
         return this.core.api.updateGroupPrivateMeta(this.groupId, meta, version);
     }
@@ -249,12 +258,13 @@ export class Group<P = Place> {
     setVisibility(visibleTo: "members" | "context"): Promise<void> {
         return this.core.api.setGroupVisibility(this.groupId, visibleTo);
     }
+    /** Deletes the Group. Only managers; fails with `GROUP_IN_USE` while the Group still has access to a container. */
     delete(): Promise<void> {
         return this.core.api.deleteGroup(this.groupId);
     }
 
     // ── events ──
-    /** Sends `data` to the members on `channel`, sealed under the current key. */
+    /** Sends `data` on `channel`, sealed under the current key: to `users` only, or to every member when `users` is empty. */
     signal(channel: string, data: Uint8Array, users: string[] = []): Promise<void> {
         return this.core.api.sendCustomEvent(this.groupId, channel, data, users);
     }

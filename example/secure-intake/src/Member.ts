@@ -263,9 +263,8 @@ export class Member {
                 };
             }
         } catch (e) {
-            // Native errors arrive with a trailing newline; it ends up
             // splitting any line this message is rendered into.
-            result = { text: "", anonymous: false, author: "", error: (e as Error).message.trim() };
+            result = { text: "", anonymous: false, author: "", error: (e as Error).message };
         }
         this.opened.set(itemId, result);
         this.emit();

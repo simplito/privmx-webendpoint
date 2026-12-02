@@ -58,6 +58,7 @@ export class Space<P = Place> {
         return join(this.subject, place as unknown as Place);
     }
 
+    /** The verified state of the Space: recipients, key version, metadata and `keyIsStale`. */
     state(): Promise<SpaceState> {
         return this.core.api.getSpace(this.spaceId);
     }
@@ -65,6 +66,7 @@ export class Space<P = Place> {
     log(query: PagingQuery): Promise<PagingList<SpaceLogEntry>> {
         return this.core.api.getSpaceLog(this.spaceId, query);
     }
+    /** Encrypts `data` at `place` under the Space key. The writer must see the current key of every recipient Group (`SPACE_RECIPIENT_UNAVAILABLE` otherwise). */
     async encrypt(place: P, data: Uint8Array): Promise<Uint8Array> {
         return this.core.api.encryptInSpace(this.spaceId, this.at(place), data);
     }
@@ -76,6 +78,7 @@ export class Space<P = Place> {
     ): Promise<DecryptedSpaceEnvelope> {
         return this.core.api.decryptInSpace(this.spaceId, this.at(place), envelope, opts);
     }
+    /** Reads many envelopes in one call; one result per item, a bad item does not stop the rest. Check `origin.authorAccess` on each. */
     async decryptMany(
         items: ReadonlyArray<{ place: P; envelope: Uint8Array; options: DecryptOptions }>,
     ): Promise<SpaceDecryptOutcome[]> {
@@ -95,6 +98,7 @@ export class Space<P = Place> {
             this.core.api.beginFileEncryptionInSpace(this.spaceId, this.at(place)),
         );
     }
+    /** Reads a file written at `place`, as a stream; `info.authorAccess` says whether its author is a recipient now. */
     async openFile(
         place: P,
         envelope: Uint8Array,
@@ -107,6 +111,7 @@ export class Space<P = Place> {
             opts,
         );
     }
+    /** Writes a sequence at `place`, as a stream: data in, packets out. See {@link SequenceEncryptor}. */
     async encryptSequence(
         place: P,
         opts: { checkpointEvery?: number } = {},
@@ -123,6 +128,7 @@ export class Space<P = Place> {
             await closeOnError(api, handle, () => api.getSequenceHeader(handle)),
         );
     }
+    /** Reads a sequence written at `place`; `spaceOrigin` on the reader says who wrote it and whether they still have access. */
     async decryptSequence(
         place: P,
         header: Uint8Array,
@@ -163,6 +169,7 @@ export class Space<P = Place> {
             ),
         );
     }
+    /** Replaces the Space key, for example right after a recipient Group removed someone. Any recipient. @returns the new key version */
     rotateKey(): Promise<number> {
         return this.core.api.rotateSpaceKey(this.spaceId);
     }
@@ -206,6 +213,7 @@ export class Space<P = Place> {
     updatePrivateMeta(meta: Uint8Array, version: number): Promise<void> {
         return this.core.api.updateSpacePrivateMeta(this.spaceId, meta, version);
     }
+    /** Deletes the Space. Managers only. */
     delete(): Promise<void> {
         return this.core.api.deleteSpace(this.spaceId);
     }

@@ -1048,6 +1048,7 @@ export interface SequenceMarkInfo {
 export interface GroupSummary {
     contextId: string;
     groupId: string;
+    /** Empty until this device has verified the Group (for example with `getGroup`). Build grants with `grantFor`. */
     groupPubKey: string;
     createDate: number;
     creator: string;

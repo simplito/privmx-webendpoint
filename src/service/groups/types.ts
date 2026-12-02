@@ -88,7 +88,12 @@ export type OpenOptions =
 /** One Group to open with {@link GroupClient.openMany}: its subject, and the check {@link OpenOptions} names. */
 export type OpenItem = { subject: Subject } & OpenOptions;
 
-export type OpenOutcome = { ok: true; group: Group } | { ok: false; code: number };
+/**
+ * One result of {@link GroupClient.openMany}. On failure, `code` is the error code (a `GroupErrorCode`, or -1 when
+ * the error had none, such as a `TypeError` for an item without `createdBy` or `immutableMembers`), and `error` is
+ * the error itself when there was one.
+ */
+export type OpenOutcome = { ok: true; group: Group } | { ok: false; code: number; error?: unknown };
 
 /**
  * A named set of rules for a new Group. `"team"`: the defaults, managers run

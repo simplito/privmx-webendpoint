@@ -50,7 +50,7 @@ export class NativeError extends Error {
     public readonly fullMessage: string;
 
     constructor(raw: RawCppError) {
-        super(raw.description || raw.full);
+        super((raw.description || raw.full || "").trim());
 
         Object.setPrototypeOf(this, NativeError.prototype);
 

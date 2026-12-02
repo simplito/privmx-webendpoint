@@ -28,6 +28,7 @@ export class GroupOutsider {
         private readonly groupPubKey?: string,
     ) {}
 
+    /** Encrypts `data` at `place` for the Group: signed as the caller from {@link GroupClient.openAsOutsider}, unsigned from {@link GroupClient.anonymousWriter}. The writer reads nothing back. */
     async encrypt(
         place: Place,
         data: Uint8Array,
