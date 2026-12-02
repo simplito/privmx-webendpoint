@@ -21,6 +21,14 @@ describe("NativeErrorCodes", () => {
         expect(GroupErrorCode.GROUP_BATCH_SIZE_EXCEEDED).toBe(0xf000 * 0x10000 + 0x622d);
         expect(GroupErrorCode.SPACE_ROTATION_RATE_LIMIT & 0xffff).toBe(0x622c);
         const bridge: Array<[keyof typeof GroupErrorCode, number]> = [
+            ["DUPLICATE_RESOURCE_ID", 0x6138],
+            ["GROUP_DOES_NOT_EXIST", 0x6219],
+            ["GROUP_IN_USE", 0x621a],
+            ["GROUP_VERSION_MISMATCH", 0x621b],
+            ["GROUP_ROTATION_RATE_LIMIT", 0x621d],
+            ["GROUP_MEMBER_LIMIT_EXCEEDED", 0x6221],
+            ["GROUP_META_KEY_MISMATCH", 0x6222],
+            ["GROUP_ROSTER_VERSION_MISMATCH", 0x6224],
             ["GROUP_LAST_MANAGER", 0x6225],
             ["SPACE_DOES_NOT_EXIST", 0x6226],
             ["SPACE_VERSION_MISMATCH", 0x6227],

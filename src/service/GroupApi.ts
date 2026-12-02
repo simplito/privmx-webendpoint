@@ -12,6 +12,7 @@ limitations under the License.
 import { BaseApi } from "./BaseApi.js";
 import { GroupApiNative } from "../native/GroupApiNative.js";
 import { groupGrant } from "./groupGrant.js";
+import { NativeError } from "../native/NativeError.js";
 import {
     openGroupFile,
     sealGroupFile,
@@ -174,9 +175,9 @@ function fromNativeSpaceOrigin(native: NativeSpaceOrigin): SpaceOrigin {
     return {
         author: native.author,
         via: native.via,
-        // Anything the core does not positively call access or no access stays unknown.
+        // Anything the core does not positively call access or no access stays unknown (null).
         authorAccess:
-            native.authorAccess === "yes" ? "yes" : native.authorAccess === "no" ? "no" : "unknown",
+            native.authorAccess === "yes" ? true : native.authorAccess === "no" ? false : null,
         keyVersion: native.keyVersion,
     };
 }
@@ -302,8 +303,11 @@ function fromNativeDetails(native: NativeDecryptResult["details"]): GroupErrorDe
  * ## Working without a container
  *
  * {@link encrypt} seals a value for the Group and signs it, so a reader learns
- * who wrote it; {@link decrypt} reports which of the two kinds it got, and that
- * - not a non-empty author field - is what to branch on.
+ * who wrote it. Each kind of envelope has its own read method: {@link decrypt}
+ * for a member's, {@link decryptFromOutsider} for a writer from outside the
+ * Group, {@link decryptAnonymous} for an anonymous one. A read method given
+ * another kind fails with `ENVELOPE_WRONG_KIND`, so a sender is never shown as
+ * a member.
  * {@link encryptAnonymously} needs only the Group's ID and public key, works
  * without membership and without a server call, and is unattributable by
  * construction. {@link beginFileEncryption} and friends do the same for a file
@@ -366,10 +370,11 @@ export class GroupApi extends BaseApi {
      *
      * @param {string} contextId ID of the Context to create the Group in, from
      *   `Context.contextId` returned by {@link Connection.listContexts}
-     * @param {UserWithPubKey[]} users members of the Group; build the entries
-     *   from {@link Connection.listContextUsers}
-     * @param {UserWithPubKey[]} managers members who can additionally update the
-     *   Group or change its membership
+     * @param {UserWithPubKey[]} users members with the `user` role; build the
+     *   entries from {@link Connection.listContextUsers}
+     * @param {UserWithPubKey[]} managers members with the `manager` role. The two
+     *   lists are separate: put each member in one of them. The roster is
+     *   `users` plus `managers`, and `getGroup` returns them the same way.
      * @param {Uint8Array} publicMeta metadata stored unencrypted on the server -
      *   never place secrets here
      * @param {Uint8Array} privateMeta metadata encrypted client-side; only Group
@@ -566,8 +571,14 @@ export class GroupApi extends BaseApi {
      * `Group.keyVersion` are the `groupPubKey` / `groupEpoch` of a
      * `GroupGrantWithKey`.
      *
+     * Check `statusCode` before you use the result. When the Group's history
+     * does not verify, this does not throw: it returns `statusCode !== 0`, an
+     * empty `groupPubKey` and empty metadata, and a roster and rules that are
+     * only PrivMX Bridge's word. `GroupClient` (`connection.groups()`) checks
+     * this for you and throws.
+     *
      * @param {string} groupId ID of the Group to fetch
-     * @returns {Group} decrypted and verified Group data
+     * @returns {Group} the Group; verified only when `statusCode` is 0
      * @throws {NativeError} when the Group does not exist or the user is not a
      *   member of it
      */
@@ -590,8 +601,8 @@ export class GroupApi extends BaseApi {
      *   manager. Defaults to `"user"`
      * @returns {GroupGrantWithKey} the grant to pass in a container's `groups`
      *   list
-     * @throws {NativeError} when the Group does not exist or the user cannot
-     *   read it
+     * @throws {NativeError} when the Group does not exist, the user cannot
+     *   read it, or it did not verify (`code` is its `statusCode`)
      * @example
      * const grant = await groups.grantFor(groupId);
      * const threadId = await threads.createThread(
@@ -599,7 +610,18 @@ export class GroupApi extends BaseApi {
      * );
      */
     async grantFor(groupId: string, role: "user" | "manager" = "user"): Promise<GroupGrantWithKey> {
-        return groupGrant(await this.getGroup(groupId), role);
+        const group = await this.getGroup(groupId);
+        if (group.statusCode !== 0) {
+            const message = "the Group did not verify: no grant is built from an unverified key";
+            throw new NativeError({
+                code: group.statusCode,
+                name: "GroupNotVerified",
+                scope: "Group",
+                description: message,
+                full: message,
+            });
+        }
+        return groupGrant(group, role);
     }
 
     /**
@@ -846,13 +868,13 @@ export class GroupApi extends BaseApi {
             data: result.data,
             sender: result.sender,
             homeGroupId: result.homeGroupId,
-            // Anything the core does not positively call a member or a non-member stays unknown.
+            // Anything the core does not positively call a member or a non-member stays unknown (null).
             senderIsMember:
                 result.senderMembership === "member"
                     ? true
                     : result.senderMembership === "notMember"
                       ? false
-                      : "unknown",
+                      : null,
             via: result.via,
             encryptedAt: result.encryptedAt,
             sharedWith: result.sharedWith,
@@ -1241,11 +1263,11 @@ export class GroupApi extends BaseApi {
                         ? true
                         : info.senderMembership === "notMember"
                           ? false
-                          : "unknown";
+                          : null;
             } else {
                 // A file in a Space: the core reports SpaceOrigin.authorAccess in the same field.
                 result.authorAccess =
-                    info.senderMembership === "yes" ? "yes" : info.senderMembership === "no" ? "no" : "unknown";
+                    info.senderMembership === "yes" ? true : info.senderMembership === "no" ? false : null;
             }
         }
         return result;

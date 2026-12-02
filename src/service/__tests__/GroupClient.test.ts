@@ -9,6 +9,7 @@ import { describe, expect, it, vi, type Mock } from "vitest";
 import { GroupClient, GroupClientError } from "../GroupClient.js";
 import { NO_LOCATION, id, toNativePath, type Location } from "../groupPaths.js";
 import { GroupErrorCode } from "../../native/NativeErrorCodes.js";
+import { NativeError } from "../../native/NativeError.js";
 import type { GroupApi } from "../GroupApi.js";
 
 const CTX = "ctx";
@@ -174,6 +175,19 @@ describe("GroupClient: opening", () => {
         expect(await groups.openMany([{ subject: CHAT, immutableMembers: ["alice", "bob"] }])).toEqual([
             { ok: false, code: GroupErrorCode.GROUP_HISTORY_FORK },
         ]);
+    });
+
+    it("state(), rules() and openUnbound refuse a Group that stopped verifying, as a NativeError", async () => {
+        const { groups, api } = setup({ getGroup: groupState() });
+        const chat = await groups.open(CHAT);
+        api.getGroup.mockResolvedValue(groupState({ rules: FROZEN, statusCode: GroupErrorCode.GROUP_DATA_INTEGRITY }));
+        const refused = await chat.state().catch((e: unknown) => e);
+        expect(refused).toBeInstanceOf(GroupClientError);
+        expect(refused).toBeInstanceOf(NativeError);
+        expect((refused as NativeError).code).toBe(GroupErrorCode.GROUP_DATA_INTEGRITY);
+        expect((refused as Error).message).toContain("GROUP_DATA_INTEGRITY");
+        expect(await codeOf(chat.rules())).toBe(GroupErrorCode.GROUP_DATA_INTEGRITY);
+        expect(await codeOf(groups.openUnbound("room"))).toBe(GroupErrorCode.GROUP_DATA_INTEGRITY);
     });
 
     it("openMany reads the states once and reports each Group on its own", async () => {

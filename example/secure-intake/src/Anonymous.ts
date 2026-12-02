@@ -3,25 +3,35 @@
  *
  * It holds a *public* connection - `connectPublic`, no key registered anywhere,
  * nothing to log in with - and seals for the Group using only what the link
- * carries: the Group's ID and its identity public key. Sealing itself makes no
- * server call at all, so the Bridge never learns that a submission happened; the
- * ciphertext goes straight to the blind store.
+ * carries: the Context, the Group's subject and its published public key.
+ * `anonymousWriter` checks that the key belongs to the Group of that subject;
+ * sealing itself makes no server call at all, so the Bridge never learns that a
+ * submission happened; the ciphertext goes straight to the blind store.
  *
  * What it cannot do is as instructive as what it can: it cannot read back what
  * it sealed, and it cannot send a Group custom event - notifications require
  * membership.
  */
-import { Endpoint, progressStream, strToUint8, type GroupApi } from "@simplito/privmx-webendpoint";
+import {
+    Endpoint,
+    id,
+    progressStream,
+    strToUint8,
+    type Connection,
+    type GroupOutsider,
+} from "@simplito/privmx-webendpoint";
 import { publicEndpoint } from "./server";
 import * as store from "./store";
 import { log } from "./log";
+import type { IntakeLink } from "./Member";
 
 const enc = strToUint8;
 
 export class Anonymous {
-    private api: GroupApi | undefined;
+    private connection: Connection | undefined;
+    private writer: GroupOutsider | undefined;
     /** The whole "link": everything an outsider needs, all of it public. */
-    link: { groupId: string; groupPubKey: string } | undefined;
+    link: IntakeLink | undefined;
 
     status = "not connected";
     hintText = "";
@@ -49,22 +59,29 @@ export class Anonymous {
     }
 
     get ready(): boolean {
-        return !!this.api && !!this.link;
+        return !!this.writer;
     }
 
     /** Opens an account-less session. No registration, no key of our own. */
     async connect(): Promise<void> {
         const { bridgeUrl, solutionId } = publicEndpoint();
-        const connection = await Endpoint.connectPublic(solutionId, bridgeUrl);
-        this.api = await Endpoint.createGroupApi(connection);
+        this.connection = await Endpoint.connectPublic(solutionId, bridgeUrl);
         this.status = "public session (no account)";
         this.emit();
         log("sender", "connected with connectPublic - no user, no key registered");
     }
 
-    /** Receives the intake link out of band, exactly as a real sender would. */
-    useLink(groupId: string, groupPubKey: string): void {
-        this.link = { groupId, groupPubKey };
+    /**
+     * Receives the intake link out of band, exactly as a real sender would, and
+     * turns it into a writer. `anonymousWriter` refuses a key that is not the
+     * key of the Group of `subject`, so a link cannot point the sender at
+     * another Group than the one it names.
+     */
+    async useLink(link: IntakeLink): Promise<void> {
+        if (!this.connection) throw new Error("not connected");
+        const groups = await this.connection.groups(link.contextId);
+        this.writer = await groups.anonymousWriter(link.key, link.subject);
+        this.link = link;
         this.emit();
     }
 
@@ -74,26 +91,20 @@ export class Anonymous {
      * read it either.
      */
     async send(text: string, file?: File): Promise<string> {
-        if (!this.api || !this.link) throw new Error("no link yet");
-        const { groupId, groupPubKey } = this.link;
-        const id = store.newId();
+        if (!this.writer) throw new Error("no link yet");
+        const submissionId = store.newId();
+        // Every value is bound to subject + place: this submission's form, and
+        // its file. Moved to another submission, it no longer opens.
+        const at = (part: string) => ["submission", id(submissionId), part];
 
-        const note = await this.api.encryptAnonymously(
-            groupId,
-            groupPubKey,
-            enc(JSON.stringify({ text, fileName: file?.name })),
-        );
+        const note = await this.writer.encrypt(at("form"), enc(JSON.stringify({ text, fileName: file?.name })));
 
         let fileEnvelope: Uint8Array | undefined;
         let fileCipher: Uint8Array | undefined;
         if (file) {
             // One pipeline: the file is read, sealed and collected without ever
             // holding the plaintext twice, and progress is just another stage.
-            const sealer = this.api.sealFileAnonymously({
-                groupId,
-                groupPubKey, // public information only, no membership needed
-                size: file.size,
-            });
+            const sealer = await this.writer.encryptFile(at("file"));
             fileCipher = new Uint8Array(
                 await new Response(
                     file
@@ -112,9 +123,9 @@ export class Anonymous {
             log("sender", `sealed ${file.name}: ${file.size} B plain → ${fileCipher.length} B cipher`);
         }
 
-        store.put({ id, note, fileEnvelope, fileCipher, at: Date.now() });
+        store.put({ id: submissionId, note, fileEnvelope, fileCipher, at: Date.now() });
         this.hint("sent - and we cannot read it back, only the team can");
-        log("sender", `sent ${id.slice(0, 8)}… straight into the store; the Bridge saw nothing`);
-        return id;
+        log("sender", `sent ${submissionId.slice(0, 8)}… straight into the store; the Bridge saw nothing`);
+        return submissionId;
     }
 }

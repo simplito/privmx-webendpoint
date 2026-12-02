@@ -646,8 +646,8 @@ test.describe("GroupApiV2", () => {
 
         expect(r.squatted).toEqual(r.codes.creator);
         // Sales is visible to the Context, so support sees its signed roster as well.
-        expect(r.forSales).toEqual(["call the client", true, "yes"]);
-        expect(r.forSupport).toEqual(["call the client", true, "yes"]);
+        expect(r.forSales).toEqual(["call the client", true, true]);
+        expect(r.forSupport).toEqual(["call the client", true, true]);
         expect(r.wrongCreator).toEqual(r.codes.creator);
         expect(r.stale).toBe(true);
         expect(r.version).toEqual(2);

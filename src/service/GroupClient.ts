@@ -46,7 +46,8 @@ import {
 } from "../events/subscriptions.js";
 import { openGroupFile, sealGroupFile, type FileRange, type GroupFileReader, type GroupFileSealer } from "./fileStreams.js";
 import { NO_LOCATION, type Location, type LocationOrNone, type PathSegment } from "./groupPaths.js";
-import { GroupErrorCode } from "../native/NativeErrorCodes.js";
+import { CoreErrorCode, GroupErrorCode } from "../native/NativeErrorCodes.js";
+import { NativeError } from "../native/NativeError.js";
 import {
     GroupEventSelectorType,
     GroupEventType,
@@ -79,17 +80,41 @@ export type Subject = Location;
 export type Place = readonly PathSegment[];
 
 /**
- * A check of this layer that failed. `code` is a `GroupErrorCode`, as on the
- * `NativeError` the core throws for its own checks, so one `switch` handles both.
+ * A check of this layer that failed. It is a `NativeError`, and `code` is a
+ * `GroupErrorCode`, as on the errors the core throws for its own checks, so one
+ * `instanceof NativeError` and one `switch (e.code)` handle both.
  */
-export class GroupClientError extends Error {
-    constructor(
-        public readonly code: number,
-        message: string,
-    ) {
-        super(message);
-        this.name = "GroupClientError";
+export class GroupClientError extends NativeError {
+    constructor(code: number, message: string) {
+        super({
+            code,
+            name: "GroupClientError",
+            scope: "Group",
+            description: message,
+            full: message,
+        });
+        Object.setPrototypeOf(this, GroupClientError.prototype);
     }
+}
+
+/** The constant name of a code, e.g. `GROUP_HISTORY_FORK`, or its hex value. */
+function errorName(code: number): string {
+    for (const table of [GroupErrorCode, CoreErrorCode] as Record<string, number>[]) {
+        const name = Object.keys(table).find((key) => table[key] === code);
+        if (name) return name;
+    }
+    return `0x${(code >>> 0).toString(16)}`;
+}
+
+/** Throws when the core could not verify the Group: its roster and rules would be the Bridge's word alone. */
+function verified(state: GroupState): GroupState {
+    if (state.statusCode !== 0) {
+        throw new GroupClientError(
+            state.statusCode,
+            `the Group did not verify (${errorName(state.statusCode)}); its roster and rules are not shown`,
+        );
+    }
+    return state;
 }
 
 /** A Group named by its subject, with the user who created it. */
@@ -171,7 +196,6 @@ function rulesOf(rules: CreateOptions["rules"]): GroupRulesUpdate | undefined {
 }
 
 const EMPTY = new Uint8Array(0);
-const DUPLICATE_RESOURCE_ID = 0x6138;
 
 function join(subject: Subject | undefined, place: LocationOrNone | Place): LocationOrNone {
     if (subject === undefined) {
@@ -192,7 +216,8 @@ function isDuplicate(e: unknown): boolean {
     const error = e as { name?: string; code?: number };
     return (
         error?.name === "DuplicateResourceIdException" ||
-        (typeof error?.code === "number" && (error.code & 0xffff) === DUPLICATE_RESOURCE_ID)
+        (typeof error?.code === "number" &&
+            (error.code & 0xffff) === (GroupErrorCode.DUPLICATE_RESOURCE_ID & 0xffff))
     );
 }
 
@@ -334,9 +359,20 @@ export type SequenceEvent =
  * A sequence being read, as a stream: packets in, {@link SequenceEvent}s out.
  * A bad packet does not end the stream; it comes out as `rejected`.
  *
+ * Apply only what a `verified` mark covers. An `item` is not yet confirmed to be
+ * the author's: show it as pending at most, and de-duplicate by `index`.
+ *
  * @example
  * const dec = await group.decryptSequence(["doc", id(docId), "ops"], header, { expectedAuthor });
- * socketSource.pipeThrough(dec).pipeTo(new WritableStream({ write: (e) => apply(e) }));
+ * const pending = new Map<number, Uint8Array>();
+ * socketSource.pipeThrough(dec).pipeTo(new WritableStream({
+ *     write(e) {
+ *         if (e.kind === "item") pending.set(e.index, e.data);
+ *         else if (e.kind === "verified") {
+ *             for (let i = e.from; i < e.to; i++) { apply(pending.get(i)!); pending.delete(i); }
+ *         } else report(e.error);   // "rejected": a forged, repeated or mismatched packet
+ *     },
+ * }));
  */
 export class SequenceDecryptor extends TransformStream<Uint8Array, SequenceEvent> {
     /** Items below this index are confirmed to be the author's: a prefix with no gap. */
@@ -407,8 +443,12 @@ export class Group<P = Place> {
         return join(this.subject, place as unknown as Place);
     }
 
-    state(): Promise<GroupState> {
-        return this.core.api.getGroup(this.groupId);
+    /**
+     * The Group's verified state: roster, rules, epoch (`keyVersion`) and metadata.
+     * @throws {GroupClientError} when the Group did not verify
+     */
+    async state(): Promise<GroupState> {
+        return verified(await this.core.api.getGroup(this.groupId));
     }
     log(query: PagingQuery): Promise<PagingList<GroupLogEntry>> {
         return this.core.api.getGroupLog(this.groupId, query);
@@ -479,13 +519,22 @@ export class Group<P = Place> {
     remove(userIds: string[]): Promise<number> {
         return this.core.api.removeGroupMembers(this.groupId, userIds);
     }
-    /** For members whose key was replaced and who no longer hold the old one. @returns the new epoch */
+    /**
+     * For members whose key was replaced and who no longer hold the old one. Starts a new epoch
+     * and changes the Group's public key: build grants and published keys again.
+     * @returns the new epoch
+     */
     replaceMemberKey(userIds: string[]): Promise<number> {
         return this.core.api.replaceGroupMemberKeys(this.groupId, userIds);
     }
     setRoles(changes: GroupRoleChange[]): Promise<void> {
         return this.core.api.setGroupRoles(this.groupId, changes);
     }
+    /**
+     * Replaces the Group key without changing members. Starts a new epoch and changes the
+     * Group's public key: build grants and published keys again.
+     * @returns the new epoch
+     */
     rotateKey(): Promise<number> {
         return this.core.api.rotateGroupKey(this.groupId);
     }
@@ -825,10 +874,8 @@ export class GroupClient {
     }
 
     private async check(item: OpenItem, state: GroupState): Promise<void> {
-        if (state.statusCode !== 0) {
-            // The core hands back what the Bridge served when it does not verify: its roster and rules are nobody's word.
-            throw new GroupClientError(state.statusCode, "the Group did not verify");
-        }
+        // The core hands back what the Bridge served when it does not verify: its roster and rules are nobody's word.
+        verified(state);
         if (item.immutableMembers && item.createdBy !== undefined) {
             throw new TypeError("immutableMembers stands alone: not with createdBy");
         }
@@ -927,7 +974,7 @@ export class GroupClient {
 
     /** Opens a Group by its ID, as it is. No check of who created it or which entity it serves. */
     async openUnbound(groupId: string): Promise<Group<LocationOrNone>> {
-        if ((await this.core.api.getGroup(groupId)).contextId !== this.core.contextId) {
+        if (verified(await this.core.api.getGroup(groupId)).contextId !== this.core.contextId) {
             throw new TypeError("a Group of another Context");
         }
         return new Group<LocationOrNone>(this.core, groupId, undefined);

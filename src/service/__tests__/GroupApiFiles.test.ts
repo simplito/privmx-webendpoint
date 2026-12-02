@@ -146,8 +146,8 @@ describe("GroupApi files", () => {
         for (const [membership, expected] of [
             ["member", true],
             ["notMember", false],
-            ["unknown", "unknown"],
-            ["", "unknown"],
+            ["unknown", null],
+            ["", null],
         ] as const) {
             const { api } = setup({
                 finishFileDecryption: { ...shared, senderMembership: membership },
@@ -171,10 +171,10 @@ describe("GroupApi files", () => {
             complete: true,
         };
         for (const [access, expected] of [
-            ["yes", "yes"],
-            ["no", "no"],
-            ["unknown", "unknown"],
-            ["member", "unknown"],
+            ["yes", true],
+            ["no", false],
+            ["unknown", null],
+            ["member", null],
         ] as const) {
             const { api } = setup({ finishFileDecryption: { ...inSpace, senderMembership: access } });
             const info = await api.finishFileDecryption(4);

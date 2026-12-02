@@ -296,9 +296,9 @@ describe("GroupApi: writers and readers outside the Group", () => {
         for (const [core, expected] of [
             ["member", true],
             ["notMember", false],
-            ["unknown", "unknown"],
-            ["", "unknown"],
-            ["MEMBER", "unknown"],
+            ["unknown", null],
+            ["", null],
+            ["MEMBER", null],
         ] as const) {
             const { api } = setup({
                 decryptShared: { ...shared, senderMembership: core },

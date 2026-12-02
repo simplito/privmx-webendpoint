@@ -1,25 +1,28 @@
 /**
  * One member of the receiving team. Everything it does with PrivMX goes through
- * GroupApi - there is no Thread, Store, Inbox, Kvdb or Search anywhere in this
- * demo. Deliberately React-free; the pane subscribes to it.
+ * the Group of the intake box, opened by its subject with `connection.groups()` -
+ * there is no Thread, Store, Inbox, Kvdb or Search anywhere in this demo.
+ * Deliberately React-free; the pane subscribes to it.
  */
 import {
     Endpoint,
+    GroupErrorCode,
+    NativeError,
     Types,
-    createGroupCustomEventSubscription,
     deserializeObject,
+    id,
     strToUint8,
     uint8ToStr,
     type Connection,
-    type GroupApi,
+    type Group,
+    type GroupClient,
+    type Place,
+    type Subject,
 } from "@simplito/privmx-webendpoint";
 import { registerUser } from "./server";
 import * as store from "./store";
 import { log } from "./log";
 
-/** publicMeta tag that identifies this demo's Group. */
-const ROOM = "privmx-secure-intake-demo";
-const PAGE = { skip: 0, limit: 100, sortOrder: "desc" } as const;
 /** Channel for the "something arrived" pointers members send each other. */
 const CHANNEL = "submissions";
 /** Ranged reads ask the store for this much at a time. */
@@ -36,13 +39,34 @@ const json = (b: Uint8Array): any => {
     }
 };
 
-/** What a member could establish about one submission. */
+/** Where each value lives under the Group's subject. Every envelope is bound to its place. */
+const place = {
+    form: (submissionId: string): Place => ["submission", id(submissionId), "form"],
+    file: (submissionId: string): Place => ["submission", id(submissionId), "file"],
+    reply: (submissionId: string, replyId: string): Place => ["submission", id(submissionId), "reply", id(replyId)],
+};
+
+/**
+ * Everything an outsider needs to write to the intake box, all of it public:
+ * the Context, the Group's subject, and the key the Group published.
+ */
+export interface IntakeLink {
+    contextId: string;
+    subject: Subject;
+    key: Types.GroupPublicKey;
+}
+
+/** What a member could establish about one stored item. */
 export interface Opened {
     text: string;
     fileName?: string;
     fileSize?: number;
-    /** What `decrypt` reported - this, not a non-empty author, is what to branch on. */
+    /**
+     * A submission, read with `decryptAnonymous`: there is no author to show,
+     * and nobody's name ever goes next to it.
+     */
     anonymous: boolean;
+    /** A member's reply, read with `decrypt`: the author the core verified against `expectedAuthor`. */
     author: string;
     /** Set instead of the rest when the envelope would not open for this member. */
     error?: string;
@@ -59,27 +83,31 @@ export interface SliceRead {
 
 export class Member {
     connection!: Connection;
-    api!: GroupApi;
+    groups!: GroupClient;
     contextId!: string;
     me!: Types.UserWithPubKey;
 
-    groupId = "";
-    groupPubKey = "";
-    epoch = 0;
+    /** The Group of this team's intake box, by subject. The ID follows from it; no server row names it. */
+    readonly subject: Subject;
+    group: Group | undefined;
+    /** What the sender gets: published once the Group exists. */
+    link: IntakeLink | undefined;
 
     status = "offline";
     dot: "" | "on" | "warn" = "";
     hintText = "";
-    /** Decrypted submissions, by store id. One that would not open keeps its error. */
+    /** Decrypted items, by store id. One that would not open keeps its error. */
     opened = new Map<string, Opened>();
 
-    private subscriptionIds: string[] = [];
+    private unsubscribe: (() => Promise<void>) | undefined;
     private unwatchStore: (() => void) | undefined;
 
     private listeners = new Set<() => void>();
     private version = 0;
 
-    constructor(readonly userId: string) {}
+    constructor(readonly userId: string) {
+        this.subject = ["secure-intake", "inbox", id(userId)];
+    }
 
     subscribe = (notify: () => void): (() => void) => {
         this.listeners.add(notify);
@@ -108,7 +136,7 @@ export class Member {
 
     // --- connection --------------------------------------------------------
 
-    /** Generates (or reuses) this user's key and connects. GroupApi is the only API created. */
+    /** Generates (or reuses) this user's key and connects. */
     async connect(): Promise<void> {
         const crypto = await Endpoint.createCryptoApi();
         const storageKey = `privmx-intake-key:${this.userId}`;
@@ -123,97 +151,78 @@ export class Member {
         this.contextId = contextId;
         this.me = { userId: this.userId, pubKey };
         this.connection = await Endpoint.connect(privateKey, solutionId, bridgeUrl);
-        this.api = await Endpoint.createGroupApi(this.connection);
-
-        // Watch the store from the moment we are connected, not from the moment
-        // we join: an envelope names its own Group, so a non-member can try to
-        // open one and be refused. That refusal is the point - what protects a
-        // submission is the encryption, not the store's willingness to list it.
-        this.unwatchStore ??= store.subscribe(() => void this.openNew());
-        await this.openNew();
+        this.groups = await this.connection.groups(contextId);
 
         this.setStatus("connected", "warn");
         log(this.userId, `connected (public key ${pubKey.slice(0, 10)}…)`);
     }
 
-
     // --- the Group ---------------------------------------------------------
 
     /**
-     * Finds this demo's Group - `listGroups` is a GroupApi call, so even the
-     * lookup needs no container. A listing page deliberately carries no
-     * metadata (nothing on it was decrypted or verified), so the tag has to come
-     * from `getGroup`; newest first, and the first match wins.
+     * Opens this team's intake Group, if it exists. The subject was known
+     * before the Group (it is the team's name), so `open` checks that *we*
+     * created it: a Group someone else made under this subject fails with
+     * `GROUP_WRONG_CREATOR` instead of being used.
      */
     async findGroup(): Promise<boolean> {
-        const page = await this.api.listGroups(this.contextId, PAGE);
-        for (const summary of page.readItems) {
-            try {
-                const group = await this.api.getGroup(summary.groupId);
-                if (json(group.publicMeta).room !== ROOM) continue;
-                this.groupId = group.groupId;
-                await this.enter();
-                return true;
-            } catch {
-                continue; // listed but not openable with this key - not ours
-            }
+        try {
+            this.group = await this.groups.open(this.subject, { createdBy: this.userId });
+        } catch (e) {
+            // Only "nobody created it yet" leads to create. Anything else, such as
+            // GROUP_WRONG_CREATOR (someone took the subject), is an error to show.
+            if (!(e instanceof NativeError) || e.code !== GroupErrorCode.GROUP_DOES_NOT_EXIST) throw e;
+            log(this.userId, "no intake Group of ours yet");
+            this.setStatus("no Group to receive for", "warn");
+            return false;
         }
-        this.setStatus("no Group to receive for", "warn");
-        return false;
+        await this.enter();
+        return true;
     }
 
-    /** Creates the Group that receives everything sent to this intake box. */
+    /**
+     * Creates the Group that receives everything sent to this intake box. If
+     * anyone else got there first, this fails with `GROUP_ALREADY_EXISTS` -
+     * never "open whatever is there".
+     */
     async createGroup(): Promise<void> {
-        this.groupId = await this.api.createGroup(
-            this.contextId,
-            [this.me],
-            [this.me],
-            enc(JSON.stringify({ room: ROOM })),
-            enc(JSON.stringify({ name: "Intake recipients" })),
-        );
-        log(this.userId, `created group ${this.groupId}`);
+        this.group = await this.groups.create(this.subject, [{ user: this.me, role: "manager" }], {
+            privateMeta: enc(JSON.stringify({ name: "Intake recipients" })),
+        });
+        log(this.userId, `created group ${this.group.groupId}`);
         await this.enter();
     }
 
-    /** Reads the Group, opens whatever is already in the store, and starts listening. */
+    /** Publishes the link, opens whatever is already in the store, and starts listening. */
     private async enter(): Promise<void> {
-        await this.refreshGroup();
-        // Joining changes the answer for everything already refused.
+        await this.refreshLink();
         this.opened.clear();
+        this.unwatchStore ??= store.subscribe(() => void this.openNew());
         await this.openNew();
 
-        if (!this.subscriptionIds.length) {
+        if (!this.unsubscribe && this.group) {
             // Member-to-member pointers travel through PrivMX, sealed with the
             // Group key. The anonymous submissions cannot come this way - sending
             // requires membership - so the store announces those itself.
-            const events = await this.connection.getEventManager();
-            this.subscriptionIds = await events.subscribe([
-                createGroupCustomEventSubscription({
-                    channel: CHANNEL,
-                    selector: Types.GroupEventSelectorType.GROUP_ID,
-                    id: this.groupId,
-                    callbacks: [
-                        (e) => {
-                            const d = e.data;
-                            if (d.statusCode !== 0) return;
-                            const id = json(d.payload).id;
-                            log(
-                                this.userId,
-                                `pointer to ${String(id).slice(0, 8)}… over PrivMX, signed by ${d.authorPubKey.slice(0, 10)}…`,
-                            );
-                            void this.open(id);
-                        },
-                    ],
-                }),
-            ]);
+            this.unsubscribe = await this.group.on(
+                "signal",
+                (e) => {
+                    const d = (e as { data: Types.GroupCustomEventData }).data;
+                    if (d.statusCode !== 0) return;
+                    const pointer = json(d.payload).id;
+                    log(this.userId, `pointer to ${String(pointer).slice(0, 8)}… over PrivMX`);
+                    void this.open(pointer);
+                },
+                CHANNEL,
+            );
         }
         this.setStatus("receiving", "on");
     }
 
-    async refreshGroup(): Promise<void> {
-        const group = await this.api.getGroup(this.groupId);
-        this.groupPubKey = group.groupPubKey;
-        this.epoch = group.keyVersion;
+    /** The key to hand out, verified to be the key of the Group we created under this subject. */
+    async refreshLink(): Promise<void> {
+        const key = await this.groups.publicKeyOf({ subject: this.subject, createdBy: this.userId });
+        this.link = { contextId: this.contextId, subject: this.subject, key };
         this.emit();
     }
 
@@ -227,77 +236,77 @@ export class Member {
     }
 
     /**
-     * Opens one submission. `decrypt` reports whether the envelope was sealed by a
-     * member or anonymously, and that - not a non-empty author - is what decides
-     * whether the author means anything.
+     * Opens one item. What kind of envelope it is follows from where it sits in
+     * our data, not from anything in the envelope: a submission was written
+     * with no account and is read with `decryptAnonymous`, which has no author
+     * to report; a reply was written by a member and is read with `decrypt`,
+     * which checks the author the store names next to it.
      */
-    async open(id: string, force = false): Promise<Opened | undefined> {
-        const item = store.get(id);
-        if (!item || (this.opened.has(id) && !force)) return this.opened.get(id);
+    async open(itemId: string, force = false): Promise<Opened | undefined> {
+        const item = store.get(itemId);
+        if (!item || !this.group || (this.opened.has(itemId) && !force)) return this.opened.get(itemId);
+        let result: Opened;
         try {
-            const envelope = await this.api.decrypt(item.note);
-            const body = json(envelope.data);
-            const anonymous = envelope.type === Types.EnvelopeType.ENVELOPE_ANONYMOUS;
-            const result: Opened = {
-                text: body.text ?? "",
-                fileName: body.fileName,
-                fileSize: item.fileCipher?.length,
-                anonymous,
-                author: anonymous ? "" : envelope.authorPubKey,
-            };
-            this.opened.set(id, result);
-            this.emit();
-            return result;
+            if (item.parent) {
+                if (!item.author) throw new Error("a reply with no author named next to it");
+                const reply = await this.group.decrypt(place.reply(item.parent, item.id), item.note, {
+                    expectedAuthor: item.author,
+                });
+                result = { text: json(reply.data).text ?? "", anonymous: false, author: reply.author.userId };
+            } else {
+                const submission = await this.group.decryptAnonymous(place.form(item.id), item.note);
+                const body = json(submission.data);
+                result = {
+                    text: body.text ?? "",
+                    fileName: body.fileName,
+                    fileSize: item.fileCipher?.length,
+                    anonymous: true,
+                    author: "",
+                };
+            }
         } catch (e) {
-            const result: Opened = {
-                text: "",
-                anonymous: false,
-                author: "",
-                // Native errors arrive with a trailing newline; it ends up
-                // splitting any line this message is rendered into.
-                error: (e as Error).message.trim(),
-            };
-            this.opened.set(id, result);
-            this.emit();
-            return result;
+            // Native errors arrive with a trailing newline; it ends up
+            // splitting any line this message is rendered into.
+            result = { text: "", anonymous: false, author: "", error: (e as Error).message.trim() };
         }
+        this.opened.set(itemId, result);
+        this.emit();
+        return result;
     }
 
-    /** Seals a comment as this member - signed, so readers learn who wrote it. */
+    /** Seals a reply as this member - signed, so readers learn who wrote it. */
     async comment(parent: string, text: string): Promise<void> {
-        const note = await this.api.encrypt(this.groupId, enc(JSON.stringify({ text })));
-        const id = store.newId();
-        store.put({ id, note, parent, at: Date.now() });
+        if (!this.group) throw new Error("no Group yet");
+        const replyId = store.newId();
+        const note = await this.group.encrypt(place.reply(parent, replyId), enc(JSON.stringify({ text })));
+        // The store keeps who wrote it, as your server would; the reader holds
+        // the envelope to that name with `expectedAuthor`.
+        store.put({ id: replyId, note, parent, author: this.userId, at: Date.now() });
         // The pointer goes through PrivMX; the bytes stay in the store.
-        await this.api.sendCustomEvent(this.groupId, CHANNEL, enc(JSON.stringify({ id })));
-        this.hint("comment sealed, pointer sent over PrivMX");
+        await this.group.signal(CHANNEL, enc(JSON.stringify({ id: replyId })));
+        this.hint("reply sealed, pointer sent over PrivMX");
     }
 
     /**
      * Reads `length` plaintext bytes starting at `from`, fetching only the
-     * ciphertext that carries them: `openFile` maps the plaintext position onto
-     * a ciphertext offset, and everything before it is never asked for.
+     * ciphertext that carries them: `openAnonymousFile` maps the plaintext range
+     * onto `cipherRange`, and everything outside it is never asked for.
      */
-    async readSlice(id: string, from: number, length: number): Promise<SliceRead> {
-        const item = store.get(id);
+    async readSlice(itemId: string, from: number, length: number): Promise<SliceRead> {
+        const item = store.get(itemId);
+        if (!this.group) throw new Error("no Group yet");
         if (!item?.fileEnvelope || !item.fileCipher) throw new Error("this submission carries no file");
         const total = item.fileCipher.length;
 
-        const reader = await this.api.openFile(item.fileEnvelope, { from, length });
-        // The whole saving is here: one block starting at the offset the seek
-        // reported, and nothing before it.
-        const block = store.range(id, reader.ciphertextOffset, READ_BLOCK);
-        const plain = await new Response(
-            new Blob([block as BlobPart]).stream().pipeThrough(reader.stream),
-        ).arrayBuffer();
+        const reader = await this.group.openAnonymousFile(place.file(itemId), item.fileEnvelope, { from, length });
+        // The whole saving is here: one ranged fetch, exactly what the reader asked for.
+        const { offset, length: cipherLength = READ_BLOCK } = reader.cipherRange;
+        const block = store.range(itemId, offset, cipherLength);
+        const plain = await new Response(new Blob([block as BlobPart]).stream().pipeThrough(reader.stream)).arrayBuffer();
 
         // Seeking gives up the truncation guarantee, so `complete` is false here.
         const info = await reader.info;
-        log(
-            this.userId,
-            `read ${length} B at ${from}: skipped ${reader.ciphertextOffset} B of ciphertext, ` +
-                `fetched ${block.length} of ${total} B`,
-        );
+        log(this.userId, `read ${length} B at ${from}: skipped ${offset} B of ciphertext, fetched ${block.length} of ${total} B`);
         return {
             text: dec(new Uint8Array(plain)),
             from,
@@ -311,17 +320,18 @@ export class Member {
      * Reads a whole sealed file back, in order and without seeking - the only
      * way `info.complete` can answer whether all of it arrived.
      */
-    async readWhole(id: string): Promise<{ blob: Blob; name: string; complete: boolean }> {
-        const item = store.get(id);
+    async readWhole(itemId: string): Promise<{ blob: Blob; name: string; complete: boolean }> {
+        const item = store.get(itemId);
+        if (!this.group) throw new Error("no Group yet");
         if (!item?.fileEnvelope || !item.fileCipher) throw new Error("this submission carries no file");
-        const reader = await this.api.openFile(item.fileEnvelope);
+        const reader = await this.group.openAnonymousFile(place.file(itemId), item.fileEnvelope);
 
         // Ranged pulls out of the store, straight through the decryptor: the
         // store only hands over a block when the reader is ready for it.
         let at = 0;
         const ciphertext = new ReadableStream<Uint8Array>({
             pull(controller) {
-                const block = store.range(id, at, READ_BLOCK);
+                const block = store.range(itemId, at, READ_BLOCK);
                 at += block.length;
                 if (block.length) controller.enqueue(block);
                 else controller.close();
@@ -330,7 +340,7 @@ export class Member {
         const blob = await new Response(ciphertext.pipeThrough(reader.stream)).blob();
 
         const info = await reader.info;
-        const name = this.opened.get(id)?.fileName ?? "submission.bin";
+        const name = this.opened.get(itemId)?.fileName ?? "submission.bin";
         log(this.userId, `read all of ${name}: ${blob.size} B, complete=${info.complete}`);
         return { blob, name, complete: info.complete };
     }

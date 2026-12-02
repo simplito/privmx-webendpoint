@@ -13,7 +13,7 @@
 
 export interface StoredSubmission {
     id: string;
-    /** GroupApi envelope carrying the note (and the file's name, if any). Opaque. */
+    /** Envelope carrying the note (and the file's name, if any). Opaque. */
     note: Uint8Array;
     /** Set when the submission carries a file: the file envelope, separate from its ciphertext. */
     fileEnvelope?: Uint8Array;
@@ -21,6 +21,12 @@ export interface StoredSubmission {
     fileCipher?: Uint8Array;
     /** The submission this one replies to. The store knows the thread shape, not its content. */
     parent?: string;
+    /**
+     * Who wrote a reply, as your server records it next to the envelope. A
+     * reader holds the envelope to it (`expectedAuthor`), so a wrong name fails
+     * to open rather than being shown. Submissions have none: they are anonymous.
+     */
+    author?: string;
     /** When the store received it - the store's own clock, not the author's. */
     at: number;
 }

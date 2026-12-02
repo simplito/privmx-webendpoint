@@ -130,11 +130,11 @@ describe("GroupApi spaces", () => {
             encryptedAt: 5,
         });
         for (const [said, expected] of [
-            ["yes", "yes"],
-            ["no", "no"],
-            ["unknown", "unknown"],
-            ["", "unknown"],
-            ["YES", "unknown"],
+            ["yes", true],
+            ["no", false],
+            ["unknown", null],
+            ["", null],
+            ["YES", null],
         ] as const) {
             const { api, native } = setup({ decryptInSpace: envelope(said) });
             const opened = await api.decryptInSpace("s1", LOCATION, ENVELOPE, {
@@ -188,7 +188,7 @@ describe("GroupApi spaces", () => {
         });
         const item = { location: LOCATION, envelope: ENVELOPE, options: { expectedAuthor: "alice" } };
         const [ok, failed] = await api.decryptManyInSpace("s1", [item, item]);
-        expect(ok.ok && ok.origin.authorAccess).toBe("yes");
+        expect(ok.ok && ok.origin.authorAccess).toBe(true);
         expect(failed).toEqual({ ok: false, code: 0xd0016, details: { envelopeKind: "member" } });
     });
 
@@ -220,7 +220,7 @@ describe("GroupApi spaces", () => {
         await expect(api.getSpaceSequenceOrigin(6)).resolves.toEqual({
             author: ALICE,
             via: "sales",
-            authorAccess: "no",
+            authorAccess: false,
             keyVersion: 2,
         });
     });

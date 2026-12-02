@@ -235,15 +235,18 @@ const groups = await connection.getGroupApi();
 
 const groupId = await groups.createGroup(
     contextId,
-    [alice, bob],                                        // members  (UserWithPubKey[])
+    [bob],                                               // users    (UserWithPubKey[])
     [alice],                                             // managers (can change the roster)
     new TextEncoder().encode(JSON.stringify({ name: "Design" })),   // publicMeta, readable
     new Uint8Array(),                                    // privateMeta, encrypted
 );
 
 const group = await groups.getGroup(groupId);
-console.log(group.keyVersion, group.users);              // 1, ["alice", "bob"]
+console.log(group.keyVersion, group.users, group.managers); // 1, ["bob"], ["alice"]
 ```
+
+`users` and `managers` are two separate lists: put each member in one of them.
+The roster is both lists together.
 
 `getGroup` also gives you `groupPubKey`, the Group's public key. You need it to
 grant the Group to a container, and to let outsiders encrypt for it.
@@ -274,9 +277,9 @@ await groups.removeGroupMembers(groupId, ["bob", "carol"]);   // one bump for bo
 The key version moves once per call, not once per person, so remove everybody in
 one call. Three things follow from a removal:
 
-- **The Group's public key changes.** `removeGroupMembers` is the only call that
-  does this, so read `groupPubKey` again with `getGroup` (or let `grantFor` do
-  it) before you hand out a new grant or link.
+- **The Group's public key changes.** So does it after `rotateGroupKey` and
+  `replaceGroupMemberKeys`, so read `groupPubKey` again with `getGroup` (or let
+  `grantFor` do it) before you hand out a new grant or link.
 - **Containers repair themselves.** They list the Group in `staleGroups` until
   the next write re-keys them. Nothing to re-key by hand.
 - **Open sessions are not cut off.** A member who is still connected keeps
@@ -542,12 +545,14 @@ Three properties come with it:
 A guest cannot send Group notifications, which need membership. Whatever
 transport carried the ciphertext carries the "something arrived" signal too.
 
-The key in a link ages. Every removal mints a new one, and a sender holding the
+The key in a link ages. Every removal, key rotation, or member key replacement mints a new one, and a sender holding the
 old key still gets through, so a published link does not break. Hand out a fresh
 one when you can: it is the key the Group is on now.
 
 [`example/secure-intake`](example/secure-intake) is a working version of this,
-built on GroupApi alone.
+built on `GroupClient`: the link carries the subject and the key from
+`publicKeyOf`, the visitor encrypts with `anonymousWriter`, and the team reads
+with `decryptAnonymous`.
 
 ### 6. Live notifications
 
@@ -679,7 +684,7 @@ const space = await client.createSpaceFor(["crm", "project", id(projectId)], [
 const sealedNote = await space.encrypt(["note", id(noteId)], strToUint8("Call the client"));
 
 const opened = await space.decrypt(["note", id(noteId)], sealedNote, { expectedAuthor: row.authorId });
-if (opened.origin.authorAccess !== "yes") {
+if (!opened.origin.authorAccess) {   // false, or null when you cannot see the author's Group
     throw new Error("written by someone whose access is not confirmed");
 }
 ```
@@ -976,7 +981,7 @@ runs on `npm run dev`.
 | --- | --- |
 | [`example/vite`](example/vite) | The smallest complete app. Connect, make a Thread, send a message. |
 | [`example/group-chat`](example/group-chat) | A chat for two, with one Group given to a Thread and a Search Index, and membership changes you can watch. |
-| [`example/secure-intake`](example/secure-intake) | Anonymous submissions to a team, on GroupApi alone. Sealed files, ranged reads, and a store that reads nothing. |
+| [`example/secure-intake`](example/secure-intake) | Anonymous submissions to a team, on GroupClient: subject, published key, anonymous writer. Sealed files, ranged reads, and a store that reads nothing. |
 
 ---
 
@@ -1149,6 +1154,29 @@ try {
 `ConnectionErrorCode`, `ThreadErrorCode`, `StoreErrorCode`, `InboxErrorCode`,
 `KvdbErrorCode`, `LockErrorCode`, `SearchErrorCode`, `GroupErrorCode`, 
 `EventErrorCode`, `StreamRoomErrorCode`.
+
+The checks `GroupClient` makes itself (who created a Group, its exact members,
+whether its history verified) reject with `GroupClientError`, which is a
+`NativeError` too, with a `GroupErrorCode`. So one branch covers both:
+
+```ts
+import { NativeError, GroupErrorCode, id } from "@simplito/privmx-webendpoint";
+
+try {
+  await client.open(["chat-app", "chat", id(chatRow.chatId)], { createdBy: chatRow.createdBy });
+} catch (e) {
+  if (!(e instanceof NativeError)) throw e;
+  switch (e.code) {
+    case GroupErrorCode.GROUP_DOES_NOT_EXIST:   // nobody created it yet
+      break;
+    case GroupErrorCode.GROUP_WRONG_CREATOR:    // someone else took the subject: an attack, never retry
+    case GroupErrorCode.GROUP_HISTORY_FORK:     // PrivMX Bridge served another history: an attack
+      break;
+    default:
+      throw e;
+  }
+}
+```
 
 ---
 
