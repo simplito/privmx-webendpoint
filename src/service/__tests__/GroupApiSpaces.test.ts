@@ -225,39 +225,47 @@ describe("GroupApi spaces", () => {
         });
     });
 
-    it("subjects: the path's bytes come from the core, and a pin names the context", async () => {
+    it("subjects: the path's bytes come from the core", async () => {
         const bytes = new Uint8Array([4, 2]);
         const { api, native } = setup({ encodePath: bytes, deriveSpaceId: "s9" });
         await expect(api.encodePath(LOCATION)).resolves.toBe(bytes);
         expect(native.encodePath).toHaveBeenCalledWith(PTR, [NATIVE_LOCATION]);
-        await api.pinGroupToSubject("ctx", LOCATION, "g1");
-        expect(native.pinGroupToSubject).toHaveBeenCalledWith(PTR, ["ctx", NATIVE_LOCATION, "g1"]);
         await expect(api.deriveSpaceId("ctx", bytes)).resolves.toBe("s9");
         expect(native.deriveSpaceId).toHaveBeenCalledWith(PTR, ["ctx", bytes]);
     });
 
-    it("getSpaceLog returns the core's verified history as it is", async () => {
-        const page = {
-            totalAvailable: 1,
-            readItems: [
-                {
-                    seq: 1,
-                    kind: "create",
-                    author: "alice",
-                    authorPubKey: "PK",
-                    via: "sales",
-                    date: 5,
-                    keyVersion: 1,
-                    addedGroups: ["sales"],
-                    addedUsers: [] as string[],
-                    removedGroups: [] as string[],
-                    removedUsers: [] as string[],
-                },
-            ],
+    it("getSpaceLog returns the core's verified deltas, refreshed Groups with their epoch", async () => {
+        const create = {
+            seq: 1,
+            kind: "create",
+            author: "alice",
+            authorPubKey: "PK",
+            via: "sales",
+            date: 5,
+            keyVersion: 1,
+            addedGroups: ["sales"],
+            addedUsers: [] as string[],
+            removedGroups: [] as string[],
+            removedUsers: [] as string[],
         };
-        const { api, native } = setup({ getSpaceLog: page });
+        const rotate = { ...create, seq: 2, kind: "rotate", keyVersion: 2, addedGroups: [] as string[] };
+        const { api, native } = setup({
+            getSpaceLog: {
+                totalAvailable: 2,
+                readItems: [
+                    { ...create, refreshedGroups: [] },
+                    { ...rotate, refreshedGroups: [{ groupId: "sales", role: "manager", keyVersion: 4 }] },
+                ],
+            },
+        });
         const query = { skip: 0, limit: 10, sortOrder: "asc" as const };
-        await expect(api.getSpaceLog("s1", query)).resolves.toEqual(page);
+        await expect(api.getSpaceLog("s1", query)).resolves.toEqual({
+            totalAvailable: 2,
+            readItems: [
+                { ...create, refreshedGroups: [] },
+                { ...rotate, refreshedGroups: [{ groupId: "sales", role: "manager", epoch: 4 }] },
+            ],
+        });
         expect(native.getSpaceLog).toHaveBeenCalledWith(PTR, ["s1", query]);
     });
 

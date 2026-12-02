@@ -112,6 +112,7 @@ export type {
     OpenItem,
     OpenOutcome,
     CreateOptions,
+    RulesPreset,
     SequenceEvent,
 } from "./service/GroupClient.js";
 export { serializeObject, deserializeObject, strToUint8, uint8ToStr } from "./extra/utils.js";

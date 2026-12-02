@@ -594,10 +594,10 @@ export interface GroupGrantWithKey {
  * @param {number} rosterVersion roster version; moves only on `addGroupMembers`/`removeGroupMembers`
  * @param {Uint8Array} publicMeta Group's public metadata
  * @param {Uint8Array} privateMeta Group's private metadata
- * @param {ContainerPolicy} policy Group's policies
  * @param {number} statusCode status code of retrieval and verification of the Group
  * @param {number} schemaVersion version of the Group data structure
- * @param {number} keyVersion epoch counter of the Group identity keypair, incremented on every member removal
+ * @param {number} keyVersion epoch counter of the Group identity keypair, incremented by every removal,
+ *   key rotation and member-key replacement (and when a removal abandons the history)
  * @param {string} type optional type tag
  */
 export interface Group {
@@ -615,31 +615,50 @@ export interface Group {
     rosterVersion: number;
     publicMeta: Uint8Array;
     privateMeta: Uint8Array;
-    policy: ContainerPolicy;
     statusCode: number;
     schemaVersion: number;
     keyVersion: number;
     /** Who beside the members may read the Group's identity key, roster and statements. The Bridge's own setting. */
     visibleTo: "members" | "context";
-    /** The Group's signed rules, resolved. Empty strings when the policy served did not verify. */
+    /** The Group's signed rules. Empty strings when the rules served do not parse. */
     rules: GroupRules;
     type?: string;
 }
 
+/** Who a Group rule allows: its managers, all its members, or nobody. */
+export type Who = "managers" | "members" | "nobody";
+
 /**
- * Who may change what in a Group, as the Group's signed statements bind it.
- * `updateMeta` is the policy's `update`; the other two follow it until set.
+ * Who may do what in a Group, as the Group's signed statements bind it. Every
+ * rule defaults to `"managers"`. An operation needs every rule it touches: adding a manager needs
+ * `addMembers` and `changeRoles`, removing one `removeMembers` and
+ * `changeRoles`.
+ *
+ * Fixed, with no rule: any member may rotate the Group key and renew its own
+ * leaf; nobody removes themselves (another member removes them); a Group that
+ * has managers keeps at least one; deleting a Group is the managers'. The
+ * creator holds no privilege of its own.
  */
 export interface GroupRules {
     /** Who may add members. */
-    addMembers: PolicyEntry;
-    /** Who may remove members or replace their keys. */
-    removeMembers: PolicyEntry;
-    /** Who may rewrite the Group's metadata. */
-    updateMeta: PolicyEntry;
+    addMembers: Who;
+    /** Who may remove members. */
+    removeMembers: Who;
+    /** Who may replace members' keys (`GroupApi.replaceGroupMemberKeys`). */
+    replaceMemberKeys: Who;
+    /** Who may grant or revoke the manager role. */
+    changeRoles: Who;
+    /** Who may change these rules (`GroupApi.updateGroupRules`). */
+    changeRules: Who;
+    /** Who may set the Group's visibility (`GroupApi.setGroupVisibility`). The visibility itself is not signed. */
+    changeVisibility: Who;
+    /** Who may rewrite the Group's public metadata. */
+    editPublicMeta: Who;
+    /** Who may rewrite the Group's private metadata. */
+    editPrivateMeta: Who;
 }
 
-/** The rules {@link GroupApi.updateGroupRules} changes; one left out stays as it is. */
+/** Rules for `GroupApi.createGroup` and `GroupApi.updateGroupRules`; one left out keeps its default or current value. */
 export type GroupRulesUpdate = Partial<GroupRules>;
 
 /** A member of a Group and the role {@link GroupApi.setGroupRoles} gives them. */
@@ -656,6 +675,7 @@ export type GroupLogKind =
     | "reseat"
     | "roles"
     | "rotate"
+    /** A change of the Group's rules. */
     | "policy"
     | "selfUpdate";
 
@@ -697,19 +717,6 @@ export interface GroupLogEntry {
 export interface GroupMemberToAdd {
     user: UserWithPubKey;
     role: string;
-}
-
-/**
- * Which of a Group's keys sealed an envelope, and therefore what its author
- * field is worth.
- */
-export enum EnvelopeType {
-    /** Sealed with the Group's symmetric data key by a member, and signed by them. */
-    ENVELOPE_FROM_MEMBER = 1,
-    /** Sealed to the Group's identity public key by an outsider using a throwaway keypair. Unattributable. */
-    ENVELOPE_ANONYMOUS = 2,
-    /** Sealed to the Group's identity public key by someone who is not a member, and signed by them. */
-    ENVELOPE_FROM_OUTSIDER = 3,
 }
 
 /** The verified author of a member's envelope. */
@@ -794,7 +801,7 @@ export interface GroupErrorDetails {
     userId?: string;
     pubKey?: string;
     /** On a wrong kind of envelope. */
-    envelopeKind?: "member" | "outsider" | "anonymous" | "shared" | "space";
+    envelopeKind?: "member" | "outsider" | "anonymous" | "space";
 }
 
 /** One result of {@link GroupApi.decryptMany}. `code` is a `GroupErrorCode` (or another `NativeError` code). */
@@ -814,7 +821,7 @@ export interface GroupPublicKey {
     groupId: string;
     epoch: number;
     pubKey: string;
-    /** Who created the Group. Held to the Group's latest signed statement: its policy names the creator. */
+    /** Who created the Group. Held to the Group's latest signed statement: its rules name the creator. */
     creator: string;
 }
 
@@ -846,7 +853,13 @@ export interface SpaceState {
      * whoever was removed still holds this key. The next write replaces it.
      */
     keyIsStale: boolean;
+    /** The Bridge's word: unsigned and unencrypted; anyone the Bridge lets write it may have. */
     publicMeta: Uint8Array;
+    /**
+     * Encrypted under the Space's key and signed by its writer, whom your
+     * UserVerifier vouches for. Any recipient holding the key may have written
+     * it, not only a manager.
+     */
     privateMeta: Uint8Array;
     publicMetaVersion: number;
     privateMetaVersion: number;
@@ -882,10 +895,23 @@ export interface SpaceLogEntry {
     date: number;
     /** The version of the Space's key after it. */
     keyVersion: number;
+    /**
+     * What it changed. A statement carries only these deltas (and a hash of
+     * the whole roster after it), never the full list of recipients; the list
+     * is what the verified statements add up to ({@link GroupApi.getSpace}).
+     * Added and removed recipients by ID; a creation adds every first recipient.
+     */
     addedGroups: string[];
     addedUsers: string[];
     removedGroups: string[];
     removedUsers: string[];
+    /**
+     * Recipient Groups whose key moved to a later epoch (any epoch advance of
+     * the Group: a member removed, a key rotation, a member's key replaced):
+     * `epoch` is the Group's epoch the Space's key is wrapped for from this
+     * statement on. The role is unchanged.
+     */
+    refreshedGroups: Array<{ groupId: string; role: "user" | "manager"; epoch: number }>;
 }
 
 export interface DecryptedSpaceEnvelope {
@@ -931,8 +957,10 @@ export interface EnvelopeHeader {
  * {@link GroupApi.finishFileDecryption} and as `info` of the stream readers.
  * Which optional fields are set follows from the call that opened the file:
  * a member's file has `author`, an outsider's `sender`, an anonymous one
- * neither, a shared one `sender` with `homeGroupId`, `senderIsMember` and `via`.
- * A sender is never reported as an author.
+ * neither, a shared one `sender` with `homeGroupId`, `senderIsMember` and `via`,
+ * and one in a Space `sender` with `via` and `authorAccess` (as
+ * {@link SpaceOrigin}: `sender` is the author). A sender is never reported as
+ * a Group member's author.
  *
  * @type {DecryptedFileInfo}
  */
@@ -941,8 +969,15 @@ export interface DecryptedFileInfo {
     sender?: { userId: string; pubKey: string };
     /** For a shared file: as in {@link DecryptedSharedEnvelope}. */
     homeGroupId?: string;
+    /** For a shared file: as in {@link DecryptedSharedEnvelope}. */
     senderIsMember?: boolean | "unknown";
+    /** For a shared file as in {@link DecryptedSharedEnvelope}; for a file in a Space as {@link SpaceOrigin.via}. */
     via?: string;
+    /**
+     * For a file in a Space: as {@link SpaceOrigin.authorAccess}. Only `"yes"`
+     * says the author still has access; check it as for a value.
+     */
+    authorAccess?: "yes" | "no" | "unknown";
     sharedWith: EnvelopeAudience;
     /** The epoch of the Group key the envelope was sealed to. 0 for a shared file. */
     epoch: number;
@@ -1001,12 +1036,10 @@ export interface SequenceMarkInfo {
 }
 
 /**
- * What a Group listing serves: identity, roster, epoch and policies. A page
- * deliberately carries no `publicMeta`/`privateMeta`, `schemaVersion` or
- * `statusCode` - nothing was decrypted or verified. Call `getGroup` for those.
- *
- * As on {@link Group}, `users` and `managers` are separate lists and the full
- * roster is their union.
+ * What a Group listing serves: identity, version counters, epoch and rules. A
+ * page deliberately carries no roster (`users`/`managers`), no
+ * `publicMeta`/`privateMeta`, `schemaVersion` or `statusCode` - nothing was
+ * decrypted or verified. Call `getGroup` for those.
  *
  * @type {GroupSummary}
  */
@@ -1018,12 +1051,11 @@ export interface GroupSummary {
     creator: string;
     lastModificationDate: number;
     lastModifier: string;
-    users: string[];
-    managers: string[];
     publicMetaVersion: number;
     privateMetaVersion: number;
     rosterVersion: number;
-    policy: ContainerPolicy;
+    /** The rules as the listing serves them, unverified (a listing carries no signed statement). Empty strings when they do not parse. */
+    rules: GroupRules;
     keyVersion: number;
     visibleTo: "members" | "context";
     type?: string;
@@ -1043,8 +1075,9 @@ export interface GroupSummary {
  * @param {number} rosterVersion roster version after the change
  * @param {number} keyVersion Group key epoch after the change
  * @param {string} changeKind which operation changed the Group: "created",
- *   "publicMetaUpdated", "privateMetaUpdated", "policyUpdated", "keyRotated",
- *   "memberAdded", "memberRemoved", "eraCut" or "archivePruned"
+ *   "publicMetaUpdated", "privateMetaUpdated", "policyUpdated" (the rules),
+ *   "keyRotated", "memberAdded", "memberRemoved", "membersReseated",
+ *   "rolesChanged", "visibilityChanged" or "eraCut" (the history was abandoned)
  */
 export interface GroupChangedEventData {
     groupId: string;
@@ -1140,10 +1173,6 @@ export interface ContainerWithoutItemPolicy {
     updaterCanBeRemovedFromManagers?: PolicyBooleanEntry;
     ownerCanBeRemovedFromManagers?: PolicyBooleanEntry;
     forwardSecrecy?: PolicyBooleanEntry;
-    /** Groups only: who can add members. Unset, whoever `update` allows. Refused on any other container. */
-    addMembers?: PolicyEntry;
-    /** Groups only: who can remove members or replace their keys. Unset, whoever `update` allows. */
-    removeMembers?: PolicyEntry;
 }
 
 /**

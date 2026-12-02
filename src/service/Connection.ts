@@ -546,13 +546,15 @@ export class Connection extends BaseApi {
      * After the user's identity key changed and the previous one is still at
      * hand: from then on every GroupApi of this connection re-wraps the
      * caller's own leaf to the current key by itself, the first time it reads a
-     * Group the current key does not open. Call it right after connecting, on
+     * Group the current key does not open; a GroupApi made earlier picks it up
+     * too. Call it right after connecting and after {@link setPinStore}, on
      * every start for as long as some Group may still be waiting.
      *
      * Without the previous key there is nothing to renew with: another member
      * lets the user back in with {@link GroupApi.replaceGroupMemberKeys}.
      *
      * @param {string} previousUserPrivKey the previous identity private key in WIF
+     * @returns {Promise<void>} resolves once the previous key is adopted
      */
     renewIdentity(previousUserPrivKey: string): Promise<void> {
         return this.native.renewIdentity(this.servicePtr, [previousUserPrivKey]);
@@ -583,8 +585,14 @@ export class Connection extends BaseApi {
      * continuity ({@link useKeyContinuity}).
      *
      * After this call `newPubKey` is the user's key; `previousPubKey` stays
-     * good for what was signed before. The knowledge lives in this
-     * connection's memory only.
+     * good for what is dated before this call, and for nothing dated later.
+     * The knowledge lives in this connection's memory only.
+     *
+     * A GroupApi envelope is checked as of now, not as of the date it claims
+     * (that date is the signer's word, and a stolen retired key could backdate
+     * it): an envelope signed with `previousPubKey` is refused once this call
+     * retired it, as it is after {@link renewIdentity}. Re-encrypt what must
+     * stay readable before the change.
      *
      * Rejects when `previousPubKey` is not the key this connection knows the
      * user by, or when key continuity is not on: the application's own

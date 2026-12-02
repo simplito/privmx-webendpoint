@@ -16,9 +16,7 @@ import {
     Group,
     GroupSummary,
     GroupMemberToAdd,
-    ContainerPolicy,
     CipherRange,
-    SpaceLogEntry,
     SequenceAppendResult,
     SequenceItem,
     SequenceItemHeader,
@@ -123,6 +121,20 @@ export interface NativeSpaceState {
     publicMetaVersion: number;
     privateMetaVersion: number;
 }
+export interface NativeSpaceLogEntry {
+    seq: number;
+    kind: "create" | "add" | "remove" | "rotate";
+    author: string;
+    authorPubKey: string;
+    via: string;
+    date: number;
+    keyVersion: number;
+    addedGroups: string[];
+    addedUsers: string[];
+    removedGroups: string[];
+    removedUsers: string[];
+    refreshedGroups: Array<{ groupId: string; role: string; keyVersion: number }>;
+}
 export interface NativeSpaceOrigin {
     author: { userId: string; pubKey: string };
     via: string;
@@ -178,7 +190,7 @@ export class GroupApiNative extends BaseNative {
             UserWithPubKey[],
             Uint8Array,
             Uint8Array,
-            ContainerPolicy | undefined,
+            GroupRulesUpdate | undefined,
             Uint8Array | undefined,
             string,
         ],
@@ -205,11 +217,6 @@ export class GroupApiNative extends BaseNative {
     async updateGroupPrivateMeta(ptr: number, args: [string, Uint8Array, number]): Promise<void> {
         return this.runAsync<void>((taskId) =>
             this.api.lib.GroupApi_updateGroupPrivateMeta(taskId, ptr, args),
-        );
-    }
-    async updateGroupPolicy(ptr: number, args: [string, ContainerPolicy]): Promise<void> {
-        return this.runAsync<void>((taskId) =>
-            this.api.lib.GroupApi_updateGroupPolicy(taskId, ptr, args),
         );
     }
     async deleteGroup(ptr: number, args: [string]): Promise<void> {
@@ -595,13 +602,8 @@ export class GroupApiNative extends BaseNative {
             this.api.lib.GroupApi_encodePath(taskId, ptr, args),
         );
     }
-    async pinGroupToSubject(ptr: number, args: [string, NativeSegment[], string]): Promise<void> {
-        return this.runAsync<void>((taskId) =>
-            this.api.lib.GroupApi_pinGroupToSubject(taskId, ptr, args),
-        );
-    }
-    async getSpaceLog(ptr: number, args: [string, PagingQuery]): Promise<PagingList<SpaceLogEntry>> {
-        return this.runAsync<PagingList<SpaceLogEntry>>((taskId) =>
+    async getSpaceLog(ptr: number, args: [string, PagingQuery]): Promise<PagingList<NativeSpaceLogEntry>> {
+        return this.runAsync<PagingList<NativeSpaceLogEntry>>((taskId) =>
             this.api.lib.GroupApi_getSpaceLog(taskId, ptr, args),
         );
     }

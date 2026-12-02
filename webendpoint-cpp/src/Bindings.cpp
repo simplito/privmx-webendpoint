@@ -49,7 +49,6 @@ EMSCRIPTEN_BINDINGS(webendpoint) {
     BINDING_FUNCTION(GroupApi, removeGroupMembers)
     BINDING_FUNCTION(GroupApi, updateGroupPublicMeta)
     BINDING_FUNCTION(GroupApi, updateGroupPrivateMeta)
-    BINDING_FUNCTION(GroupApi, updateGroupPolicy)
     BINDING_FUNCTION(GroupApi, deleteGroup)
     BINDING_FUNCTION(GroupApi, getGroup)
     BINDING_FUNCTION(GroupApi, listGroups)
@@ -118,7 +117,6 @@ EMSCRIPTEN_BINDINGS(webendpoint) {
     BINDING_FUNCTION(GroupApi, openSequenceInSpace)
     BINDING_FUNCTION(GroupApi, getSpaceSequenceOrigin)
     BINDING_FUNCTION(GroupApi, encodePath)
-    BINDING_FUNCTION(GroupApi, pinGroupToSubject)
     BINDING_FUNCTION(GroupApi, getSpaceLog)
     BINDING_FUNCTION(GroupApi, abortFile)
 

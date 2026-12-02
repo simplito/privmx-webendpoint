@@ -29,10 +29,6 @@ limitations under the License.
  *   your server numbered), another user is caught instead: `create` fails with
  *   `GROUP_ALREADY_EXISTS`, and `open(subject, { createdBy })` fails when the
  *   Group's creator is not the one expected.
- * - `openPinned` - a Group that already exists under an ID of its own. The
- *   first time the ID is taken on trust; from then on `openPinned` on this
- *   device refuses any other Group for that subject. `open(subject)` does not
- *   consult the pin: it opens the Group the subject derives.
  * - `createImmutable` + `open({ immutableMembers })` - a subject you chose and a roster
  *   frozen for good; opening checks that the Group holds exactly the users
  *   you expect.
@@ -54,7 +50,6 @@ import { GroupErrorCode } from "../native/NativeErrorCodes.js";
 import {
     GroupEventSelectorType,
     GroupEventType,
-    type ContainerPolicy,
     type DecryptedAnonymousEnvelope,
     type DecryptedEnvelope,
     type DecryptedOutsiderEnvelope,
@@ -117,8 +112,8 @@ export type ClientSpaceRecipient = ClientRecipient & { role: "user" | "manager" 
 export type OpenOptions =
     | {
           /**
-           * The user who created the entity. The Group's first, signed statement
-           * names who created the Group; someone else's fails with
+           * The user who created the entity. Every signed statement of the Group
+           * names who created it (the verified `creator`); someone else's fails with
            * `GROUP_WRONG_CREATOR`. For a Space it is the signer of the Space's
            * first statement.
            */
@@ -136,24 +131,43 @@ export type OpenOptions =
 
 /**
  * One Group to open with {@link GroupClient.openMany}. `immutableMembers` stands
- * alone; `createdBy` may go with `pinnedGroupId`.
+ * alone.
  */
 export interface OpenItem {
     subject: Subject;
     createdBy?: string;
     /** As in {@link GroupClient.open} with `immutableMembers`. */
     immutableMembers?: string[];
-    /** As in {@link GroupClient.openPinned}. */
-    pinnedGroupId?: string;
 }
 
 export type OpenOutcome = { ok: true; group: Group } | { ok: false; code: number };
 
+/**
+ * A named set of rules for a new Group. `"team"`: the defaults, managers run
+ * the Group. `"open"`: as `"team"`, but any member may add members.
+ */
+export type RulesPreset = "team" | "open";
+
 export interface CreateOptions {
     publicMeta?: Uint8Array;
     privateMeta?: Uint8Array;
-    rules?: GroupRules;
+    /** A preset, or the rules to set; a rule left out takes its default (see {@link GroupRules}). */
+    rules?: RulesPreset | GroupRulesUpdate;
     visibleTo?: "members" | "context";
+}
+
+const PRESETS: Record<RulesPreset, GroupRulesUpdate | undefined> = {
+    team: undefined,
+    open: { addMembers: "members" },
+};
+
+/** Nobody adds or removes members, changes roles or changes the rules: the core's immutable preset. */
+const IMMUTABLE: GroupRulesUpdate = { addMembers: "nobody", removeMembers: "nobody", changeRoles: "nobody", changeRules: "nobody" };
+
+function rulesOf(rules: CreateOptions["rules"]): GroupRulesUpdate | undefined {
+    if (typeof rules !== "string") return rules;
+    if (!Object.prototype.hasOwnProperty.call(PRESETS, rules)) throw new TypeError(`no rules preset "${rules}"`);
+    return PRESETS[rules];
 }
 
 const EMPTY = new Uint8Array(0);
@@ -170,13 +184,8 @@ function join(subject: Subject | undefined, place: LocationOrNone | Place): Loca
     return [...subject, ...(place as Place)] as unknown as Location;
 }
 
-function isImmutable(state: GroupState): boolean {
-    return (
-        state.users.length === 0 &&
-        state.policy.addMembers === "none" &&
-        state.policy.removeMembers === "none" &&
-        state.policy.updatePolicy === "none"
-    );
+function isImmutable(rules: GroupRulesUpdate | undefined): boolean {
+    return (Object.keys(IMMUTABLE) as Array<keyof GroupRules>).every((rule) => rules?.[rule] === "nobody");
 }
 
 function isDuplicate(e: unknown): boolean {
@@ -219,7 +228,7 @@ class Core {
         return this.api.deriveGroupId(this.contextId, await this.api.encodePath(subject));
     }
 
-    /** The ID of the Group of `subject`, once its signed policy says `createdBy` made it. */
+    /** The ID of the Group of `subject`, once its signed rules say `createdBy` made it. */
     async groupOfSubject(named: GroupBySubject): Promise<string> {
         if (typeof named.createdBy !== "string" || named.createdBy.length === 0) {
             throw new TypeError("a Group named by its subject is named with the user who created it");
@@ -305,7 +314,10 @@ export class SequenceEncryptor extends TransformStream<Uint8Array, Uint8Array> {
 
 /** What a {@link SequenceDecryptor} emits, one per packet. */
 export type SequenceEvent =
-    /** Decrypted, in place, but not yet confirmed to be the author's: another member could have forged it. */
+    /**
+     * Decrypted, in place, but not yet confirmed to be the author's: another member could have forged it.
+     * After a `rejected` mark, items already seen may come again: de-duplicate by `index`.
+     */
     | { kind: "item"; index: number; data: Uint8Array; missing: number }
     /**
      * A mark verified: items `from .. to-1` are exactly what the author wrote.
@@ -483,13 +495,24 @@ export class Group<P = Place> {
     updatePrivateMeta(meta: Uint8Array, version: number): Promise<void> {
         return this.core.api.updateGroupPrivateMeta(this.groupId, meta, version);
     }
+    /** @returns {Promise<GroupRules>} the Group's signed rules, as of now */
+    async rules(): Promise<GroupRules> {
+        return (await this.state()).rules;
+    }
+    /**
+     * Changes the rules named; the others stay. Needs `changeRules`.
+     * @param {GroupRulesUpdate} rules the rules to change
+     * @returns {Promise<void>} resolves once the signed change has landed
+     */
     updateRules(rules: GroupRulesUpdate): Promise<void> {
         return this.core.api.updateGroupRules(this.groupId, rules);
     }
     /**
      * `"context"` lets every user of the Context read the Group's signed
      * history: its whole membership, past members included. Going back to
-     * `"members"` later does not take back what was read.
+     * `"members"` later does not take back what was read. Needs the
+     * `changeVisibility` rule; a key rotation landing at the same time is
+     * retried by the core.
      */
     setVisibility(visibleTo: "members" | "context"): Promise<void> {
         return this.core.api.setGroupVisibility(this.groupId, visibleTo);
@@ -586,8 +609,13 @@ export class GroupOutsider {
 }
 
 /**
- * One opened Space: one key for several Groups. See "Spaces" on
- * {@link GroupApi} for what it is for and what a stale key means.
+ * One opened Space: one key for several Groups. See
+ * {@link GroupApi.rotateSpaceKey} for the key ladder and
+ * {@link GroupApi.encryptInSpace} for what a stale key means.
+ *
+ * Every writer must see each recipient Group's current key, or its writes
+ * (`encrypt`, `encryptFile`, `encryptSequence`) fail with
+ * `SPACE_RECIPIENT_UNAVAILABLE`, even under a freshly rotated key.
  */
 export class Space<P = Place> {
     /** @internal */
@@ -604,7 +632,7 @@ export class Space<P = Place> {
     state(): Promise<SpaceState> {
         return this.core.api.getSpace(this.spaceId);
     }
-    /** Every change of the recipients and the key, verified from the creation. */
+    /** Every change of the recipients and the key, verified from the creation; each entry gives what it changed. */
     log(query: PagingQuery): Promise<PagingList<SpaceLogEntry>> {
         return this.core.api.getSpaceLog(this.spaceId, query);
     }
@@ -649,6 +677,7 @@ export class Space<P = Place> {
     }
 
     // ── recipients: managers only ──
+    /** One wrap of the current key each; they read the earlier versions down the key ladder. */
     async addRecipients(recipients: ClientSpaceRecipient[]): Promise<void> {
         return this.core.api.addSpaceRecipients(this.spaceId, await spaceRecipients(this.core, recipients));
     }
@@ -688,9 +717,21 @@ export class Space<P = Place> {
         );
         return () => events.unsubscribe(ids);
     }
+    /**
+     * The Bridge's word, unsigned. `SPACE_VERSION_MISMATCH` when the Space moved: read `state()` and retry.
+     * @param {Uint8Array} meta at most 64 KiB of content
+     * @param {number} version the version it replaces
+     * @returns {Promise<void>} resolves once it is written
+     */
     updatePublicMeta(meta: Uint8Array, version: number): Promise<void> {
         return this.core.api.updateSpacePublicMeta(this.spaceId, meta, version);
     }
+    /**
+     * Any recipient holding the key may write it (signed by them). `SPACE_VERSION_MISMATCH` when the Space moved: read `state()` and retry.
+     * @param {Uint8Array} meta at most 64 KiB of content
+     * @param {number} version the version it replaces
+     * @returns {Promise<void>} resolves once it is written
+     */
     updatePrivateMeta(meta: Uint8Array, version: number): Promise<void> {
         return this.core.api.updateSpacePrivateMeta(this.spaceId, meta, version);
     }
@@ -719,8 +760,8 @@ export class GroupClient {
     private async make(
         subject: Subject | undefined,
         members: GroupMemberToAdd[],
+        rules: GroupRulesUpdate | undefined,
         opts: CreateOptions,
-        policy?: ContainerPolicy,
     ): Promise<string> {
         const users: UserWithPubKey[] = [];
         const managers: UserWithPubKey[] = [];
@@ -730,13 +771,6 @@ export class GroupClient {
             }
             (member.role === "manager" ? managers : users).push(member.user);
         }
-        const rules: ContainerPolicy | undefined =
-            policy ??
-            (opts.rules && {
-                addMembers: opts.rules.addMembers,
-                removeMembers: opts.rules.removeMembers,
-                update: opts.rules.updateMeta,
-            });
         try {
             return await this.core.api.createGroup(
                 this.core.contextId,
@@ -776,14 +810,27 @@ export class GroupClient {
      * For an identifier that was known before this call (your server numbered
      * the row, a slug, a user's name), always open with `createdBy`: whoever
      * knew the subject could have created a Group under it first.
+     *
+     * Rules that freeze the roster (`addMembers`, `removeMembers`,
+     * `changeRoles` and `changeRules` all `"nobody"`) with plain users among
+     * `members` are refused with a `TypeError`: such a Group could not be
+     * opened. Use {@link createImmutable}.
      */
     async create(subject: Subject, members: GroupMemberToAdd[], opts: CreateOptions = {}): Promise<Group> {
-        return new Group(this.core, await this.make(subject, members, opts), subject);
+        const rules = rulesOf(opts.rules);
+        if (isImmutable(rules) && members.some((m) => m.role !== "manager")) {
+            throw new TypeError("a frozen roster with plain users opens nowhere: use createImmutable");
+        }
+        return new Group(this.core, await this.make(subject, members, rules, opts), subject);
     }
 
     private async check(item: OpenItem, state: GroupState): Promise<void> {
-        if (item.immutableMembers && (item.createdBy !== undefined || item.pinnedGroupId !== undefined)) {
-            throw new TypeError("immutableMembers stands alone: not with createdBy or pinnedGroupId");
+        if (state.statusCode !== 0) {
+            // The core hands back what the Bridge served when it does not verify: its roster and rules are nobody's word.
+            throw new GroupClientError(state.statusCode, "the Group did not verify");
+        }
+        if (item.immutableMembers && item.createdBy !== undefined) {
+            throw new TypeError("immutableMembers stands alone: not with createdBy");
         }
         if (state.contextId !== this.core.contextId) {
             throw new TypeError("a Group of another Context");
@@ -791,7 +838,7 @@ export class GroupClient {
         if (item.immutableMembers) {
             const held = [...state.managers].sort().join("\0");
             const expected = [...new Set(item.immutableMembers)].sort().join("\0");
-            if (!isImmutable(state) || held !== expected) {
+            if (!isImmutable(state.rules) || state.users.length > 0 || held !== expected) {
                 throw new GroupClientError(
                     GroupErrorCode.GROUP_MEMBERSHIP_MISMATCH,
                     "not the immutable Group of exactly the expected users",
@@ -799,26 +846,17 @@ export class GroupClient {
             }
             return;
         }
-        if (isImmutable(state) && !item.pinnedGroupId) {
+        if (isImmutable(state.rules)) {
             // Anyone can make an immutable Group under a subject they chose; it opens only for someone who names its members.
             throw new GroupClientError(
                 GroupErrorCode.GROUP_MEMBERSHIP_MISMATCH,
                 "an immutable Group: open it with immutableMembers",
             );
         }
-        if (item.createdBy !== undefined) {
-            // The signer of the first statement, verified with the rest of the history - not the Bridge's `creator`.
-            const first = await this.core.api.getGroupLog(state.groupId, { skip: 0, limit: 1, sortOrder: "asc" });
-            const author = first.readItems[0]?.author;
-            if (author !== item.createdBy) {
-                throw new GroupClientError(
-                    GroupErrorCode.GROUP_WRONG_CREATOR,
-                    `the Group was created by ${author ?? "nobody known"}`,
-                );
-            }
-        }
-        if (item.pinnedGroupId) {
-            await this.core.api.pinGroupToSubject(this.core.contextId, item.subject, item.pinnedGroupId);
+        if (item.createdBy !== undefined && state.creator !== item.createdBy) {
+            // statusCode is 0 (checked above), so `creator` is held to the latest signed statement: the rules every
+            // statement signs name the creator, and the Bridge cannot change it without breaking the chain.
+            throw new GroupClientError(GroupErrorCode.GROUP_WRONG_CREATOR, `the Group was created by ${state.creator}`);
         }
     }
 
@@ -843,45 +881,23 @@ export class GroupClient {
     }
 
     /**
-     * Opens a Group that exists under an ID of its own and ties it to
-     * `subject` on this device. Fails with `GROUP_SUBJECT_REBOUND` when the
-     * device knows the subject under another Group.
-     *
-     * For Groups made before subjects (`GroupApi.createGroup`, a random ID kept
-     * in your database). The first open on a device takes the ID on trust;
-     * `createdBy` checks the Group's signed creator then too, so another user
-     * cannot hand over a Group of their own.
-     *
-     * Only `openPinned` (and `openMany` with `pinnedGroupId`) consults the pin;
-     * `open(subject)` opens the Group the subject derives, pinned or not.
-     */
-    async openPinned(subject: Subject, groupId: string, opts: { createdBy?: string } = {}): Promise<Group> {
-        await this.check(
-            { subject, pinnedGroupId: groupId, createdBy: opts.createdBy },
-            await this.core.api.getGroup(groupId),
-        );
-        return new Group(this.core, groupId, subject);
-    }
-
-    /**
      * Creates a Group under a subject you chose, with exactly `users` (all of
      * them managers: nobody is more than another) and a roster, roles and
      * rules that can never change. Members can still rotate the key.
      */
     async createImmutable(subject: Subject, users: UserWithPubKey[], opts: Omit<CreateOptions, "rules"> = {}): Promise<Group> {
         const members = users.map((user) => ({ user, role: "manager" }));
-        const frozen: ContainerPolicy = { addMembers: "none", removeMembers: "none", updatePolicy: "none" };
-        return new Group(this.core, await this.make(subject, members, opts, frozen), subject);
+        return new Group(this.core, await this.make(subject, members, IMMUTABLE, opts), subject);
     }
 
     /**
      * Opens many Groups with one read of their states. One result per item,
      * in order; a Group that failed reports its own code, and an item with
-     * `immutableMembers` next to `createdBy` or `pinnedGroupId` fails on its own.
+     * `immutableMembers` next to `createdBy` fails on its own.
      */
     async openMany(items: OpenItem[]): Promise<OpenOutcome[]> {
         const groupIds = await Promise.all(
-            items.map((item) => item.pinnedGroupId ?? this.core.groupIdOf(item.subject)),
+            items.map((item) => this.core.groupIdOf(item.subject)),
         );
         const states = await this.core.api.getGroups(groupIds);
         return Promise.all(
@@ -902,11 +918,11 @@ export class GroupClient {
     /**
      * Creates a Group that belongs to no entity, under a random ID
      * (`group.groupId`), which your app stores. Whoever tells a device which ID
-     * to open chooses the Group it encrypts for: prefer `openPinned` when the
-     * Group has an entity after all.
+     * to open chooses the Group it encrypts for: when the Group has an entity
+     * after all, use {@link create} with its subject.
      */
     async createUnbound(members: GroupMemberToAdd[], opts: CreateOptions = {}): Promise<Group<LocationOrNone>> {
-        return new Group<LocationOrNone>(this.core, await this.make(undefined, members, opts), undefined);
+        return new Group<LocationOrNone>(this.core, await this.make(undefined, members, rulesOf(opts.rules), opts), undefined);
     }
 
     /** Opens a Group by its ID, as it is. No check of who created it or which entity it serves. */
@@ -1005,7 +1021,7 @@ export class GroupClient {
      * request; its envelopes are unsigned and read with `decryptAnonymous`.
      *
      * Only for a Group whose ID follows from its subject. A Group with an ID
-     * of its own (opened with `openPinned`) gets no anonymous writer here: use
+     * of its own gets no anonymous writer here: use
      * `GroupApi.encryptAnonymously` with its ID and key.
      *
      * @param subject the subject of the Group the key belongs to; a key of
@@ -1042,7 +1058,7 @@ export class GroupClient {
      * is then about that Group.
      *
      * `homeCreatedBy` is who created that Group, checked against its signed
-     * policy: without it, "a member of the Group under this subject" could be
+     * rules: without it, "a member of the Group under this subject" could be
      * a member of a Group somebody else put there. Pass `null` only when you
      * do not rely on `senderIsMember` (the author is checked either way).
      */

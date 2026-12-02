@@ -327,7 +327,7 @@ export const GroupErrorCode = {
     GROUP_PUBLIC_DATA_MISMATCH: 0xd0009,
     /** Failed group data integrity check */
     GROUP_DATA_INTEGRITY: 0xd000a,
-    /** Group version chain link broken (G1) */
+    /** Reserved: no longer thrown (was "Group version chain link broken"). Kept so the code is never reused. */
     GROUP_CHAIN_BROKEN: 0xd000b,
     /** Group version signer was not an authorized manager (G2) */
     GROUP_UNAUTHORIZED_SIGNER: 0xd000c,
@@ -376,9 +376,51 @@ export const GroupErrorCode = {
     /** The Group or Space was created by someone other than the expected user */
     GROUP_WRONG_CREATOR: 0xd0022,
     /** This device knows the subject under another Group */
-    GROUP_SUBJECT_REBOUND: 0xd0023,
     /** Cannot extract SpaceChangedEvent */
     CANNOT_EXTRACT_SPACE_CHANGED_EVENT: 0xd0024,
+    /**
+     * The Bridge's error 0x622B: the Group predates group rules and must be recreated. Raised in the
+     * `"Server"` scope (0xF000), so the full code is `0xF000622B`.
+     */
+    GROUP_RULES_UNSUPPORTED: 0xf000622b,
+    /** The Bridge's error 0x6225 (Server scope): the change would leave a Group that has managers with none. */
+    GROUP_LAST_MANAGER: 0xf0006225,
+    /** The Bridge's error 0x6226 (Server scope): no such Space, or it was deleted. */
+    SPACE_DOES_NOT_EXIST: 0xf0006226,
+    /**
+     * The Bridge's error 0x6227 (Server scope): the Space moved since the version the call names. A Space
+     * metadata update is a compare-and-swap: read the Space again and retry.
+     */
+    SPACE_VERSION_MISMATCH: 0xf0006227,
+    /**
+     * The Bridge's error 0x6228 (Server scope): the wrapped keys sent do not match the Space's recipients
+     * (one wrap of the current key each), or a rotation's rungs are not exactly the ladder's set for its version,
+     * or a Group wrap names an epoch that is not the Group's current one: the Group moved meanwhile, so read the
+     * Space again and retry. Also a Group wrap's epoch below that Group's era floor; a Space rung that is not
+     * exactly 60 bytes; a repair rung at or above the new version, on a span that is not canonical, naming the
+     * same span twice, or with empty data; the request's own rungs plus repair rungs over 64; or a repair for a
+     * span that already holds 4 rungs. For a full span, reading again and retrying does not help: an honest core
+     * skips full spans.
+     */
+    SPACE_KEYS_INVALID: 0xf0006228,
+    /** The Bridge's error 0x6229 (Server scope): the change would leave the Space with no manager. */
+    SPACE_LAST_MANAGER: 0xf0006229,
+    /**
+     * The Bridge's error 0x622A (Server scope): the Space statement does not follow the Space's history, or a
+     * rotation asks to `prune` or sends `repairRungs` without a manager standing.
+     */
+    SPACE_STATEMENT_INVALID: 0xf000622a,
+    /**
+     * The Bridge's error 0x622C (Server scope): Space keys are rotated too often. The error's data carries
+     * `retryAt`, when a rotation is accepted again.
+     */
+    SPACE_ROTATION_RATE_LIMIT: 0xf000622c,
+    /**
+     * The Bridge's error 0x622D (Server scope): too many Groups in one batch read. Used internally by the
+     * core's Group prefetch, which then reads each Group it did not get one by one (`groupGet`); an app
+     * should not see it.
+     */
+    GROUP_BATCH_SIZE_EXCEEDED: 0xf000622d,
 } as const;
 
 /**

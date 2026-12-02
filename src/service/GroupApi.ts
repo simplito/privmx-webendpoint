@@ -27,7 +27,6 @@ import {
     GroupGrantWithKey,
     GroupSummary,
     GroupMemberToAdd,
-    ContainerPolicy,
     DecryptedEnvelope,
     DecryptedOutsiderEnvelope,
     DecryptedAnonymousEnvelope,
@@ -63,6 +62,7 @@ import type {
     NativeSpaceOrigin,
     NativeSpaceRecipient,
     NativeSpaceState,
+    NativeSpaceLogEntry,
     NativeDecryptedEnvelope,
     NativeDecryptOptions,
     NativeDecryptResult,
@@ -159,6 +159,17 @@ function fromNativeSpaceState(native: NativeSpaceState): SpaceState {
     };
 }
 
+function fromNativeSpaceLogEntry(native: NativeSpaceLogEntry): SpaceLogEntry {
+    return {
+        ...native,
+        refreshedGroups: native.refreshedGroups.map((g) => ({
+            groupId: g.groupId,
+            role: asRole(g.role),
+            epoch: g.keyVersion,
+        })),
+    };
+}
+
 function fromNativeSpaceOrigin(native: NativeSpaceOrigin): SpaceOrigin {
     return {
         author: native.author,
@@ -186,7 +197,6 @@ function fromNativeDetails(native: NativeDecryptResult["details"]): GroupErrorDe
         native?.envelopeKind === "member" ||
         native?.envelopeKind === "outsider" ||
         native?.envelopeKind === "anonymous" ||
-        native?.envelopeKind === "shared" ||
         native?.envelopeKind === "space"
     ) {
         details.envelopeKind = native.envelopeKind;
@@ -263,10 +273,12 @@ function fromNativeDetails(native: NativeDecryptResult["details"]): GroupErrorDe
  * Remove people in one batch rather than one call per person: the epoch moves
  * once either way.
  *
- * A removal also changes the Group's identity key. `removeGroupMembers` mints a
- * new `keyVersion` and a new `groupPubKey` together, and it is the only call
- * that does: {@link addGroupMembers}, {@link updateGroupPublicMeta},
- * {@link updateGroupPrivateMeta} and {@link updateGroupPolicy} leave both
+ * A removal also changes the Group's identity key: it mints a new
+ * `keyVersion` and a new `groupPubKey` together. So do {@link rotateGroupKey},
+ * {@link replaceGroupMemberKeys}, and a removal by a member who lost the
+ * current key (which abandons the history). {@link addGroupMembers},
+ * {@link setGroupRoles}, {@link updateGroupPublicMeta},
+ * {@link updateGroupPrivateMeta} and {@link updateGroupRules} leave both
  * alone, while {@link createGroup} mints the first. Anything that copied
  * `groupPubKey` - a grant, a link an outsider seals with - is holding a
  * superseded key afterwards, so re-read it from {@link getGroup} or let
@@ -302,13 +314,14 @@ function fromNativeDetails(native: NativeDecryptResult["details"]): GroupErrorDe
  * user downloads. Neither reveals anything to whoever holds it.
  *
  * ```ts
- * const sealed = await groups.encrypt(groupId, new TextEncoder().encode("ship it"));
- * await myBucket.put(key, sealed);                    // your storage, your rules
+ * const at = ["my-app", "note", id(noteId)];          // where the value lives
+ * const sealed = await groups.encrypt(groupId, at, new TextEncoder().encode("ship it"));
+ * await myBucket.put(noteId, { sealed, author: myUserId }); // your storage, your rules
  *
- * const opened = await groups.decrypt(await myBucket.get(key));
- * if (opened.type === Types.EnvelopeType.ENVELOPE_FROM_MEMBER) {
- *     console.log("signed by", opened.authorPubKey);
- * }
+ * const row = await myBucket.get(noteId);
+ * // Opens only at `at`, and only if `row.author` wrote it; anything else throws.
+ * const opened = await groups.decrypt(groupId, at, row.sealed, { expectedAuthor: row.author });
+ * console.log(new TextDecoder().decode(opened.data), "by", opened.author.userId);
  * ```
  *
  * ## Live notifications
@@ -361,8 +374,14 @@ export class GroupApi extends BaseApi {
      *   never place secrets here
      * @param {Uint8Array} privateMeta metadata encrypted client-side; only Group
      *   members can decrypt it
-     * @param {ContainerPolicy} [policies] fine-grained access rules overriding
-     *   the Context defaults
+     * @param {GroupRulesUpdate} [rules] who may do what in the Group, signed
+     *   into its state with the creator; a rule left out takes its default
+     *   (`"managers"`). The creator must hold
+     *   `editPublicMeta` and `editPrivateMeta` under them, or it could not
+     *   write the Group's metadata.
+     * @param {object} [options] `idSeed` derives the Group's ID from a seed;
+     *   `visibleTo: "context"` needs the `changeVisibility` rule and the
+     *   Context's `context/groupSetVisibility` ACL
      * @returns {string} ID of the new Group
      * @throws {NativeError} when the Context does not exist or a listed user is
      *   not registered in it
@@ -373,7 +392,7 @@ export class GroupApi extends BaseApi {
         managers: UserWithPubKey[],
         publicMeta: Uint8Array,
         privateMeta: Uint8Array,
-        policies?: ContainerPolicy,
+        rules?: GroupRulesUpdate,
         options?: { idSeed?: Uint8Array; visibleTo?: "members" | "context" },
     ): Promise<string> {
         return this.native.createGroup(this.servicePtr, [
@@ -382,7 +401,7 @@ export class GroupApi extends BaseApi {
             managers,
             publicMeta,
             privateMeta,
-            policies,
+            rules,
             options?.idSeed,
             options?.visibleTo ?? "members",
         ]);
@@ -407,6 +426,8 @@ export class GroupApi extends BaseApi {
      *     { user: { userId: "erin", pubKey: erinPubKey }, role: "manager" },
      * ]);
      * ```
+     *
+     * Allowed by the `addMembers` rule; adding a manager also needs `changeRoles`.
      *
      * @param {string} groupId ID of the Group, returned by {@link createGroup}
      * @param {GroupMemberToAdd[]} newMembers members to add, each with their
@@ -440,10 +461,30 @@ export class GroupApi extends BaseApi {
      * derived from the Group's own verified history, and metadata carries
      * through untouched.
      *
+     * Allowed by the `removeMembers` rule; removing a manager also needs
+     * `changeRoles`. Nobody removes themselves (the remover mints the key meant
+     * to exclude the leaver): another member does it. Refused when it would
+     * leave a Group that has managers with none.
+     *
+     * When the epoch moves, the metadata planes are carried to it under the
+     * caller's name, each only if the caller holds its rule (`editPublicMeta`
+     * / `editPrivateMeta`). A plane written by a removed member that the caller
+     * may not carry is refused by readers until a member holding the rule
+     * rewrites it.
+     *
+     * A caller that has lost the Group's current key (its own leaf does not
+     * open) still gets the call through, but abandons the Group's history for
+     * every member. That needs, beside the call's own rule, `changeRules`,
+     * `editPublicMeta` and `editPrivateMeta`; without them it is refused
+     * before anything is sent
+     * (`GroupErrorCode.GROUP_UNAUTHORIZED_SIGNER`). Recover the key first
+     * ({@link Connection.renewIdentity} when your identity key changed and the
+     * previous one is at hand), or leave the call to a member who still holds
+     * the key or has those rules.
+     *
      * @param {string} groupId ID of the Group, returned by {@link createGroup}
      * @param {string[]} userIds IDs of the members to remove
-     * @returns {Promise<void>} resolves when the members have been removed and
-     *   the Group's key epoch advanced
+     * @returns {Promise<number>} the Group's key epoch after the removal
      * @throws {NativeError} when the Group does not exist or the user lacks
      *   management rights
      */
@@ -454,7 +495,7 @@ export class GroupApi extends BaseApi {
     /**
      * Updates a Group's public (unencrypted) metadata, and nothing else.
      *
-     * Public metadata, private metadata and policies are three separate calls,
+     * Public metadata, private metadata and rules are three separate calls,
      * each with its own permission on the Bridge. This one cannot touch the
      * other two - the request it sends has no field to carry them in.
      *
@@ -463,6 +504,8 @@ export class GroupApi extends BaseApi {
      * a caller who loses the check has to re-read the Group and build the update
      * again. The version checked is `Group.publicMetaVersion` alone, so a
      * concurrent private-metadata write cannot make this one lose.
+     *
+     * Allowed by the `editPublicMeta` rule.
      *
      * @param {string} groupId ID of the Group to update
      * @param {Uint8Array} publicMeta new metadata stored unencrypted
@@ -485,7 +528,7 @@ export class GroupApi extends BaseApi {
      *
      * The counterpart of {@link updateGroupPublicMeta}, with its own permission
      * on the Bridge and its own version counter: the version checked is
-     * `Group.privateMetaVersion` alone.
+     * `Group.privateMetaVersion` alone. Allowed by the `editPrivateMeta` rule.
      *
      * @param {string} groupId ID of the Group to update
      * @param {Uint8Array} privateMeta new metadata encrypted client-side
@@ -504,30 +547,6 @@ export class GroupApi extends BaseApi {
     }
 
     /**
-     * Sets a Group's policies, and nothing else.
-     *
-     * Takes no version and performs no version check, unlike the two metadata
-     * calls: the policies live outside the Group's encrypted, signed metadata,
-     * so there is no counter for a caller to know and nothing for a reader to
-     * re-verify. Neither metadata version moves, and two callers racing here
-     * means the later write wins.
-     *
-     * Having a call of its own does **not** make the policy authenticated - it
-     * is held and enforced by the Bridge, covered by no signature.
-     *
-     * @param {string} groupId ID of the Group to update
-     * @param {ContainerPolicy} policies the Group's new policies; required, an
-     *   omitted policy would ask for nothing rather than leave the current one
-     *   alone
-     * @returns {Promise<void>} resolves when the policies have been set
-     * @throws {NativeError} when the Group does not exist or the user lacks
-     *   rights to update its policy
-     */
-    async updateGroupPolicy(groupId: string, policies: ContainerPolicy): Promise<void> {
-        return this.native.updateGroupPolicy(this.servicePtr, [groupId, policies]);
-    }
-
-    /**
      * Permanently deletes a Group. Containers it was granted access to keep
      * existing; the grant simply stops resolving.
      *
@@ -541,7 +560,7 @@ export class GroupApi extends BaseApi {
     }
 
     /**
-     * Fetches a single Group with its metadata, roster, epoch and policies.
+     * Fetches a single Group with its metadata, roster, epoch and rules.
      *
      * This is where a container grant comes from: `Group.groupPubKey` and
      * `Group.keyVersion` are the `groupPubKey` / `groupEpoch` of a
@@ -587,8 +606,8 @@ export class GroupApi extends BaseApi {
      * Lists the Groups of a Context that the user is a member of, one page at a
      * time.
      *
-     * A page carries identity, roster, epoch and policies only - no
-     * `publicMeta`/`privateMeta` and no verification status. Call
+     * A page carries identity, version counters, epoch and rules only - no
+     * roster, no `publicMeta`/`privateMeta` and no verification status. Call
      * {@link getGroup} for those.
      *
      * @param {string} contextId ID of the Context to enumerate
@@ -803,6 +822,11 @@ export class GroupApi extends BaseApi {
      * the Context can address an envelope to you and name any Group as its
      * origin.
      *
+     * The recipient Groups come from the envelope's unsigned header: those this
+     * client already holds (read or pinned) are tried first, and at most 8
+     * others are looked up, a request each. An envelope whose route to you lies
+     * past them reads as not addressed to you.
+     *
      * @throws {NativeError} `GroupErrorCode.ENVELOPE_NOT_A_RECIPIENT` when you are not among the recipients,
      *   and `InvalidParams` for `currentEpochOnly`, which a shared read cannot honour
      */
@@ -902,9 +926,12 @@ export class GroupApi extends BaseApi {
 
     /**
      * Sets who beside the members may read the Group's identity key, roster and
-     * statements. A manager's call. Making a Group visible to the Context is
+     * statements. Allowed by the `changeVisibility` rule; the visibility itself
+     * is the Bridge's setting, not signed. Making a Group visible to the Context is
      * what lets someone outside it write to it with {@link encryptAsOutsider};
-     * it also shows the roster to every user of the Context.
+     * it also shows the roster to every user of the Context. When a key
+     * rotation lands at the same time (`ROTATED_ALREADY`), the call is checked
+     * and sent again by itself.
      */
     async setGroupVisibility(groupId: string, visibleTo: "members" | "context"): Promise<void> {
         return this.native.setGroupVisibility(this.servicePtr, [groupId, visibleTo]);
@@ -923,7 +950,17 @@ export class GroupApi extends BaseApi {
      * ({@link Connection.useKeyContinuity}), accept the change first
      * ({@link Connection.acceptKeyChange}), after checking it is genuine.
      *
-     * Allowed by the `removeMembers` rule. The caller cannot be among `userIds`.
+     * Allowed by the `replaceMemberKeys` rule. The caller cannot be among `userIds`.
+     *
+     * A caller that has lost the Group's current key (its own leaf does not
+     * open) still gets the call through, but abandons the Group's history for
+     * every member. That needs, beside the call's own rule, `changeRules`,
+     * `editPublicMeta` and `editPrivateMeta`; without them it is refused
+     * before anything is sent
+     * (`GroupErrorCode.GROUP_UNAUTHORIZED_SIGNER`). Recover the key first
+     * ({@link Connection.renewIdentity} when your identity key changed and the
+     * previous one is at hand), or leave the call to a member who still holds
+     * the key or has those rules.
      *
      * @param {string} groupId ID of the Group
      * @param {string[]} userIds IDs of the members whose key is replaced
@@ -938,8 +975,8 @@ export class GroupApi extends BaseApi {
      * decides what the Bridge and the other members accept from somebody, not
      * what they can read.
      *
-     * Allowed by the `updatePolicy` rule (managers, by default). Refused when it
-     * would leave a Group that has managers with none.
+     * Allowed by the `changeRoles` rule. Refused when it would leave a Group
+     * that has managers with none.
      *
      * @param {string} groupId ID of the Group
      * @param {GroupRoleChange[]} changes the members and the role each takes
@@ -949,9 +986,14 @@ export class GroupApi extends BaseApi {
     }
 
     /**
-     * Changes who may add members, remove members and rewrite the Group's
-     * metadata, leaving the rest of the policy as it is. A signed commit like
-     * {@link updateGroupPolicy}, under the same rule.
+     * Changes the Group's rules ({@link GroupRules}), as a signed commit by a
+     * member the current rules allow `changeRules`. No key, epoch, roster or
+     * metadata version moves.
+     *
+     * Narrowing `editPublicMeta` or `editPrivateMeta` refuses a plane whose
+     * author loses the rule: this call carries it forward under the caller's
+     * name, and is refused before signing when the caller would lose that rule
+     * itself while such a plane exists.
      *
      * @param {string} groupId ID of the Group
      * @param {GroupRulesUpdate} rules the rules to change; one left out stays
@@ -986,7 +1028,8 @@ export class GroupApi extends BaseApi {
     }
 
     /**
-     * Replaces the Group's key without changing its members.
+     * Replaces the Group's key without changing its members. Any member may
+     * rotate; content sealed before stays readable to the members.
      * @returns {number} the Group's epoch after the call
      */
     async rotateGroupKey(groupId: string): Promise<number> {
@@ -1190,13 +1233,20 @@ export class GroupApi extends BaseApi {
         if (info.sender) result.sender = info.sender;
         if (info.via) {
             result.via = info.via;
-            result.homeGroupId = info.homeGroupId;
-            result.senderIsMember =
-                info.senderMembership === "member"
-                    ? true
-                    : info.senderMembership === "notMember"
-                      ? false
-                      : "unknown";
+            if (info.homeGroupId) {
+                // A shared file: the envelope names the Group it was written in.
+                result.homeGroupId = info.homeGroupId;
+                result.senderIsMember =
+                    info.senderMembership === "member"
+                        ? true
+                        : info.senderMembership === "notMember"
+                          ? false
+                          : "unknown";
+            } else {
+                // A file in a Space: the core reports SpaceOrigin.authorAccess in the same field.
+                result.authorAccess =
+                    info.senderMembership === "yes" ? "yes" : info.senderMembership === "no" ? "no" : "unknown";
+            }
         }
         return result;
     }
@@ -1281,6 +1331,9 @@ export class GroupApi extends BaseApi {
 
     /**
      * Checks a checkpoint or a close against the items read.
+     *
+     * After a refused mark, reading goes on from the mark's position, so items
+     * already read may come again: de-duplicate them by `index`.
      *
      * @throws {NativeError} `GroupErrorCode.ENVELOPE_SEQUENCE_ORDER` when an item was missing or forged;
      *   reading may go on, and the next mark attests what follows this one
@@ -1418,8 +1471,6 @@ export class GroupApi extends BaseApi {
         ]);
     }
 
-    // --- files, as streams ------------------------------------------------
-
     // ── Spaces: one key for several Groups ─────────────────────────────────
     //
     // For records that the same Groups read all the time. `alsoFor` wraps a
@@ -1430,12 +1481,43 @@ export class GroupApi extends BaseApi {
     //
     // A Space has a signed history, like a Group. Who its recipients are, which
     // key is current and who made it is what its statements add up to, checked
-    // by the core; the Bridge cannot add a recipient or plant a key.
+    // by the core; the Bridge cannot add a recipient or plant a key. A statement
+    // carries only what it changes (recipients added or removed, a recipient
+    // Group's key moved to a later epoch) and a hash of the whole roster after
+    // it, so its size does not grow with the number of recipients.
+    //
+    // Earlier keys. Only the current key version is wrapped for the recipients.
+    // Each new version also seals the earlier ones it skips to (a key ladder:
+    // about two 60-byte rungs a version, whatever the number of recipients), so
+    // whoever holds the current key reads every earlier version: about
+    // 2*log2(versions back) requests the first time, then from memory for the
+    // session. Every key so derived is checked against the commitment the
+    // Space's signed statement made for its version. A rung that gives another
+    // key is passed by: the reader tries the other rungs of that version, then
+    // its own wrap of that version or of one on the way, and fails with
+    // `GROUP_DATA_INTEGRITY` otherwise. Earlier wraps are kept until a manager's
+    // rotation prunes them, which it does only once it has checked every rung
+    // since the last prune and added a repair rung where one did not hold. So
+    // once the ladder holds, a recipient reads the whole history, a newcomer
+    // included, and a removed one gets no later key. Bad rungs are repaired at
+    // the next manager rotation and the earlier wraps pruned then, except where
+    // a manager filled a span with four bad rungs (the Bridge keeps no more):
+    // that blocks pruning, not rotations. Until the repair a newcomer (who has
+    // no earlier wraps) may not reach the versions behind bad rungs. The number of key versions has no ceiling of its own; the Bridge's
+    // rotation rate limit stays.
+    //
+    // With a PinStore set (`Connection.setPinStore`), the device keeps each
+    // Space's verified state: the next session checks only the statements
+    // since, and refuses a history served behind it or rewritten under it
+    // (`GROUP_HISTORY_FORK`).
 
     /**
+     * Public and private metadata are capped at 64 KiB of content per plane.
+     *
      * @param {SpaceRecipient[]} recipients the Groups and users the key is wrapped for; the caller must be
      *   among them as a manager, themselves or through a Group
-     * @param {Uint8Array} [idSeed] when set, the Space's ID is `deriveSpaceId(contextId, idSeed)` instead of random
+     * @param {Uint8Array} [idSeed] when set, the Space's ID is `deriveSpaceId(contextId, idSeed)` instead of
+     *   random. The ID of a deleted Space is never free again: creating it fails with `DUPLICATE_RESOURCE_ID`
      * @returns {string} the Space's ID
      */
     async createSpace(
@@ -1470,11 +1552,29 @@ export class GroupApi extends BaseApi {
         };
     }
 
+    /**
+     * Its ID is never reused: a new Space under the same seed fails with `DUPLICATE_RESOURCE_ID`.
+     * @param {string} spaceId the Space to delete
+     * @returns {Promise<void>} resolves once it is deleted
+     */
     async deleteSpace(spaceId: string): Promise<void> {
         return this.native.deleteSpace(this.servicePtr, [spaceId]);
     }
 
-    /** The current key and every earlier version are wrapped for them: they read what is already there. */
+    /**
+     * The current key is wrapped for them, one wrap each however long the
+     * Space's history: they read the earlier versions down the key ladder (see
+     * {@link rotateSpaceKey}), so they read what is already there. Until a
+     * manager's rotation has repaired bad rungs, a newcomer may not reach the
+     * versions behind them.
+     *
+     * Checked against the Space's verified history before anything is sent.
+     * When every recipient named is already in the Space, in the role and (for
+     * a user) with the key given, the call succeeds and does nothing (a retry
+     * after a lost answer looks the same). It throws `InvalidParams` for an
+     * empty list, a recipient named twice, a mix of recipients already there
+     * and not, or one that is there with another role or key.
+     */
     async addSpaceRecipients(spaceId: string, recipients: SpaceRecipient[]): Promise<void> {
         return this.native.addSpaceRecipients(this.servicePtr, [
             spaceId,
@@ -1482,7 +1582,18 @@ export class GroupApi extends BaseApi {
         ]);
     }
 
-    /** Makes a new key the removed do not get, and returns its version. */
+    /**
+     * Makes a new key the removed do not get, and returns its version (the
+     * current one when nothing was removed).
+     *
+     * Checked against the Space's verified history before anything is sent.
+     * When every recipient named is already out of the Space, the call
+     * succeeds and does nothing (a retry after a lost answer looks the same).
+     * It throws `InvalidParams` for an empty list, a mix of recipients still
+     * there and already gone, or a removal that would leave the Space with no
+     * manager (refused before sending, so `SPACE_LAST_MANAGER` is not what the
+     * caller sees).
+     */
     async removeSpaceRecipients(spaceId: string, recipients: SpaceRecipientRef[]): Promise<number> {
         return this.native.removeSpaceRecipients(this.servicePtr, [
             spaceId,
@@ -1491,23 +1602,77 @@ export class GroupApi extends BaseApi {
     }
 
     /**
-     * Makes a new key, wrapped for every recipient's current key, and returns its version.
+     * Makes a new key, wrapped for every recipient's current key, with its
+     * rungs to the earlier keys, and returns its version.
      *
-     * @throws {NativeError} `GroupErrorCode.SPACE_RECIPIENT_UNAVAILABLE` when the caller cannot see a recipient Group's key
+     * The key ladder: only the current key is wrapped for the recipients, and
+     * each version seals the earlier ones it skips to, so whoever holds the
+     * current key reads every earlier version, each derived key checked against
+     * the commitment the Space's signed history made for it. A manager's
+     * rotation first checks every rung since the last prune, adds a repair rung
+     * where one does not hold, and only then lets the Bridge drop the earlier
+     * wraps; anyone else's rotation keeps them. A span already holding four
+     * bad rungs (the Bridge keeps no more) blocks the prune, not the rotation.
+     *
+     * @throws {NativeError} `GroupErrorCode.SPACE_RECIPIENT_UNAVAILABLE` when the caller cannot see a recipient Group's key,
+     *   and `GroupErrorCode.SPACE_ROTATION_RATE_LIMIT` (its data says `retryAt`) when the Space's key was rotated too often
      */
     async rotateSpaceKey(spaceId: string): Promise<number> {
         return this.native.rotateSpaceKey(this.servicePtr, [spaceId]);
     }
 
+    /**
+     * Public metadata is the Bridge's word: it is neither encrypted nor
+     * signed, so a reader cannot tell who wrote it.
+     *
+     * A compare-and-swap on `version`: when the Space moved, it fails with
+     * `GroupErrorCode.SPACE_VERSION_MISMATCH`; read the Space again and retry.
+     *
+     * @param {string} spaceId the Space
+     * @param {Uint8Array} meta at most 64 KiB of content
+     * @param {number} version the current `publicMetaVersion`
+     * @returns {Promise<void>} resolves once it is written
+     */
     async updateSpacePublicMeta(spaceId: string, meta: Uint8Array, version: number): Promise<void> {
         return this.native.updateSpacePublicMeta(this.servicePtr, [spaceId, meta, version]);
     }
 
+    /**
+     * Any recipient holding the Space's key may write it, not only its
+     * managers; it is signed by its writer.
+     *
+     * A compare-and-swap on `version`: when the Space moved, it fails with
+     * `GroupErrorCode.SPACE_VERSION_MISMATCH`; read the Space again and retry.
+     *
+     * @param {string} spaceId the Space
+     * @param {Uint8Array} meta at most 64 KiB of content
+     * @param {number} version the current `privateMetaVersion`
+     * @returns {Promise<void>} resolves once it is written
+     */
     async updateSpacePrivateMeta(spaceId: string, meta: Uint8Array, version: number): Promise<void> {
         return this.native.updateSpacePrivateMeta(this.servicePtr, [spaceId, meta, version]);
     }
 
-    /** One symmetric encryption and one signature. When the key is stale, it is replaced first. */
+    /**
+     * One symmetric encryption and one signature. When the key is stale, it is
+     * replaced first, by any recipient: nothing is written under a key a
+     * removed member holds. The replacement moves each recipient Group whose
+     * epoch moved to its current key; a reader checks that key against what it
+     * can verify of the Group (refusing one shown wrong), and takes one it
+     * cannot verify (a Group hidden from that reader) as the recipient signed it.
+     * A known gap the owner accepted: with a lying Bridge, a member of the Space
+     * could so show such a reader a made-up key for that Group, and a made-up
+     * list of recipients signed with it.
+     *
+     * Every writer must see each recipient Group's current key: otherwise the
+     * write throws `GroupErrorCode.SPACE_RECIPIENT_UNAVAILABLE`, even under a
+     * freshly rotated Space key.
+     *
+     * @param {string} spaceId the Space
+     * @param {LocationOrNone} location where the value lives
+     * @param {Uint8Array} data the plaintext
+     * @returns {Promise<Uint8Array>} the envelope
+     */
     async encryptInSpace(
         spaceId: string,
         location: LocationOrNone,
@@ -1560,6 +1725,17 @@ export class GroupApi extends BaseApi {
         );
     }
 
+    /**
+     * {@link beginFileEncryption} in a Space.
+     *
+     * Every writer must see each recipient Group's current key: otherwise the
+     * write throws `GroupErrorCode.SPACE_RECIPIENT_UNAVAILABLE`, even under a
+     * freshly rotated Space key.
+     *
+     * @param {string} spaceId the Space
+     * @param {LocationOrNone} location where the file lives
+     * @returns {Promise<number>} the file handle
+     */
     async beginFileEncryptionInSpace(spaceId: string, location: LocationOrNone): Promise<number> {
         return this.native.beginFileEncryptionInSpace(this.servicePtr, [
             spaceId,
@@ -1581,6 +1757,18 @@ export class GroupApi extends BaseApi {
         ]);
     }
 
+    /**
+     * {@link beginSequence} in a Space.
+     *
+     * Every writer must see each recipient Group's current key: otherwise the
+     * write throws `GroupErrorCode.SPACE_RECIPIENT_UNAVAILABLE`, even under a
+     * freshly rotated Space key.
+     *
+     * @param {string} spaceId the Space
+     * @param {LocationOrNone} location where the sequence lives
+     * @param {number} [checkpointEvery] a mark after this many items (default 64)
+     * @returns {Promise<number>} the sequence handle
+     */
     async beginSequenceInSpace(
         spaceId: string,
         location: LocationOrNone,
@@ -1619,10 +1807,12 @@ export class GroupApi extends BaseApi {
     /**
      * The Space's history: every change of its recipients and its key, verified
      * from the creation. Each statement is signed by a recipient - themselves,
-     * or through a recipient Group, shown by that Group's key.
+     * or through a recipient Group, shown by that Group's key - and each entry
+     * gives what it changed: added, removed and refreshed recipients.
      */
     async getSpaceLog(spaceId: string, pagingQuery: PagingQuery): Promise<PagingList<SpaceLogEntry>> {
-        return this.native.getSpaceLog(this.servicePtr, [spaceId, pagingQuery]);
+        const page = await this.native.getSpaceLog(this.servicePtr, [spaceId, pagingQuery]);
+        return { totalAvailable: page.totalAvailable, readItems: page.readItems.map(fromNativeSpaceLogEntry) };
     }
 
     /**
@@ -1631,19 +1821,6 @@ export class GroupApi extends BaseApi {
      */
     async encodePath(path: Location): Promise<Uint8Array> {
         return this.native.encodePath(this.servicePtr, [toNativePath(path)]);
-    }
-
-    /**
-     * Ties a Group to a subject on this device.
-     *
-     * @throws {NativeError} `GroupErrorCode.GROUP_SUBJECT_REBOUND` when the device knows the subject under another Group
-     */
-    async pinGroupToSubject(contextId: string, subject: Location, groupId: string): Promise<void> {
-        return this.native.pinGroupToSubject(this.servicePtr, [
-            contextId,
-            toNativePath(subject),
-            groupId,
-        ]);
     }
 
     /**

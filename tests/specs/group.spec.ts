@@ -239,7 +239,7 @@ test.describe("GroupTest", () => {
             // Unknown groupId
             await expectError(() => groupApi.updateGroupPublicMeta(contextId, enc.encode("x"), 1));
             await expectError(() => groupApi.updateGroupPrivateMeta(contextId, enc.encode("x"), 1));
-            await expectError(() => groupApi.updateGroupPolicy(contextId, { get: "all" }));
+            await expectError(() => groupApi.updateGroupRules(contextId, { addMembers: "members" }));
             // A stale version cannot be forced past: there is no force flag any more,
             // and an update computed against a moved head produces no tag a reader
             // would accept.
@@ -253,9 +253,9 @@ test.describe("GroupTest", () => {
             await groupApi.updateGroupPrivateMeta(groupId, enc.encode("v2_priv"), 1);
             const privateUpdated = await groupApi.getGroup(groupId);
 
-            // The policy lives outside the signed metadata, so it moves no counter.
-            await groupApi.updateGroupPolicy(groupId, { get: "all" });
-            const policyUpdated = await groupApi.getGroup(groupId);
+            // The rules are a signed statement of their own: they move no metadata or roster counter.
+            await groupApi.updateGroupRules(groupId, { addMembers: "members" });
+            const rulesUpdated = await groupApi.getGroup(groupId);
 
             const snapshot = (group: Awaited<ReturnType<typeof groupApi.getGroup>>) => ({
                 statusCode: group.statusCode,
@@ -266,12 +266,13 @@ test.describe("GroupTest", () => {
                 privateMeta: dec.decode(group.privateMeta),
                 users: group.users,
                 managers: group.managers,
+                addMembers: group.rules.addMembers,
             });
 
             return {
                 publicUpdated: snapshot(publicUpdated),
                 privateUpdated: snapshot(privateUpdated),
-                policyUpdated: snapshot(policyUpdated),
+                rulesUpdated: snapshot(rulesUpdated),
             };
         }, args);
 
@@ -289,14 +290,16 @@ test.describe("GroupTest", () => {
         expect(result.privateUpdated.privateMeta).toEqual("v2_priv");
         expect(result.privateUpdated.publicMeta).toEqual("v2");
 
-        // Neither touches the roster; the policy call touches nothing at all.
+        // Neither touches the roster; the rules call touches only the rules.
         expect(result.privateUpdated.rosterVersion).toEqual(1);
         expect(result.privateUpdated.users).toEqual([users.u1.id]);
         expect(result.privateUpdated.managers).toEqual([users.u1.id]);
-        expect(result.policyUpdated.statusCode).toEqual(0);
-        expect(result.policyUpdated.publicMetaVersion).toEqual(2);
-        expect(result.policyUpdated.privateMetaVersion).toEqual(2);
-        expect(result.policyUpdated.rosterVersion).toEqual(1);
+        expect(result.privateUpdated.addMembers).toEqual("managers");
+        expect(result.rulesUpdated.statusCode).toEqual(0);
+        expect(result.rulesUpdated.publicMetaVersion).toEqual(2);
+        expect(result.rulesUpdated.privateMetaVersion).toEqual(2);
+        expect(result.rulesUpdated.rosterVersion).toEqual(1);
+        expect(result.rulesUpdated.addMembers).toEqual("members");
     });
 
     test("Deleting a group", async ({ page, backend, cli }) => {

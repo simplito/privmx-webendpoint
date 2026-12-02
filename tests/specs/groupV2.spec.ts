@@ -425,12 +425,6 @@ test.describe("GroupApiV2", () => {
             await c1.groups.createImmutable(dm, [u(users.u1), u(users.u2)]);
             const dmState = await (await c2.groups.open(dm, { immutableMembers: [users.u2.id, users.u1.id] })).state();
 
-            // A Group with an id of its own, tied to a subject on this device.
-            const legacyId = await c1.api.createGroup(contextId, [u(users.u2)], [u(users.u1)], enc.encode(""), enc.encode(""));
-            const otherId = await c1.api.createGroup(contextId, [], [u(users.u1)], enc.encode(""), enc.encode(""));
-            const room = ["chat-app", "room", id("r1")];
-            const pinned = await c1.groups.openPinned(room, legacyId);
-
             // No entity at all.
             const unbound = await c1.groups.createUnbound([
                 { user: u(users.u1), role: "manager" },
@@ -454,15 +448,11 @@ test.describe("GroupApiV2", () => {
                 dmFrozen: await codeOf(
                     (await c1.groups.open(dm, { immutableMembers: [users.u1.id, users.u2.id] })).add([{ user: u(users.u3), role: "user" }]),
                 ),
-                pinnedId: pinned.groupId === legacyId,
-                rebound: await codeOf(c1.groups.openPinned(room, otherId)),
-                pinnedAgain: await codeOf(c1.groups.openPinned(room, legacyId)),
                 unbound: dec.decode(unboundRead.data),
                 codes: {
                     creator: GroupErrorCode.GROUP_WRONG_CREATOR,
                     exists: GroupErrorCode.GROUP_ALREADY_EXISTS,
                     mismatch: GroupErrorCode.GROUP_MEMBERSHIP_MISMATCH,
-                    rebound: GroupErrorCode.GROUP_SUBJECT_REBOUND,
                 },
                 ids: [users.u1.id, users.u2.id],
             };
@@ -478,9 +468,6 @@ test.describe("GroupApiV2", () => {
         expect(r.dmOthers).toEqual(r.codes.mismatch);
         expect(r.dmAsOrdinary).toEqual(r.codes.mismatch);
         expect(r.dmFrozen).not.toEqual(0);
-        expect(r.pinnedId).toBe(true);
-        expect(r.rebound).toEqual(r.codes.rebound);
-        expect(r.pinnedAgain).toEqual(0);
         expect(r.unbound).toEqual("room talk");
     });
 
@@ -564,8 +551,10 @@ test.describe("GroupApiV2", () => {
             const dec = new TextDecoder();
             const u = (x: { id: string; pubKey: string }) => ({ userId: x.id, pubKey: x.pubKey });
             const codeOf = (p: Promise<unknown>) => p.then(() => 0, (e: any) => e?.code ?? String(e));
+            const conns = new Map<string, any>();
             const connect = async (x: { privKey: string }) => {
                 const conn = await lib.Endpoint.connect(x.privKey, solutionId, bridgeUrl);
+                conns.set(x.privKey, conn);
                 return conn.groups(contextId);
             };
             const g1 = await connect(users.u1);
@@ -619,7 +608,6 @@ test.describe("GroupApiV2", () => {
             const version = await space.rotateKey();
             const after = await space.encrypt(["note", id("n2")], enc.encode("new terms"));
             const state = await space.state();
-            const log = await space.log({ skip: 0, limit: 10, sortOrder: "asc" });
             for (let i = 0; i < 50 && heard.length < 2; i++) await new Promise((r) => setTimeout(r, 100));
             await stopListening();
 
@@ -631,9 +619,23 @@ test.describe("GroupApiV2", () => {
                 stale,
                 version,
                 state: { createdBy: state.createdBy, keyVersion: state.keyVersion, keyIsStale: state.keyIsStale, groups: state.groups.length },
-                log: log.readItems.map((e: any) => [e.seq, e.kind, e.author, e.via === salesGroup.groupId, e.keyVersion]),
                 heard,
                 removedReads: await codeOf(g2.openSpace(project)),
+                // Back in as a user: one wrap of the current key, and version 1 down the key ladder.
+                // A fresh connection, so no key of version 1 is cached from the first read.
+                ...(await (async () => {
+                    await space.addRecipients([{ user: u(users.u2), role: "user" }]);
+                    await conns.get(users.u2.privKey).disconnect();
+                    const back = await (await connect(users.u2)).openSpace(project);
+                    const old = await back.decrypt(place, note, { expectedAuthor: users.u1.id });
+                    return { newcomerReadsOld: [dec.decode(old.data), old.origin.keyVersion] };
+                })()),
+                log: (await space.log({ skip: 0, limit: 10, sortOrder: "asc" })).readItems.map((e: any) => ({
+                    head: [e.seq, e.kind, e.author, e.via === salesGroup.groupId, e.keyVersion],
+                    added: [...e.addedGroups, ...e.addedUsers].length,
+                    removed: [...e.removedGroups, ...e.removedUsers].length,
+                    refreshed: e.refreshedGroups.map((g: any) => [g.groupId === salesGroup.groupId, g.role, g.epoch > 1]),
+                })),
                 supportReadsNew: dec.decode(
                     (await (await g3.openSpace(project)).decrypt(["note", id("n2")], after, { expectedAuthor: users.u1.id })).data,
                 ),
@@ -650,12 +652,15 @@ test.describe("GroupApiV2", () => {
         expect(r.stale).toBe(true);
         expect(r.version).toEqual(2);
         expect(r.state).toEqual({ createdBy: r.u1, keyVersion: 2, keyIsStale: false, groups: 2 });
+        expect(r.removedReads).not.toEqual(0);
+        expect(r.newcomerReadsOld).toEqual(["call the client", 1]);
+        // Each statement carries only what it changed; the rotation moved sales to its epoch after the removal.
         expect(r.log).toEqual([
-            [1, "create", r.u1, true, 1],
-            [2, "rotate", r.u1, true, 2],
+            { head: [1, "create", r.u1, true, 1], added: 2, removed: 0, refreshed: [] },
+            { head: [2, "rotate", r.u1, true, 2], added: 0, removed: 0, refreshed: [[true, "manager", true]] },
+            { head: [3, "add", r.u1, true, 2], added: 1, removed: 0, refreshed: [] },
         ]);
         expect(r.heard).toEqual(["keyStale:1", "keyRotated:2"]);
-        expect(r.removedReads).not.toEqual(0);
         expect(r.supportReadsNew).toEqual("new terms");
     });
 
@@ -704,12 +709,28 @@ test.describe("GroupApiV2", () => {
             const first = await session();
             const group = await first.groups.create(subject, [{ user: u(users.u1), role: "manager" }]);
             const sealed = await group.encrypt(place, enc.encode("kept"));
+            const spaceSubject = ["chat-app", "room", id("pinned")];
+            const space = await first.groups.createSpaceFor(spaceSubject, [{ user: u(users.u1), role: "manager" }]);
+            await space.rotateKey();
+            const inSpace = await space.encrypt(place, enc.encode("kept too"));
             await first.conn.disconnect();
 
+            // The next session loads the stored Space state, and the Space still opens, rotates and reads
+            // a value sealed under an earlier key.
             const second = await session();
             const again = await second.groups.open(subject, { createdBy: users.u1.id });
             const opened = await again.decrypt(place, sealed, { expectedAuthor: users.u1.id });
-            return { cas, first: first.seen, second: second.seen, text: dec.decode(opened.data) };
+            const spaceAgain = await second.groups.openSpace(spaceSubject, { createdBy: users.u1.id });
+            await spaceAgain.rotateKey();
+            const openedInSpace = await spaceAgain.decrypt(place, inSpace, { expectedAuthor: users.u1.id });
+            return {
+                cas,
+                first: first.seen,
+                second: second.seen,
+                text: dec.decode(opened.data),
+                spaceText: [dec.decode(openedInSpace.data), openedInSpace.origin.keyVersion],
+                spaceLog: (await spaceAgain.log({ skip: 0, limit: 10, sortOrder: "asc" })).readItems.map((e: any) => e.kind),
+            };
         }, args);
 
         expect(r.cas).toEqual([true, false, [1], true, []]);
@@ -717,5 +738,9 @@ test.describe("GroupApiV2", () => {
         expect(r.first).toContain("save:group-pins:true");
         expect(r.second).toContain("load:group-pins:true");
         expect(r.text).toEqual("kept");
+        expect(r.first).toContain("save:space-pins:true");
+        expect(r.second).toContain("load:space-pins:true");
+        expect(r.spaceText).toEqual(["kept too", 2]);
+        expect(r.spaceLog).toEqual(["create", "rotate", "rotate"]);
     });
 });

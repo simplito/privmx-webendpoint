@@ -342,7 +342,7 @@ describe("GroupApi: Groups", () => {
             "members",
         ]);
         const seed = utf8("contact/chat/42");
-        await api.createGroup("ctx", users, users, pub, priv, undefined, {
+        await api.createGroup("ctx", users, users, pub, priv, { addMembers: "members" }, {
             idSeed: seed,
             visibleTo: "context",
         });
@@ -352,7 +352,7 @@ describe("GroupApi: Groups", () => {
             users,
             pub,
             priv,
-            undefined,
+            { addMembers: "members" },
             seed,
             "context",
         ]);

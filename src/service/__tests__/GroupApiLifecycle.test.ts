@@ -40,10 +40,10 @@ describe("GroupApi roster calls", () => {
 
     it("updateGroupRules sends only the rules named", async () => {
         const { api, native } = setup();
-        await api.updateGroupRules("g1", { removeMembers: "user" });
+        await api.updateGroupRules("g1", { removeMembers: "members" });
         expect(native.updateGroupRules).toHaveBeenCalledWith(PTR, [
             "g1",
-            { removeMembers: "user" },
+            { removeMembers: "members" },
         ]);
     });
 
@@ -90,6 +90,14 @@ describe("Connection key-change calls", () => {
 
     it("renewIdentity forwards the previous key", async () => {
         const { conn, native } = connection();
+        await conn.renewIdentity("WIF");
+        expect(native.renewIdentity).toHaveBeenCalledWith(PTR, ["WIF"]);
+    });
+
+    it("setPinStore refuses once the GroupApi exists (it reads the store when made); renewIdentity still goes through", async () => {
+        const { conn, native } = connection();
+        conn.registerApi("groups", 9, {} as never);
+        await expect(conn.setPinStore({} as never)).rejects.toThrow(/GroupApi/);
         await conn.renewIdentity("WIF");
         expect(native.renewIdentity).toHaveBeenCalledWith(PTR, ["WIF"]);
     });

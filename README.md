@@ -248,7 +248,7 @@ console.log(group.keyVersion, group.users);              // 1, ["alice", "bob"]
 `getGroup` also gives you `groupPubKey`, the Group's public key. You need it to
 grant the Group to a container, and to let outsiders encrypt for it.
 
-`listGroups(contextId, pagingQuery)` lists them. A listing page carries no
+`listGroups(contextId, pagingQuery)` lists them. A listing page carries no roster and no
 metadata, because your app decrypted nothing to build it, so read your tag from
 `getGroup`.
 
@@ -293,9 +293,36 @@ changing one moves nothing anybody reads with:
 ```ts
 await groups.setGroupRoles(groupId, [{ userId: "dana", role: "manager" }]);
 
-// Who may add, remove, and rewrite metadata. Here: any member adds, managers remove.
-await groups.updateGroupRules(groupId, { addMembers: "user", removeMembers: "manager" });
+// Who may do what. Here: any member adds members.
+await groups.updateGroupRules(groupId, { addMembers: "members" });
 ```
+
+There are eight rules. Each is `"managers"`, `"members"` or `"nobody"`, signed into the Group's
+history. Pass them to `createGroup` too (`GroupClient.create` also takes the
+presets `"team"`, all defaults, and `"open"`, where members add members):
+
+| Rule | Allows | Default |
+|---|---|---|
+| `addMembers` | adding members | managers |
+| `removeMembers` | removing members | managers |
+| `replaceMemberKeys` | `replaceGroupMemberKeys` | managers |
+| `changeRoles` | granting or revoking the manager role | managers |
+| `changeRules` | `updateGroupRules` | managers |
+| `changeVisibility` | `setGroupVisibility` | managers |
+| `editPublicMeta` | `updateGroupPublicMeta` | managers |
+| `editPrivateMeta` | `updateGroupPrivateMeta` | managers |
+
+An operation needs every rule it touches: adding or removing a **manager** also
+needs `changeRoles`. Some things have no rule: any member may rotate the key
+and renew their own leaf, nobody removes themselves (another member does), and a
+Group with managers always keeps at least one. `createImmutable` sets
+`addMembers`, `removeMembers`, `changeRoles` and `changeRules` to `"nobody"`.
+
+A member who lost the Group's current key can still remove someone, but that
+abandons the Group's history for everyone and needs `changeRules`,
+`editPublicMeta` and `editPrivateMeta` beside `removeMembers` (or beside
+`changeRoles` too, when the one removed is a manager). Without them the
+call is refused: recover the key (`renewIdentity`) or leave it to another member.
 
 Every change above is a signed statement, and `getGroupLog` returns them all,
 verified from the Group's creation:
@@ -326,6 +353,10 @@ sees each user with and refuses any other until told the change is genuine.
 await connection.useKeyContinuity();                  // right after connecting
 await connection.acceptKeyChange(contextId, "dana", danaOldPubKey, danaPubKey);
 ```
+
+Envelopes are checked as of now: once a key is retired (by `acceptKeyChange` or
+`renewIdentity`), whatever was signed with it is refused, so re-encrypt what
+must stay readable before the change.
 
 ### 3. Encrypt something for a Group
 
@@ -612,7 +643,6 @@ Pick the pair that fits the entity:
 | An entity, id made at random just now | `create(subject, members)` | `open(subject)` |
 | An entity whose id was known earlier | `create(subject, members)` | `open(subject, { createdBy })` |
 | A 1:1 chat named by its two users | `createImmutable(subject, users)` | `open(subject, { immutableMembers: userIds })` |
-| A Group that already has an ID | `GroupApi.createGroup` | `openPinned(subject, groupId)` |
 | No entity at all | `createUnbound(members)` | `openUnbound(groupId)` |
 
 Never "open it, and create it if it is not there". That is how a Group someone
@@ -655,7 +685,9 @@ if (opened.origin.authorAccess !== "yes") {
 ```
 
 Check `authorAccess`. Someone removed from a team still holds the Space's key
-until it is replaced, so the key alone does not say the author had access. The
+until it is replaced, so the key alone does not say the author had access. A
+file read from a Space reports it too, on `info` (`(await reader.info).authorAccess`),
+and a sequence on `spaceOrigin`. The
 Bridge marks the Space as stale after such a removal and the next write
 replaces the key first. To close the window at once, call `space.rotateKey()`
 right after the removal.
