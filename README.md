@@ -604,13 +604,13 @@ its ID follows from that path.
 ```ts
 const client = await conn.groups(contextId);
 
-// A new chat: make its id at random, then the Group under it.
+// A new chat: the Group under its subject. Store who created it with the row.
 const chatId = crypto.randomUUID();
 const chat = await client.create(
     ["chat-app", "chat", id(chatId)],
     [{ user: me, role: "manager" }, { user: dana, role: "user" }],
 );
-await myDb.chats.insert({ chatId, createdBy: me.userId });
+await myDb.chats.insert({ chatId, createdBy: chat.createdBy });
 
 // Every value is bound to subject + place.
 const body = await chat.encrypt(["message", id(messageId), "body"], strToUint8("Hello"));
@@ -627,26 +627,17 @@ const message = await chat.decrypt(["message", id(messageId), "body"], body, {
 });
 ```
 
-`createdBy` is checked against the Group's first signed statement. If someone
-else made a Group under your chat's subject first, `open` fails with
-`GROUP_WRONG_CREATOR` instead of handing you their Group.
-
-When do you need `createdBy`? Whoever knows a subject before its Group exists
-can create that Group first. So it depends on where the identifier came from:
-
-- **You made it at random right before `create`** (as above): nobody knew it,
-  nobody could be first, and `open(subject)` is enough.
-- **It existed before, or someone else chose it** (your server numbered the
-  row, a slug, a user's name): always `open(subject, { createdBy })`.
-
-If in doubt, pass `createdBy`. It is never wrong, only sometimes unnecessary.
+`createdBy` is checked against the Group's signed history. Whoever knows a
+subject before its Group exists can create that Group first; `open` then fails
+with `GROUP_WRONG_CREATOR` instead of handing you their Group. `open` always
+checks something: `createdBy`, or `immutableMembers` for a fixed roster.
+`create` gives you the value to store (`chat.createdBy`).
 
 Pick the pair that fits the entity:
 
 | You have | Create | Open |
 |---|---|---|
-| An entity, id made at random just now | `create(subject, members)` | `open(subject)` |
-| An entity whose id was known earlier | `create(subject, members)` | `open(subject, { createdBy })` |
+| An entity (a chat, a case, a project) | `create(subject, members)` | `open(subject, { createdBy })` |
 | A 1:1 chat named by its two users | `createImmutable(subject, users)` | `open(subject, { immutableMembers: userIds })` |
 | No entity at all | `createUnbound(members)` | `openUnbound(groupId)` |
 
@@ -663,7 +654,7 @@ await chat.encrypt(["note", id(noteId)], strToUint8("Invoice sent"), {
 });
 
 // A writer that is not a member: it can write, and read nothing back.
-const outsider = await client.openForWriting({
+const outsider = await client.openAsOutsider({
     subject: ["chat-app", "chat", id(chatRow.chatId)],
     createdBy: chatRow.createdBy,
 });
@@ -677,7 +668,7 @@ Groups read the same records all the time, a **Space** wraps one key for them
 once, and writing a value wraps nothing.
 
 ```ts
-const space = await client.createSpaceFor(["crm", "project", id(projectId)], [
+const space = await client.createSpace(["crm", "project", id(projectId)], [
     { subject: ["crm", "team", id(salesId)], createdBy: me.userId, role: "manager" },
     { subject: ["crm", "team", id(supportId)], createdBy: supportLeadId, role: "user" },
 ]);

@@ -80,7 +80,7 @@ export class Anonymous {
     async useLink(link: IntakeLink): Promise<void> {
         if (!this.connection) throw new Error("not connected");
         const groups = await this.connection.groups(link.contextId);
-        this.writer = await groups.anonymousWriter(link.key, link.subject);
+        this.writer = await groups.anonymousWriter(link.subject, link.key);
         this.link = link;
         this.emit();
     }

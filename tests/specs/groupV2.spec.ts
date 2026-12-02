@@ -444,7 +444,7 @@ test.describe("GroupApiV2", () => {
                 noPlace: await codeOf(created.encrypt(NO_LOCATION, enc.encode("x"))),
                 dmManagers: [...dmState.managers].sort(),
                 dmOthers: await codeOf(c2.groups.open(dm, { immutableMembers: [users.u2.id, users.u3.id] })),
-                dmAsOrdinary: await codeOf(c2.groups.open(dm)),
+                dmAsOrdinary: await codeOf(c2.groups.open(dm, { createdBy: users.u1.id })),
                 dmFrozen: await codeOf(
                     (await c1.groups.open(dm, { immutableMembers: [users.u1.id, users.u2.id] })).add([{ user: u(users.u3), role: "user" }]),
                 ),
@@ -504,7 +504,7 @@ test.describe("GroupApiV2", () => {
             await w.close();
             const sent: Uint8Array[] = await packets;
 
-            const reader = await (await g2.open(doc)).decryptSequence(["ops"], writer.header, { expectedAuthor: users.u1.id });
+            const reader = await (await g2.open(doc, { createdBy: users.u1.id })).decryptSequence(["ops"], writer.header, { expectedAuthor: users.u1.id });
             const events = collect(reader.readable);
             const rw = reader.writable.getWriter();
             for (const p of [...sent, sent[0]]) await rw.write(p); // the first item again, at the end
@@ -515,11 +515,11 @@ test.describe("GroupApiV2", () => {
 
             // A file in a Space.
             const project = ["crm", "project", id(crypto.randomUUID())];
-            const space = await g1.createSpaceFor(project, members);
+            const space = await g1.createSpace(project, members);
             const sealer = await space.encryptFile(["scan"]);
             const cipher = new Blob(await collect(new Blob([enc.encode("scan bytes")]).stream().pipeThrough(sealer)));
             const envelope = await sealer.envelope;
-            const opened = await (await g2.openSpace(project)).openFile(["scan"], envelope, { expectedAuthor: users.u1.id });
+            const opened = await (await g2.openSpace(project, { createdBy: users.u1.id })).openFile(["scan"], envelope, { expectedAuthor: users.u1.id });
             const plain = await collect(cipher.stream().pipeThrough(opened.stream));
             return { packets: sent.length, seen, file: dec.decode(await new Blob(plain).arrayBuffer()) };
         }, args);
@@ -576,12 +576,12 @@ test.describe("GroupApiV2", () => {
 
             // Each team is named with who made it: somebody else's "support" gets no key.
             const squatted = await codeOf(
-                g1.createSpaceFor(project, [
+                g1.createSpace(project, [
                     { subject: sales, createdBy: users.u1.id, role: "manager" },
                     { subject: support, createdBy: users.u2.id, role: "user" },
                 ]),
             );
-            const space = await g1.createSpaceFor(project, [
+            const space = await g1.createSpace(project, [
                 { subject: sales, createdBy: users.u1.id, role: "manager" },
                 { subject: support, createdBy: users.u3.id, role: "user" },
             ]);
@@ -591,14 +591,14 @@ test.describe("GroupApiV2", () => {
             const forSales = await (await g2.openSpace(project, { createdBy: users.u1.id })).decrypt(place, note, {
                 expectedAuthor: users.u1.id,
             });
-            const forSupport = await (await g3.openSpace(project)).decrypt(place, note, {
+            const forSupport = await (await g3.openSpace(project, { createdBy: users.u1.id })).decrypt(place, note, {
                 expectedAuthor: users.u1.id,
             });
             const wrongCreator = await codeOf(g3.openSpace(project, { createdBy: users.u3.id }));
 
             // Support listens: the Bridge tells every recipient that something about the Space moved.
             const heard: string[] = [];
-            const stopListening = await (await g3.openSpace(project)).onChange((e: any) => {
+            const stopListening = await (await g3.openSpace(project, { createdBy: users.u1.id })).onChange((e: any) => {
                 heard.push(`${e.data.changeKind}:${e.data.keyVersion}`);
             });
 
@@ -620,13 +620,13 @@ test.describe("GroupApiV2", () => {
                 version,
                 state: { createdBy: state.createdBy, keyVersion: state.keyVersion, keyIsStale: state.keyIsStale, groups: state.groups.length },
                 heard,
-                removedReads: await codeOf(g2.openSpace(project)),
+                removedReads: await codeOf(g2.openSpace(project, { createdBy: users.u1.id })),
                 // Back in as a user: one wrap of the current key, and version 1 down the key ladder.
                 // A fresh connection, so no key of version 1 is cached from the first read.
                 ...(await (async () => {
                     await space.addRecipients([{ user: u(users.u2), role: "user" }]);
                     await conns.get(users.u2.privKey).disconnect();
-                    const back = await (await connect(users.u2)).openSpace(project);
+                    const back = await (await connect(users.u2)).openSpace(project, { createdBy: users.u1.id });
                     const old = await back.decrypt(place, note, { expectedAuthor: users.u1.id });
                     return { newcomerReadsOld: [dec.decode(old.data), old.origin.keyVersion] };
                 })()),
@@ -637,7 +637,7 @@ test.describe("GroupApiV2", () => {
                     refreshed: e.refreshedGroups.map((g: any) => [g.groupId === salesGroup.groupId, g.role, g.epoch > 1]),
                 })),
                 supportReadsNew: dec.decode(
-                    (await (await g3.openSpace(project)).decrypt(["note", id("n2")], after, { expectedAuthor: users.u1.id })).data,
+                    (await (await g3.openSpace(project, { createdBy: users.u1.id })).decrypt(["note", id("n2")], after, { expectedAuthor: users.u1.id })).data,
                 ),
                 codes: { creator: GroupErrorCode.GROUP_WRONG_CREATOR },
                 u1: users.u1.id,
@@ -710,7 +710,7 @@ test.describe("GroupApiV2", () => {
             const group = await first.groups.create(subject, [{ user: u(users.u1), role: "manager" }]);
             const sealed = await group.encrypt(place, enc.encode("kept"));
             const spaceSubject = ["chat-app", "room", id("pinned")];
-            const space = await first.groups.createSpaceFor(spaceSubject, [{ user: u(users.u1), role: "manager" }]);
+            const space = await first.groups.createSpace(spaceSubject, [{ user: u(users.u1), role: "manager" }]);
             await space.rotateKey();
             const inSpace = await space.encrypt(place, enc.encode("kept too"));
             await first.conn.disconnect();

@@ -26,7 +26,7 @@ the right.
 - The link carries the Context, the subject and the key from
   `publicKeyOf({ subject, createdBy })`. All of it is public.
 - The sender's session comes from `connectPublic`. No user, no registered key.
-  `anonymousWriter(key, subject)` refuses a key of any other Group, and its
+  `anonymousWriter(subject, key)` refuses a key of any other Group, and its
   `encrypt` / `encryptFile` call **no server**, so the Bridge never learns that
   a submission happened.
 - Every value is bound to a **place** under the subject:

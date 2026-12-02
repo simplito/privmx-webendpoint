@@ -114,7 +114,11 @@ export type {
     CreateOptions,
     RulesPreset,
     SequenceEvent,
+    GroupSignal,
 } from "./service/GroupClient.js";
+/** The verified state of a Group, as `group.state()` returns it (the same as `Types.Group`). */
+export type { Group as GroupState, GroupChangeKind, SpaceChangeKind, SpaceState } from "./Types.js";
+export type { UserVerifierInterface } from "./service/UserVerifierInterface.js";
 export { serializeObject, deserializeObject, strToUint8, uint8ToStr } from "./extra/utils.js";
 
 // Stream pieces that belong to no single API: drop them into any pipeline.

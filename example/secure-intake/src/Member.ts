@@ -204,17 +204,12 @@ export class Member {
             // Member-to-member pointers travel through PrivMX, sealed with the
             // Group key. The anonymous submissions cannot come this way - sending
             // requires membership - so the store announces those itself.
-            this.unsubscribe = await this.group.on(
-                "signal",
-                (e) => {
-                    const d = (e as { data: Types.GroupCustomEventData }).data;
-                    if (d.statusCode !== 0) return;
-                    const pointer = json(d.payload).id;
-                    log(this.userId, `pointer to ${String(pointer).slice(0, 8)}… over PrivMX`);
-                    void this.open(pointer);
-                },
-                CHANNEL,
-            );
+            this.unsubscribe = await this.group.onSignal(CHANNEL, (signal) => {
+                // Only signals that opened arrive here; the pointer is checked again when the item is read.
+                const pointer = json(signal.data).id;
+                log(this.userId, `pointer to ${String(pointer).slice(0, 8)}… over PrivMX`);
+                void this.open(pointer);
+            });
         }
         this.setStatus("receiving", "on");
     }

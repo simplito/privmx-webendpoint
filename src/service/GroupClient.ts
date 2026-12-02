@@ -66,6 +66,9 @@ import {
     type GroupRulesUpdate,
     type PagingList,
     type PagingQuery,
+    type GroupChangedEventData,
+    type GroupCustomEventData,
+    type GroupDeletedEventData,
     type SpaceChangedEventData,
     type SpaceDecryptOutcome,
     type SpaceLogEntry,
@@ -73,6 +76,18 @@ import {
     type SpaceState,
     type UserWithPubKey,
 } from "../Types.js";
+
+/**
+ * A signal from the Group, as {@link Group.onSignal} delivers it: only signals whose payload opened and verified.
+ */
+export interface GroupSignal {
+    channel: string;
+    data: Uint8Array;
+    /** The key that signed the signal, verified. To show a person, map it to a user with your own user list. */
+    senderPubKey: string;
+    /** The sender's user ID as PrivMX Bridge reported it. NOT authenticated: never show it as the sender on its own. */
+    claimedUserId: string;
+}
 
 /** The path of the entity a Group or Space serves. */
 export type Subject = Location;
@@ -133,16 +148,18 @@ export type ClientRecipient = GroupBySubject | { group: string } | { user: UserW
 /** A recipient of a Space, with its role. */
 export type ClientSpaceRecipient = ClientRecipient & { role: "user" | "manager" };
 
-/** How {@link GroupClient.open} checks the Group: by its creator, or by its frozen roster. Not both. */
+/**
+ * How {@link GroupClient.open} checks the Group: by its creator, or by its frozen roster. One of the two is
+ * required, so a Group someone else made under your subject is never opened by an unchecked call.
+ */
 export type OpenOptions =
     | {
           /**
-           * The user who created the entity. Every signed statement of the Group
-           * names who created it (the verified `creator`); someone else's fails with
-           * `GROUP_WRONG_CREATOR`. For a Space it is the signer of the Space's
-           * first statement.
+           * The user who created the Group: `group.createdBy` from {@link GroupClient.create}, stored with your
+           * record. Every signed statement of the Group names who created it (the verified `creator`); someone
+           * else's fails with `GROUP_WRONG_CREATOR`.
            */
-          createdBy?: string;
+          createdBy: string;
           immutableMembers?: undefined;
       }
     | {
@@ -154,16 +171,8 @@ export type OpenOptions =
           createdBy?: undefined;
       };
 
-/**
- * One Group to open with {@link GroupClient.openMany}. `immutableMembers` stands
- * alone.
- */
-export interface OpenItem {
-    subject: Subject;
-    createdBy?: string;
-    /** As in {@link GroupClient.open} with `immutableMembers`. */
-    immutableMembers?: string[];
-}
+/** One Group to open with {@link GroupClient.openMany}: its subject, and the check {@link OpenOptions} names. */
+export type OpenItem = { subject: Subject } & OpenOptions;
 
 export type OpenOutcome = { ok: true; group: Group } | { ok: false; code: number };
 
@@ -251,6 +260,15 @@ class Core {
 
     async groupIdOf(subject: Subject): Promise<string> {
         return this.api.deriveGroupId(this.contextId, await this.api.encodePath(subject));
+    }
+
+    async eventManager(): Promise<EventManager> {
+        if (!this.events) {
+            throw new TypeError(
+                "this GroupClient was made without an event manager; use connection.groups()",
+            );
+        }
+        return this.events();
     }
 
     /** The ID of the Group of `subject`, once its signed rules say `createdBy` made it. */
@@ -437,6 +455,11 @@ export class Group<P = Place> {
         /** For passing to other modules (a container's grant list). Never read one back in from a server. */
         readonly groupId: string,
         readonly subject: Subject | undefined,
+        /**
+         * Who created the Group, from its verified history. Store it with your record when you create the
+         * Group, and pass it to {@link GroupClient.open} as `createdBy`.
+         */
+        readonly createdBy: string,
     ) {}
 
     private at(place: P): LocationOrNone {
@@ -480,9 +503,16 @@ export class Group<P = Place> {
     }
 
     // ── files, as streams ──
-    async encryptFile(place: P, opts: { alsoFor?: ClientRecipient[] } = {}): Promise<GroupFileSealer> {
-        const { alsoFor } = await this.core.alsoFor(opts.alsoFor);
-        return this.core.api.sealFile({ groupId: this.groupId, location: this.at(place), alsoFor });
+    /** A sealer to pipe a file through, at once: `file.stream().pipeThrough(group.encryptFile(place))`. */
+    encryptFile(place: P, opts: { alsoFor?: ClientRecipient[] } = {}): GroupFileSealer {
+        const location = this.at(place);
+        const api = this.core.api;
+        return sealGroupFile(
+            api,
+            this.core
+                .alsoFor(opts.alsoFor)
+                .then((options) => api.beginFileEncryption(this.groupId, location, options)),
+        );
     }
     async openFile(place: P, envelope: Uint8Array, opts: DecryptOptions & FileRange): Promise<GroupFileReader> {
         return this.core.api.openFile(this.groupId, this.at(place), envelope, opts);
@@ -576,33 +606,64 @@ export class Group<P = Place> {
         return this.core.api.sendCustomEvent(this.groupId, channel, data, users);
     }
     /**
-     * `"change"`: the Group was changed or deleted (read it again with `state()`).
-     * `"signal"`: a custom event on `channel`.
+     * Calls back when this Group changes or is deleted. A deleted Group's event has no `changeKind`.
+     * The event is a hint from the Bridge; read the Group again with `state()`, which verifies it.
      *
      * @returns a function that ends the subscription
      */
-    async on(
-        what: "change" | "signal",
-        callback: (event: unknown) => void,
-        channel?: string,
+    async onChange(
+        callback: (event: GenericEvent<GroupChangedEventData | GroupDeletedEventData>) => void,
     ): Promise<() => Promise<void>> {
-        if (!this.core.events) {
-            throw new TypeError("this GroupClient was made without an event manager; use connection.groups()");
-        }
-        const events = await this.core.events();
+        const events = await this.core.eventManager();
         const selector = GroupEventSelectorType.GROUP_ID;
-        let subscriptions;
-        if (what === "signal") {
-            if (!channel) throw new TypeError('on("signal") names the channel');
-            subscriptions = [
-                createGroupCustomEventSubscription({ channel, selector, id: this.groupId, callbacks: [callback] }),
-            ];
-        } else {
-            subscriptions = [GroupEventType.GROUP_UPDATE, GroupEventType.GROUP_DELETE].map((type) =>
-                createGroupSubscription({ type, selector, id: this.groupId, callbacks: [callback] }),
-            );
-        }
-        const ids = await events.subscribe(subscriptions);
+        const ids = await events.subscribe([
+            createGroupSubscription({
+                type: GroupEventType.GROUP_UPDATE,
+                selector,
+                id: this.groupId,
+                callbacks: [callback],
+            }),
+            createGroupSubscription({
+                type: GroupEventType.GROUP_DELETE,
+                selector,
+                id: this.groupId,
+                callbacks: [callback],
+            }),
+        ]);
+        return () => events.unsubscribe(ids);
+    }
+    /**
+     * Calls back for every signal on `channel` whose payload opened and verified. A signal that did not
+     * (`statusCode !== 0`) goes to `opts.onError`, never to `callback`.
+     *
+     * @returns a function that ends the subscription
+     */
+    async onSignal(
+        channel: string,
+        callback: (signal: GroupSignal) => void,
+        opts: { onError?: (event: GenericEvent<GroupCustomEventData>) => void } = {},
+    ): Promise<() => Promise<void>> {
+        if (typeof channel !== "string" || channel.length === 0)
+            throw new TypeError("onSignal names the channel");
+        const events = await this.core.eventManager();
+        const deliver = (event: GenericEvent<GroupCustomEventData>) => {
+            const e = event.data;
+            if (e.statusCode !== 0) return opts.onError?.(event);
+            callback({
+                channel: e.channelName,
+                data: e.payload,
+                senderPubKey: e.authorPubKey,
+                claimedUserId: e.userId,
+            });
+        };
+        const ids = await events.subscribe([
+            createGroupCustomEventSubscription({
+                channel,
+                selector: GroupEventSelectorType.GROUP_ID,
+                id: this.groupId,
+                callbacks: [deliver],
+            }),
+        ]);
         return () => events.unsubscribe(ids);
     }
 }
@@ -637,23 +698,32 @@ export class GroupOutsider {
         );
     }
 
-    async encryptFile(place: Place, opts: { alsoFor?: ClientRecipient[] } = {}): Promise<GroupFileSealer> {
+    /** A sealer to pipe a file through, at once: `file.stream().pipeThrough(writer.encryptFile(place))`. */
+    encryptFile(place: Place, opts: { alsoFor?: ClientRecipient[] } = {}): GroupFileSealer {
         const location = join(this.subject, place);
+        const api = this.core.api;
         if (this.groupPubKey !== undefined) {
-            if (opts.alsoFor?.length) throw new TypeError("an anonymous writer has no further recipients");
-            return this.core.api.sealFileAnonymously({
+            if (opts.alsoFor?.length)
+                throw new TypeError("an anonymous writer has no further recipients");
+            return api.sealFileAnonymously({
                 groupId: this.groupId,
                 groupPubKey: this.groupPubKey,
                 location,
             });
         }
-        const { alsoFor } = await this.core.alsoFor(opts.alsoFor);
-        return this.core.api.sealFileAsOutsider({
-            contextId: this.core.contextId,
-            groupId: this.groupId,
-            location,
-            alsoFor,
-        });
+        return sealGroupFile(
+            api,
+            this.core
+                .alsoFor(opts.alsoFor)
+                .then((options) =>
+                    api.beginFileEncryptionAsOutsider(
+                        this.core.contextId,
+                        this.groupId,
+                        location,
+                        options,
+                    ),
+                ),
+        );
     }
 }
 
@@ -672,6 +742,8 @@ export class Space<P = Place> {
         private readonly core: Core,
         readonly spaceId: string,
         readonly subject: Subject | undefined,
+        /** Who created the Space (the signer of its first statement). Store it; {@link GroupClient.openSpace} needs it. */
+        readonly createdBy: string,
     ) {}
 
     private at(place: P): LocationOrNone {
@@ -700,7 +772,8 @@ export class Space<P = Place> {
             items.map((item) => ({ location: this.at(item.place), envelope: item.envelope, options: item.options })),
         );
     }
-    async encryptFile(place: P): Promise<GroupFileSealer> {
+    /** A sealer to pipe a file through, at once: `file.stream().pipeThrough(space.encryptFile(place))`. */
+    encryptFile(place: P): GroupFileSealer {
         return sealGroupFile(this.core.api, this.core.api.beginFileEncryptionInSpace(this.spaceId, this.at(place)));
     }
     async openFile(place: P, envelope: Uint8Array, opts: DecryptOptions & FileRange): Promise<GroupFileReader> {
@@ -750,10 +823,7 @@ export class Space<P = Place> {
      * and verifies. @returns a function that stops listening
      */
     async onChange(callback: (event: GenericEvent<SpaceChangedEventData>) => void): Promise<() => Promise<void>> {
-        if (!this.core.events) {
-            throw new TypeError("this GroupClient was made without an event manager; use connection.groups()");
-        }
-        const events = await this.core.events();
+        const events = await this.core.eventManager();
         const ids = await events.subscribe(
             ([GroupEventType.SPACE_UPDATE, GroupEventType.SPACE_DELETE] as const).map((type) =>
                 createGroupSubscription({
@@ -847,18 +917,18 @@ export class GroupClient {
 
     /**
      * Creates the Group of the entity `subject` names. Call it once per entity.
-     *
-     * For a new entity, make its identifier at random right before the call;
-     * nobody could have taken the subject first, and `open(subject)` is enough:
+     * Store `group.createdBy` with your record and open the Group with it:
      *
      * ```ts
-     * const chatId = crypto.randomUUID(); // what your row gets
      * const chat = await groups.create(["chat-app", "chat", id(chatId)], members);
+     * await db.chats.insert({ chatId, createdBy: chat.createdBy });
+     * // later, on any device:
+     * const same = await groups.open(["chat-app", "chat", id(row.chatId)], { createdBy: row.createdBy });
      * ```
      *
-     * For an identifier that was known before this call (your server numbered
-     * the row, a slug, a user's name), always open with `createdBy`: whoever
-     * knew the subject could have created a Group under it first.
+     * Whoever knew the subject before this call could have created a Group
+     * under it first; `create` then fails with `GROUP_ALREADY_EXISTS`, and
+     * `open` with someone else's creator fails with `GROUP_WRONG_CREATOR`.
      *
      * Rules that freeze the roster (`addMembers`, `removeMembers`,
      * `changeRoles` and `changeRules` all `"nobody"`) with plain users among
@@ -870,7 +940,13 @@ export class GroupClient {
         if (isImmutable(rules) && members.some((m) => m.role !== "manager")) {
             throw new TypeError("a frozen roster with plain users opens nowhere: use createImmutable");
         }
-        return new Group(this.core, await this.make(subject, members, rules, opts), subject);
+        return this.created(await this.make(subject, members, rules, opts), subject);
+    }
+
+    /** A Group just made: its creator read back from the verified state. */
+    private async created<P>(groupId: string, subject: Subject | undefined): Promise<Group<P>> {
+        const state = verified(await this.core.api.getGroup(groupId));
+        return new Group<P>(this.core, groupId, subject, state.creator);
     }
 
     private async check(item: OpenItem, state: GroupState): Promise<void> {
@@ -900,7 +976,12 @@ export class GroupClient {
                 "an immutable Group: open it with immutableMembers",
             );
         }
-        if (item.createdBy !== undefined && state.creator !== item.createdBy) {
+        if (typeof item.createdBy !== "string" || item.createdBy.length === 0) {
+            throw new TypeError(
+                "open names the user who created the Group (createdBy), or its immutableMembers",
+            );
+        }
+        if (state.creator !== item.createdBy) {
             // statusCode is 0 (checked above), so `creator` is held to the latest signed statement: the rules every
             // statement signs name the creator, and the Bridge cannot change it without breaking the chain.
             throw new GroupClientError(GroupErrorCode.GROUP_WRONG_CREATOR, `the Group was created by ${state.creator}`);
@@ -915,16 +996,14 @@ export class GroupClient {
      * (`GROUP_MEMBERSHIP_MISMATCH`), so forgetting it cannot open someone
      * else's roster.
      */
-    async open(subject: Subject, opts: OpenOptions = {}): Promise<Group> {
-        if (opts.createdBy !== undefined && opts.immutableMembers !== undefined) {
+    async open(subject: Subject, opts: OpenOptions): Promise<Group> {
+        if (opts?.createdBy !== undefined && opts.immutableMembers !== undefined) {
             throw new TypeError("open checks the creator or the immutable roster, not both");
         }
         const groupId = await this.core.groupIdOf(subject);
-        await this.check(
-            { subject, createdBy: opts.createdBy, immutableMembers: opts.immutableMembers },
-            await this.core.api.getGroup(groupId),
-        );
-        return new Group(this.core, groupId, subject);
+        const state = await this.core.api.getGroup(groupId);
+        await this.check({ subject, ...opts } as OpenItem, state);
+        return new Group(this.core, groupId, subject, state.creator);
     }
 
     /**
@@ -933,8 +1012,8 @@ export class GroupClient {
      * rules that can never change. Members can still rotate the key.
      */
     async createImmutable(subject: Subject, users: UserWithPubKey[], opts: Omit<CreateOptions, "rules"> = {}): Promise<Group> {
-        const members = users.map((user) => ({ user, role: "manager" }));
-        return new Group(this.core, await this.make(subject, members, IMMUTABLE, opts), subject);
+        const members = users.map((user) => ({ user, role: "manager" as const }));
+        return this.created(await this.make(subject, members, IMMUTABLE, opts), subject);
     }
 
     /**
@@ -954,7 +1033,10 @@ export class GroupClient {
                 if (!("group" in state)) return { ok: false, code: state.code };
                 try {
                     await this.check(item, state.group);
-                    return { ok: true, group: new Group(this.core, groupIds[i], item.subject) };
+                    return {
+                        ok: true,
+                        group: new Group(this.core, groupIds[i], item.subject, state.group.creator),
+                    };
                 } catch (e) {
                     return { ok: false, code: codeOf(e) };
                 }
@@ -968,22 +1050,29 @@ export class GroupClient {
      * to open chooses the Group it encrypts for: when the Group has an entity
      * after all, use {@link create} with its subject.
      */
-    async createUnbound(members: GroupMemberToAdd[], opts: CreateOptions = {}): Promise<Group<LocationOrNone>> {
-        return new Group<LocationOrNone>(this.core, await this.make(undefined, members, rulesOf(opts.rules), opts), undefined);
+    async createUnbound(
+        members: GroupMemberToAdd[],
+        opts: CreateOptions = {},
+    ): Promise<Group<LocationOrNone>> {
+        return this.created<LocationOrNone>(
+            await this.make(undefined, members, rulesOf(opts.rules), opts),
+            undefined,
+        );
     }
 
     /** Opens a Group by its ID, as it is. No check of who created it or which entity it serves. */
     async openUnbound(groupId: string): Promise<Group<LocationOrNone>> {
-        if (verified(await this.core.api.getGroup(groupId)).contextId !== this.core.contextId) {
+        const state = verified(await this.core.api.getGroup(groupId));
+        if (state.contextId !== this.core.contextId) {
             throw new TypeError("a Group of another Context");
         }
-        return new Group<LocationOrNone>(this.core, groupId, undefined);
+        return new Group<LocationOrNone>(this.core, groupId, undefined, state.creator);
     }
 
     // ── Spaces ──
 
-    /** Creates the Space of an entity. Call it once; open with `createdBy`. */
-    async createSpaceFor(
+    /** Creates the Space of an entity. Call it once; store `space.createdBy` and open with it. */
+    async createSpace(
         subject: Subject,
         recipients: ClientSpaceRecipient[],
         opts: { publicMeta?: Uint8Array; privateMeta?: Uint8Array } = {},
@@ -996,7 +1085,12 @@ export class GroupClient {
                 opts.privateMeta ?? EMPTY,
                 await this.core.api.encodePath(subject),
             );
-            return new Space(this.core, spaceId, subject);
+            return new Space(
+                this.core,
+                spaceId,
+                subject,
+                (await this.core.api.getSpace(spaceId)).createdBy,
+            );
         } catch (e) {
             if (isDuplicate(e)) {
                 throw new GroupClientError(
@@ -1008,19 +1102,23 @@ export class GroupClient {
         }
     }
 
-    async openSpace(subject: Subject, opts: { createdBy?: string } = {}): Promise<Space> {
+    /** Opens the Space of `subject`, refusing one that `createdBy` did not create (`GROUP_WRONG_CREATOR`). */
+    async openSpace(subject: Subject, opts: { createdBy: string }): Promise<Space> {
+        if (typeof opts?.createdBy !== "string" || opts.createdBy.length === 0) {
+            throw new TypeError("openSpace names the user who created the Space (createdBy)");
+        }
         const spaceId = await this.core.api.deriveSpaceId(
             this.core.contextId,
             await this.core.api.encodePath(subject),
         );
         const state = await this.core.api.getSpace(spaceId);
-        if (opts.createdBy !== undefined && state.createdBy !== opts.createdBy) {
+        if (state.createdBy !== opts.createdBy) {
             throw new GroupClientError(
                 GroupErrorCode.GROUP_WRONG_CREATOR,
                 `the Space was created by ${state.createdBy}`,
             );
         }
-        return new Space(this.core, spaceId, subject);
+        return new Space(this.core, spaceId, subject, state.createdBy);
     }
 
     async createUnboundSpace(
@@ -1033,14 +1131,20 @@ export class GroupClient {
             opts.publicMeta ?? EMPTY,
             opts.privateMeta ?? EMPTY,
         );
-        return new Space<LocationOrNone>(this.core, spaceId, undefined);
+        return new Space<LocationOrNone>(
+            this.core,
+            spaceId,
+            undefined,
+            (await this.core.api.getSpace(spaceId)).createdBy,
+        );
     }
 
     async openUnboundSpace(spaceId: string): Promise<Space<LocationOrNone>> {
-        if ((await this.core.api.getSpace(spaceId)).contextId !== this.core.contextId) {
+        const state = await this.core.api.getSpace(spaceId);
+        if (state.contextId !== this.core.contextId) {
             throw new TypeError("a Space of another Context");
         }
-        return new Space<LocationOrNone>(this.core, spaceId, undefined);
+        return new Space<LocationOrNone>(this.core, spaceId, undefined, state.createdBy);
     }
 
     // ── from outside a Group ──
@@ -1050,7 +1154,7 @@ export class GroupClient {
      * caller. The Group is named with its creator - anyone who knows a subject
      * can make a Group under it first, and you would write to theirs.
      */
-    async openForWriting(group: GroupBySubject): Promise<GroupOutsider> {
+    async openAsOutsider(group: GroupBySubject): Promise<GroupOutsider> {
         return new GroupOutsider(this.core, await this.core.groupOfSubject(group), group.subject);
     }
 
@@ -1073,59 +1177,63 @@ export class GroupClient {
      *
      * @param subject the subject of the Group the key belongs to; a key of
      *   another Group fails with `ENVELOPE_WRONG_GROUP`
+     * @param key the key the Group published, from {@link publicKeyOf}
      */
-    async anonymousWriter(key: GroupPublicKey, subject: Subject): Promise<GroupOutsider> {
+    async anonymousWriter(subject: Subject, key: GroupPublicKey): Promise<GroupOutsider> {
         if ((await this.core.groupIdOf(subject)) !== key.groupId) {
             throw new GroupClientError(GroupErrorCode.ENVELOPE_WRONG_GROUP, "the key is not of the Group of this subject");
         }
         return new GroupOutsider(this.core, key.groupId, subject, key.pubKey);
     }
 
-    private async requireHome(author: Subject, envelope: Uint8Array, createdBy: string | null): Promise<void> {
-        if (createdBy === undefined) {
-            throw new TypeError("a shared read says who created the author's Group (homeCreatedBy), or null");
-        }
+    private async requireHome(author: GroupBySubject, envelope: Uint8Array): Promise<void> {
+        // The author's Group, checked against its creator: otherwise "a member of the Group under this subject"
+        // could be a member of a Group someone else put there.
+        const homeId = await this.core.groupOfSubject(author);
         // The envelope says which Group it was written in; where it was found says which Group that should be.
-        const homeId = await this.core.groupIdOf(author);
         if ((await this.core.api.peekEnvelope(envelope)).groupId !== homeId) {
             throw new GroupClientError(
                 GroupErrorCode.ENVELOPE_WRONG_GROUP,
                 "not written in the Group of the author's subject",
             );
         }
-        if (createdBy !== null) {
-            await this.core.groupOfSubject({ subject: author, createdBy });
-        }
     }
 
     /**
      * Reads what was written in another Group and shared with you through
-     * `alsoFor`. The value sits at `authorSubject + place` and must say it was
-     * written in the Group of `authorSubject`; `senderIsMember` in the result
-     * is then about that Group.
-     *
-     * `homeCreatedBy` is who created that Group, checked against its signed
-     * rules: without it, "a member of the Group under this subject" could be
-     * a member of a Group somebody else put there. Pass `null` only when you
-     * do not rely on `senderIsMember` (the author is checked either way).
+     * `alsoFor`. `author` names that Group by its subject and the user who
+     * created it, checked against its signed history. The value sits at
+     * `author.subject + place` and must say it was written in that Group;
+     * `senderIsMember` in the result is then about that Group.
      */
     async decryptShared(
-        authorSubject: Subject,
+        author: GroupBySubject,
         place: Place,
         envelope: Uint8Array,
-        opts: SharedDecryptOptions & { homeCreatedBy: string | null },
+        opts: SharedDecryptOptions,
     ): Promise<DecryptedSharedEnvelope> {
-        await this.requireHome(authorSubject, envelope, opts.homeCreatedBy);
-        return this.core.api.decryptShared(this.core.contextId, join(authorSubject, place), envelope, opts);
+        await this.requireHome(author, envelope);
+        return this.core.api.decryptShared(
+            this.core.contextId,
+            join(author.subject, place),
+            envelope,
+            opts,
+        );
     }
 
+    /** {@link decryptShared} for a file. */
     async openSharedFile(
-        authorSubject: Subject,
+        author: GroupBySubject,
         place: Place,
         envelope: Uint8Array,
-        opts: SharedDecryptOptions & FileRange & { homeCreatedBy: string | null },
+        opts: SharedDecryptOptions & FileRange,
     ): Promise<GroupFileReader> {
-        await this.requireHome(authorSubject, envelope, opts.homeCreatedBy);
-        return this.core.api.openSharedFile(this.core.contextId, join(authorSubject, place), envelope, opts);
+        await this.requireHome(author, envelope);
+        return this.core.api.openSharedFile(
+            this.core.contextId,
+            join(author.subject, place),
+            envelope,
+            opts,
+        );
     }
 }

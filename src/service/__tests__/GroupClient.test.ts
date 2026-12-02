@@ -40,6 +40,8 @@ function setup(returns: Record<string, unknown> = {}) {
     const calls: Record<string, Mock> = {};
     const base: Record<string, (...args: never[]) => unknown> = {
         encodePath: async (path: Location) => seedOf(path),
+        getGroup: async () => groupState(),
+        getSpace: async () => ({ spaceId: "s", contextId: CTX, createdBy: "alice" }),
         deriveGroupId: async (_ctx: string, seed: Uint8Array) => `group:${new TextDecoder().decode(seed)}`,
         deriveSpaceId: async (_ctx: string, seed: Uint8Array) => `space:${new TextDecoder().decode(seed)}`,
     };
@@ -91,7 +93,7 @@ describe("GroupClient: creating", () => {
         });
         expect(api.createGroup.mock.lastCall![5]).toEqual({ addMembers: "members", changeVisibility: "members" });
         expect(api.createGroup.mock.lastCall![6].visibleTo).toBe("context");
-        await expect(groups.create(CHAT, [{ user: ALICE, role: "admin" }])).rejects.toThrow(TypeError);
+        await expect(groups.create(CHAT, [{ user: ALICE, role: "admin" as never }])).rejects.toThrow(TypeError);
     });
 
     it("create takes a rules preset: team is the defaults, open lets members add members", async () => {
@@ -126,6 +128,21 @@ describe("GroupClient: creating", () => {
 });
 
 describe("GroupClient: opening", () => {
+    it("create hands back who created the Group, to store with the record and open with", async () => {
+        const { groups, api } = setup({ createGroup: "made", getGroup: groupState({ creator: "alice" }) });
+        const created = await groups.create(CHAT, [{ user: ALICE, role: "manager" }]);
+        expect(created.createdBy).toBe("alice");
+        expect(api.getGroup).toHaveBeenCalledWith("made");
+        const opened = await groups.open(CHAT, { createdBy: created.createdBy });
+        expect(opened.createdBy).toBe("alice");
+        // open always checks something: the creator or the immutable roster.
+        await expect(groups.open(CHAT, {} as never)).rejects.toThrow(TypeError);
+        await expect(groups.open(CHAT, undefined as never)).rejects.toThrow(TypeError);
+        await expect(groups.openSpace(["crm", "project", id("p1")], {} as never)).rejects.toThrow(TypeError);
+        const space = await setup({ createSpace: "sp" }).groups.createSpace(["crm", "project", id("p1")], [{ user: ALICE, role: "manager" }]);
+        expect(space.createdBy).toBe("alice");
+    });
+
     it("open derives the id, verifies the Group, and checks the creator the verified state names", async () => {
         const { groups, api } = setup({ getGroup: groupState({ creator: "alice" }) });
         const chat = await groups.open(CHAT, { createdBy: "alice" });
@@ -141,8 +158,8 @@ describe("GroupClient: opening", () => {
 
     it("a Group that does not verify is not opened", async () => {
         const failed = Object.assign(new Error("fork"), { code: GroupErrorCode.GROUP_HISTORY_FORK });
-        expect(await codeOf(setup({ getGroup: failed }).groups.open(CHAT))).toBe(GroupErrorCode.GROUP_HISTORY_FORK);
-        await expect(setup({ getGroup: groupState({ contextId: "other" }) }).groups.open(CHAT)).rejects.toThrow(TypeError);
+        expect(await codeOf(setup({ getGroup: failed }).groups.open(CHAT, { createdBy: "alice" }))).toBe(GroupErrorCode.GROUP_HISTORY_FORK);
+        await expect(setup({ getGroup: groupState({ contextId: "other" }) }).groups.open(CHAT, { createdBy: "alice" })).rejects.toThrow(TypeError);
     });
 
     it("an immutable Group opens only for someone who names exactly its members", async () => {
@@ -152,7 +169,7 @@ describe("GroupClient: opening", () => {
         for (const members of [["alice"], ["alice", "carol"], ["alice", "bob", "carol"]]) {
             expect(await codeOf(groups.open(CHAT, { immutableMembers: members }))).toBe(GroupErrorCode.GROUP_MEMBERSHIP_MISMATCH);
         }
-        expect(await codeOf(groups.open(CHAT))).toBe(GroupErrorCode.GROUP_MEMBERSHIP_MISMATCH);
+        expect(await codeOf(groups.open(CHAT, { createdBy: "alice" }))).toBe(GroupErrorCode.GROUP_MEMBERSHIP_MISMATCH);
         // The creator or the roster, never both: the types say so, and so does the call.
         expect(await codeOf(groups.open(CHAT, { createdBy: "alice", immutableMembers: ["alice", "bob"] } as never))).toBe("TypeError");
         // The right two users in a Group that is not frozen: somebody can still be added to it.
@@ -171,7 +188,7 @@ describe("GroupClient: opening", () => {
         const forged = groupState({ users: [], managers: ["alice", "bob"], rules: FROZEN, statusCode: GroupErrorCode.GROUP_HISTORY_FORK });
         const { groups } = setup({ getGroup: forged, getGroups: [{ ok: true, group: forged }] });
         expect(await codeOf(groups.open(CHAT, { immutableMembers: ["alice", "bob"] }))).toBe(GroupErrorCode.GROUP_HISTORY_FORK);
-        expect(await codeOf(groups.open(CHAT))).toBe(GroupErrorCode.GROUP_HISTORY_FORK);
+        expect(await codeOf(groups.open(CHAT, { createdBy: "alice" }))).toBe(GroupErrorCode.GROUP_HISTORY_FORK);
         expect(await groups.openMany([{ subject: CHAT, immutableMembers: ["alice", "bob"] }])).toEqual([
             { ok: false, code: GroupErrorCode.GROUP_HISTORY_FORK },
         ]);
@@ -179,7 +196,7 @@ describe("GroupClient: opening", () => {
 
     it("state(), rules() and openUnbound refuse a Group that stopped verifying, as a NativeError", async () => {
         const { groups, api } = setup({ getGroup: groupState() });
-        const chat = await groups.open(CHAT);
+        const chat = await groups.open(CHAT, { createdBy: "alice" });
         api.getGroup.mockResolvedValue(groupState({ rules: FROZEN, statusCode: GroupErrorCode.GROUP_DATA_INTEGRITY }));
         const refused = await chat.state().catch((e: unknown) => e);
         expect(refused).toBeInstanceOf(GroupClientError);
@@ -202,7 +219,7 @@ describe("GroupClient: opening", () => {
         const opened = await groups.openMany([
             { subject: CHAT, createdBy: "alice" },
             { subject: other, createdBy: "bob" },
-            { subject: other },
+            { subject: other, createdBy: "carol" },
         ]);
         expect(api.getGroups).toHaveBeenCalledTimes(1);
         expect(api.getGroups).toHaveBeenCalledWith([idOf("group", CHAT), idOf("group", other), idOf("group", other)]);
@@ -217,7 +234,7 @@ describe("GroupClient: opening", () => {
         const fixed = { ok: true, group: groupState({ users: [], managers: ["alice", "bob"], rules: FROZEN }) };
         const { groups } = setup({ getGroups: [fixed, fixed] });
         const opened = await groups.openMany([
-            { subject: CHAT, immutableMembers: ["alice", "bob"], createdBy: "alice" },
+            { subject: CHAT, immutableMembers: ["alice", "bob"], createdBy: "alice" } as never,
             { subject: CHAT, immutableMembers: ["alice", "bob"] },
         ]);
         expect(opened.map((o) => o.ok)).toEqual([false, true]);
@@ -238,7 +255,7 @@ describe("GroupClient: opening", () => {
 describe("Group: values at subject + place", () => {
     async function chat(returns: Record<string, unknown> = {}) {
         const s = setup({ getGroup: groupState(), ...returns });
-        return { ...s, group: await s.groups.open(CHAT) };
+        return { ...s, group: await s.groups.open(CHAT, { createdBy: "alice" }) };
     }
 
     it("every value is bound to the subject and the place", async () => {
@@ -257,8 +274,9 @@ describe("Group: values at subject + place", () => {
         expect(api.decryptAnonymous).toHaveBeenCalledWith(group.groupId, location, ENVELOPE);
         await group.openFile(place, ENVELOPE, { ...BY_ALICE, from: 5 });
         expect(api.openFile).toHaveBeenCalledWith(group.groupId, location, ENVELOPE, { ...BY_ALICE, from: 5 });
-        await group.encryptFile(place);
-        expect(api.sealFile).toHaveBeenCalledWith({ groupId: group.groupId, location, alsoFor: [] });
+        group.encryptFile(place); // a sealer at once, to pipe through
+        await new Promise((resolve) => setTimeout(resolve));
+        expect(api.beginFileEncryption).toHaveBeenCalledWith(group.groupId, location, { alsoFor: [] });
     });
 
     it("a place is said: no location under a subject would put every value at one spot", async () => {
@@ -288,11 +306,11 @@ describe("Group: values at subject + place", () => {
         await expect(
             group.encrypt(["discharge", id("d1")], DATA, { alsoFor: [{ subject: BILLING } as never] }),
         ).rejects.toThrow(TypeError);
-        await expect(group.encryptFile(["scan", id("s1")], { alsoFor: [{ subject: BILLING, createdBy: "alice" }] })).rejects.toBeInstanceOf(
+        await expect(group.encryptFile(["scan", id("s1")], { alsoFor: [{ subject: BILLING, createdBy: "alice" }] }).envelope).rejects.toBeInstanceOf(
             GroupClientError,
         );
         expect(api.encrypt).not.toHaveBeenCalled();
-        expect(api.sealFile).not.toHaveBeenCalled();
+        expect(api.beginFileEncryption).not.toHaveBeenCalled();
     });
 
     it("membership calls forward to the Group and return the epoch the core made", async () => {
@@ -405,7 +423,7 @@ describe("Group: values at subject + place", () => {
         const { groups } = setup(returns);
         for (const dec of [
             await group.decryptSequence(["ops"], ENVELOPE, { ...BY_ALICE, resumeFrom }),
-            await (await groups.openSpace(["crm", "project", id("p1")])).decryptSequence(["ops"], ENVELOPE, { ...BY_ALICE, resumeFrom }),
+            await (await groups.openSpace(["crm", "project", id("p1")], { createdBy: "alice" })).decryptSequence(["ops"], ENVELOPE, { ...BY_ALICE, resumeFrom }),
         ]) {
             expect(dec.verifiedUpTo).toBe(5);
             const events = collect(dec.readable);
@@ -444,10 +462,9 @@ describe("Group: values at subject + place", () => {
         expect([dec.verifiedUpTo, dec.closed]).toEqual([1, false]);
     });
 
-    it("on() subscribes to the Group's changes or to a channel, and returns the way out", async () => {
+    it("onChange subscribes to the Group's changes and deletion, and returns the way out", async () => {
         const { group, events } = await chat();
-        const callback = () => {};
-        const off = await group.on("change", callback);
+        const off = await group.onChange(() => {});
         const subscribed = events.subscribe.mock.lastCall![0];
         expect(subscribed.map((s: { module: string; id: string }) => [s.module, s.id])).toEqual([
             ["group", group.groupId],
@@ -455,9 +472,28 @@ describe("Group: values at subject + place", () => {
         ]);
         await off();
         expect(events.unsubscribe).toHaveBeenCalledWith(["s1", "s2"]);
-        await group.on("signal", callback, "typing");
-        expect(events.subscribe.mock.lastCall![0][0]).toMatchObject({ module: "groupCustom", type: "typing", id: group.groupId });
-        await expect(group.on("signal", callback)).rejects.toThrow(TypeError);
+    });
+
+    it("onSignal delivers only signals that opened, with the verified key and the claimed user apart", async () => {
+        const { group, events } = await chat();
+        const got: unknown[] = [];
+        const failed: unknown[] = [];
+        await group.onSignal("typing", (signal) => got.push(signal), { onError: (e) => failed.push(e.data.statusCode) });
+        const sub = events.subscribe.mock.lastCall![0][0];
+        expect(sub).toMatchObject({ module: "groupCustom", type: "typing", id: group.groupId });
+        const event = (statusCode: number) => ({
+            type: "groupCustomEvent",
+            channel: "typing",
+            connectionId: 1,
+            subscriptions: [] as string[],
+            timestamp: 0,
+            data: { groupId: group.groupId, channelName: "typing", userId: "bob", authorPubKey: "PK", payload: DATA, statusCode },
+        });
+        sub.callbacks[0](event(0));
+        sub.callbacks[0](event(GroupErrorCode.GROUP_DATA_INTEGRITY));
+        expect(got).toEqual([{ channel: "typing", data: DATA, senderPubKey: "PK", claimedUserId: "bob" }]);
+        expect(failed).toEqual([GroupErrorCode.GROUP_DATA_INTEGRITY]);
+        await expect(group.onSignal("", () => {})).rejects.toThrow(TypeError);
     });
 });
 
@@ -467,22 +503,22 @@ describe("GroupClient: from outside a Group", () => {
 
     it("a writer outside the Group names who made it, or would write to whoever made one first", async () => {
         const { groups, api } = setup({ getGroupPublicKey: key("alice") });
-        const outsider = await groups.openForWriting({ subject: PATIENT, createdBy: "alice" });
+        const outsider = await groups.openAsOutsider({ subject: PATIENT, createdBy: "alice" });
         await outsider.encrypt(["lab", id("r1")], DATA);
         expect(api.encryptAsOutsider).toHaveBeenCalledWith(CTX, idOf("group", PATIENT), [...PATIENT, "lab", id("r1")], DATA, {
             alsoFor: [],
         });
-        expect(await codeOf(groups.openForWriting({ subject: PATIENT, createdBy: "mallory" }))).toBe(
+        expect(await codeOf(groups.openAsOutsider({ subject: PATIENT, createdBy: "mallory" }))).toBe(
             GroupErrorCode.GROUP_WRONG_CREATOR,
         );
-        await expect(groups.openForWriting({ subject: PATIENT, createdBy: "" })).rejects.toThrow(TypeError);
+        await expect(groups.openAsOutsider({ subject: PATIENT, createdBy: "" })).rejects.toThrow(TypeError);
         expect(await codeOf(groups.publicKeyOf({ subject: PATIENT, createdBy: "mallory" }))).toBe(GroupErrorCode.GROUP_WRONG_CREATOR);
         await expect(groups.publicKeyOf({ subject: PATIENT, createdBy: "alice" })).resolves.toEqual(key("alice"));
     });
 
     it("an anonymous writer makes no request and has no further recipients", async () => {
         const { groups, api } = setup();
-        const writer = await groups.anonymousWriter({ ...key("alice"), groupId: idOf("group", PATIENT) }, PATIENT);
+        const writer = await groups.anonymousWriter(PATIENT, { ...key("alice"), groupId: idOf("group", PATIENT) });
         await writer.encrypt(["intake", id("i1")], DATA);
         expect(api.encryptAnonymously).toHaveBeenCalledWith(idOf("group", PATIENT), "PUB", [...PATIENT, "intake", id("i1")], DATA);
         expect(api.getGroupPublicKey).not.toHaveBeenCalled();
@@ -494,27 +530,26 @@ describe("GroupClient: from outside a Group", () => {
             location: [...PATIENT, "intake", id("i1"), "scan"],
         });
         // A key of another Group is not taken for this subject's.
-        expect(await codeOf(groups.anonymousWriter(key("alice"), PATIENT))).toBe(GroupErrorCode.ENVELOPE_WRONG_GROUP);
+        expect(await codeOf(groups.anonymousWriter(PATIENT, key("alice")))).toBe(GroupErrorCode.ENVELOPE_WRONG_GROUP);
     });
 
     it("a shared value must say it was written in the Group of the subject it was found under", async () => {
         const header = (groupId: string) => ({ groupId });
         const { groups, api } = setup({ peekEnvelope: header(idOf("group", PATIENT)), getGroupPublicKey: key("alice") });
-        const read = { ...BY_ALICE, homeCreatedBy: "alice" };
-        await groups.decryptShared(PATIENT, ["discharge", id("d1")], ENVELOPE, read);
-        expect(api.decryptShared).toHaveBeenCalledWith(CTX, [...PATIENT, "discharge", id("d1")], ENVELOPE, read);
-        // Who made the author's Group is said, or said not to matter: it is never left out.
-        await expect(groups.decryptShared(PATIENT, ["discharge", id("d1")], ENVELOPE, BY_ALICE as never)).rejects.toThrow(TypeError);
-        await expect(groups.decryptShared(PATIENT, ["discharge", id("d1")], ENVELOPE, { ...BY_ALICE, homeCreatedBy: null })).resolves.toBeUndefined();
-        expect(await codeOf(groups.decryptShared(PATIENT, ["discharge", id("d1")], ENVELOPE, { ...BY_ALICE, homeCreatedBy: "mallory" }))).toBe(
+        const author = { subject: PATIENT, createdBy: "alice" };
+        await groups.decryptShared(author, ["discharge", id("d1")], ENVELOPE, BY_ALICE);
+        expect(api.decryptShared).toHaveBeenCalledWith(CTX, [...PATIENT, "discharge", id("d1")], ENVELOPE, BY_ALICE);
+        // Who made the author's Group is always said, and checked.
+        await expect(groups.decryptShared({ subject: PATIENT } as never, ["discharge", id("d1")], ENVELOPE, BY_ALICE)).rejects.toThrow(TypeError);
+        expect(await codeOf(groups.decryptShared({ subject: PATIENT, createdBy: "mallory" }, ["discharge", id("d1")], ENVELOPE, BY_ALICE))).toBe(
             GroupErrorCode.GROUP_WRONG_CREATOR,
         );
         // Another patient's summary put in this patient's row: its header names another Group.
-        const moved = setup({ peekEnvelope: header("group:someone-else") });
-        expect(await codeOf(moved.groups.decryptShared(PATIENT, ["discharge", id("d1")], ENVELOPE, { ...BY_ALICE, homeCreatedBy: null }))).toBe(
+        const moved = setup({ peekEnvelope: header("group:someone-else"), getGroupPublicKey: key("alice") });
+        expect(await codeOf(moved.groups.decryptShared(author, ["discharge", id("d1")], ENVELOPE, BY_ALICE))).toBe(
             GroupErrorCode.ENVELOPE_WRONG_GROUP,
         );
-        expect(await codeOf(moved.groups.openSharedFile(PATIENT, ["scan", id("s1")], ENVELOPE, { ...BY_ALICE, homeCreatedBy: null }))).toBe(
+        expect(await codeOf(moved.groups.openSharedFile(author, ["scan", id("s1")], ENVELOPE, BY_ALICE))).toBe(
             GroupErrorCode.ENVELOPE_WRONG_GROUP,
         );
         expect(moved.api.decryptShared).not.toHaveBeenCalled();
@@ -528,9 +563,9 @@ describe("GroupClient: Spaces", () => {
     const key = (creator: string) => ({ groupId: "x", epoch: 1, pubKey: "PUB", creator });
     const state = (createdBy: string) => ({ spaceId: "s", contextId: CTX, createdBy });
 
-    it("createSpaceFor seeds the id with the subject and names recipient Groups with their creators", async () => {
+    it("createSpace seeds the id with the subject and names recipient Groups with their creators", async () => {
         const { groups, api } = setup({ createSpace: "made", getGroupPublicKey: key("alice") });
-        const space = await groups.createSpaceFor(PROJECT, [
+        const space = await groups.createSpace(PROJECT, [
             { subject: SALES, createdBy: "alice", role: "manager" },
             { user: BOB, role: "user" },
         ]);
@@ -542,11 +577,11 @@ describe("GroupClient: Spaces", () => {
             { user: BOB, role: "user" },
         ]);
         expect(seed).toEqual(seedOf(PROJECT));
-        expect(await codeOf(groups.createSpaceFor(PROJECT, [{ subject: SALES, createdBy: "mallory", role: "user" }]))).toBe(
+        expect(await codeOf(groups.createSpace(PROJECT, [{ subject: SALES, createdBy: "mallory", role: "user" }]))).toBe(
             GroupErrorCode.GROUP_WRONG_CREATOR,
         );
         const taken = Object.assign(new Error("dup"), { code: 0x6138 });
-        expect(await codeOf(setup({ createSpace: taken }).groups.createSpaceFor(PROJECT, [{ user: BOB, role: "manager" }]))).toBe(
+        expect(await codeOf(setup({ createSpace: taken }).groups.createSpace(PROJECT, [{ user: BOB, role: "manager" }]))).toBe(
             GroupErrorCode.GROUP_ALREADY_EXISTS,
         );
     });
@@ -567,7 +602,7 @@ describe("GroupClient: Spaces", () => {
     it("a recipient Group leaves by its subject; a sequence read from a Space says who wrote it", async () => {
         const origin = { author: ALICE, via: "sales", authorAccess: "unknown", keyVersion: 1 };
         const { groups, api } = setup({ getSpace: state("alice"), removeSpaceRecipients: 3, openSequenceInSpace: 6, getSpaceSequenceOrigin: origin });
-        const space = await groups.openSpace(PROJECT);
+        const space = await groups.openSpace(PROJECT, { createdBy: "alice" });
         await expect(space.removeRecipients([{ subject: SALES }, { userId: "bob" }, { group: "g9" }])).resolves.toBe(3);
         expect(api.removeSpaceRecipients).toHaveBeenCalledWith(space.spaceId, [
             { group: idOf("group", SALES) },
@@ -580,13 +615,13 @@ describe("GroupClient: Spaces", () => {
 
         const broken = new Error("origin");
         const failing = setup({ getSpace: state("alice"), openSequenceInSpace: 9, getSpaceSequenceOrigin: broken });
-        await expect((await failing.groups.openSpace(PROJECT)).decryptSequence(["ops"], ENVELOPE, BY_ALICE)).rejects.toBe(broken);
+        await expect((await failing.groups.openSpace(PROJECT, { createdBy: "alice" })).decryptSequence(["ops"], ENVELOPE, BY_ALICE)).rejects.toBe(broken);
         expect(failing.api.closeSequence).toHaveBeenCalledWith(9);
     });
 
     it("a Space seals and opens files at subject + place", async () => {
         const { groups, api } = setup({ getSpace: state("alice"), beginFileEncryptionInSpace: 7, beginFileDecryptionInSpace: 8 });
-        const space = await groups.openSpace(PROJECT);
+        const space = await groups.openSpace(PROJECT, { createdBy: "alice" });
         const location = [...PROJECT, "scan", id("s1")];
         await space.encryptFile(["scan", id("s1")]);
         expect(api.beginFileEncryptionInSpace).toHaveBeenCalledWith(space.spaceId, location);
@@ -605,7 +640,7 @@ describe("GroupClient: Spaces", () => {
 
     it("onChange subscribes to this Space's changes and its deletion", async () => {
         const { groups, events } = setup({ getSpace: state("alice") });
-        const space = await groups.openSpace(PROJECT);
+        const space = await groups.openSpace(PROJECT, { createdBy: "alice" });
         const off = await space.onChange(() => {});
         expect(events.subscribe.mock.lastCall![0]).toMatchObject([
             { module: "group", type: 4, selector: 2, id: space.spaceId },

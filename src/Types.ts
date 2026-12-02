@@ -716,7 +716,7 @@ export interface GroupLogEntry {
  */
 export interface GroupMemberToAdd {
     user: UserWithPubKey;
-    role: string;
+    role: "user" | "manager";
 }
 
 /** The verified author of a member's envelope. */
@@ -1088,8 +1088,22 @@ export interface GroupChangedEventData {
     privateMetaVersion: number;
     rosterVersion: number;
     keyVersion: number;
-    changeKind: string;
+    changeKind: GroupChangeKind;
 }
+
+/** Which operation changed a Group; see {@link GroupChangedEventData}. */
+export type GroupChangeKind =
+    | "created"
+    | "publicMetaUpdated"
+    | "privateMetaUpdated"
+    | "policyUpdated"
+    | "keyRotated"
+    | "memberAdded"
+    | "memberRemoved"
+    | "membersReseated"
+    | "rolesChanged"
+    | "visibilityChanged"
+    | "eraCut";
 
 /**
  * Payload of a Group custom notification sent with
@@ -1138,8 +1152,18 @@ export interface SpaceChangedEventData {
     keyVersion: number;
     publicMetaVersion: number;
     privateMetaVersion: number;
-    changeKind: string;
+    changeKind: SpaceChangeKind;
 }
+
+/** Which operation changed a Space; see {@link SpaceChangedEventData}. */
+export type SpaceChangeKind =
+    | "created"
+    | "recipientsAdded"
+    | "recipientsRemoved"
+    | "keyRotated"
+    | "keyStale"
+    | "metaUpdated"
+    | "deleted";
 
 /**
  * Payload of a Group deleted event.
