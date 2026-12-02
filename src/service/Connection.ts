@@ -9,7 +9,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-import { GroupClient } from "./GroupClient.js";
+import { GroupClient } from "./groups/GroupClient.js";
 import { BaseApi } from "./BaseApi.js";
 import { ConnectionNative } from "../native/ConnectionNative.js";
 import {

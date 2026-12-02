@@ -93,15 +93,14 @@ export type { Id, PathSegment, Location, LocationOrNone } from "./service/groupP
 export type { DecryptOptions, SharedDecryptOptions } from "./service/GroupApi.js";
 export { IndexedDbPinStore } from "./service/PinStore.js";
 export type { PinStore } from "./service/PinStore.js";
-export {
-    GroupClient,
-    GroupClientError,
-    Group,
-    GroupOutsider,
-    Space,
-    SequenceEncryptor,
-    SequenceDecryptor,
-} from "./service/GroupClient.js";
+export { GroupClient } from "./service/groups/GroupClient.js";
+export { GroupClientError } from "./service/groups/GroupClientError.js";
+export { Group } from "./service/groups/Group.js";
+export { GroupOutsider } from "./service/groups/GroupOutsider.js";
+export { Space } from "./service/groups/Space.js";
+export { SequenceEncryptor } from "./service/groups/SequenceEncryptor.js";
+export { SequenceDecryptor } from "./service/groups/SequenceDecryptor.js";
+export type { SequenceEvent } from "./service/groups/SequenceDecryptor.js";
 export type {
     Subject,
     Place,
@@ -113,9 +112,8 @@ export type {
     OpenOutcome,
     CreateOptions,
     RulesPreset,
-    SequenceEvent,
     GroupSignal,
-} from "./service/GroupClient.js";
+} from "./service/groups/types.js";
 /** The verified state of a Group, as `group.state()` returns it (the same as `Types.Group`). */
 export type { Group as GroupState, GroupChangeKind, SpaceChangeKind, SpaceState } from "./Types.js";
 export type { UserVerifierInterface } from "./service/UserVerifierInterface.js";

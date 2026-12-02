@@ -6,7 +6,8 @@
  */
 
 import { describe, expect, it, vi, type Mock } from "vitest";
-import { GroupClient, GroupClientError } from "../GroupClient.js";
+import { GroupClient } from "../groups/GroupClient.js";
+import { GroupClientError } from "../groups/GroupClientError.js";
 import { NO_LOCATION, id, toNativePath, type Location } from "../groupPaths.js";
 import { GroupErrorCode } from "../../native/NativeErrorCodes.js";
 import { NativeError } from "../../native/NativeError.js";
