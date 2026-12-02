@@ -850,6 +850,26 @@ document once the commit lands.
 [`example/group-chat`](example/group-chat) is a chat with one Group given to both
 a Thread and an Index, including the batching above.
 
+### Keep downloaded chunks across reloads
+
+An index lives in Store files, and the library caches their encrypted chunks in
+memory (32 MiB by default, `setup({ memoryCacheBytes })`). A page reload empties
+that cache, so the first search downloads the index again. Pass a persistent
+cache to `setup()` to read those chunks from the device instead:
+
+```ts
+import { Endpoint, IndexedDbChunkCache } from "@simplito/privmx-webendpoint";
+
+const chunkCache = new IndexedDbChunkCache({ maxBytes: 256 * 1024 * 1024 });
+await Endpoint.setup({ assetsBasePath: "/privmx-assets", chunkCache });
+```
+
+It covers every Store file too. The cache holds ciphertext only, and the library
+checks each chunk against the file's hash, so a changed entry is downloaded again.
+It does reveal which files the user read, also after logout: on a shared device,
+call `chunkCache.clear()` when the user logs out. Set it in `setup()`, before the
+first connection; the library fixes the cache at the first connection.
+
 ---
 
 ## Live audio and video
@@ -1187,6 +1207,10 @@ on an API after disconnect throws.
   min 2); raise it for heavy parallel file transfers.
 - **Memory:** the WASM heap is fixed at 260 MB - stream large files in chunks rather
   than buffering whole files in memory on top of it.
+- **Chunk cache:** the in-memory chunk cache defaults to 32 MiB of that heap
+  (`setup({ memoryCacheBytes })`); add `setup({ chunkCache: new IndexedDbChunkCache() })`
+  to keep downloaded chunks across reloads (see
+  [Keep downloaded chunks across reloads](#keep-downloaded-chunks-across-reloads)).
 - **Compression:** the `.wasm` is ~6.7 MB; serve it gzip/brotli (brotli ≈ −70%).
 - **Errors:** treat `NativeError` as your typed failure channel (see above).
 - **Groups:** call `connection.setPinStore(new IndexedDbPinStore())` right after
