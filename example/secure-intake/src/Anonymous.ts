@@ -4,7 +4,7 @@
  * It holds a *public* connection - `connectPublic`, no key registered anywhere,
  * nothing to log in with - and seals for the Group using only what the link
  * carries: the Context, the Group's subject and its published public key.
- * `anonymousWriter` checks that the key belongs to the Group of that subject;
+ * `anonymousWriter` checks only that the key names the Group of that subject;
  * sealing itself makes no server call at all, so the Bridge never learns that a
  * submission happened; the ciphertext goes straight to the blind store.
  *
@@ -73,9 +73,11 @@ export class Anonymous {
 
     /**
      * Receives the intake link out of band, exactly as a real sender would, and
-     * turns it into a writer. `anonymousWriter` refuses a key that is not the
-     * key of the Group of `subject`, so a link cannot point the sender at
-     * another Group than the one it names.
+     * turns it into a writer. `anonymousWriter` compares only the key's
+     * `groupId` with the Group of `subject`, so it refuses a key copied from
+     * another Group. It does not check the key itself: whoever writes the link
+     * chooses it, so the link must reach the sender over a channel the team
+     * controls.
      */
     async useLink(link: IntakeLink): Promise<void> {
         if (!this.connection) throw new Error("not connected");
@@ -97,7 +99,10 @@ export class Anonymous {
         // its file. Moved to another submission, it no longer opens.
         const at = (part: string) => ["submission", id(submissionId), part];
 
-        const note = await this.writer.encrypt(at("form"), enc(JSON.stringify({ text, fileName: file?.name })));
+        const note = await this.writer.encrypt(
+            at("form"),
+            enc(JSON.stringify({ text, fileName: file?.name })),
+        );
 
         let fileEnvelope: Uint8Array | undefined;
         let fileCipher: Uint8Array | undefined;
@@ -120,12 +125,18 @@ export class Anonymous {
             // Keep both: the envelope is a header without which nobody opens the
             // ciphertext - not even a member of the Group.
             fileEnvelope = await sealer.envelope;
-            log("sender", `sealed ${file.name}: ${file.size} B plain → ${fileCipher.length} B cipher`);
+            log(
+                "sender",
+                `sealed ${file.name}: ${file.size} B plain → ${fileCipher.length} B cipher`,
+            );
         }
 
         store.put({ id: submissionId, note, fileEnvelope, fileCipher, at: Date.now() });
         this.hint("sent - and we cannot read it back, only the team can");
-        log("sender", `sent ${submissionId.slice(0, 8)}… straight into the store; the Bridge saw nothing`);
+        log(
+            "sender",
+            `sent ${submissionId.slice(0, 8)}… straight into the store; the Bridge saw nothing`,
+        );
         return submissionId;
     }
 }

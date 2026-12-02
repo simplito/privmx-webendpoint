@@ -858,8 +858,8 @@ export interface SpaceState {
     publicMeta: Uint8Array;
     /**
      * Encrypted under the Space's key and signed by its writer, whom your
-     * UserVerifier vouches for. Any recipient holding the key may have written
-     * it, not only a manager.
+     * UserVerifier vouches for. Only managers write it (PrivMX Bridge enforces
+     * this); the signature proves only that a holder of the Space's key wrote it.
      */
     privateMeta: Uint8Array;
     publicMetaVersion: number;

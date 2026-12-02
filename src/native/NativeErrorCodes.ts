@@ -427,8 +427,8 @@ export const GroupErrorCode = {
      */
     SPACE_STATEMENT_INVALID: 0xf000622a,
     /**
-     * The Bridge's error 0x622C (Server scope): Space keys are rotated too often. The error's data carries
-     * `retryAt`, when a rotation is accepted again.
+     * The Bridge's error 0x622C (Server scope): Space keys are rotated too often. Wait and rotate again
+     * later.
      */
     SPACE_ROTATION_RATE_LIMIT: 0xf000622c,
     /**

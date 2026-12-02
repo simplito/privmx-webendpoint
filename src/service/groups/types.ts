@@ -46,7 +46,11 @@ export type Subject = Location;
 /** A path under a subject: at least one segment, checked at runtime. */
 export type Place = readonly PathSegment[];
 
-/** A Group named by its subject, with the user who created it. */
+/**
+ * A Group named by its subject, with the user who created it. Naming it reads the Group's public key, which
+ * the caller sees as its member, or as any user of the Context when the Group was created with
+ * `visibleTo: "context"` (the default is `"members"`); otherwise the call that names it fails.
+ */
 export interface GroupBySubject {
     subject: Subject;
     /**

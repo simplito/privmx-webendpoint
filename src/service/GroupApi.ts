@@ -240,14 +240,8 @@ function fromNativeDetails(native: NativeDecryptResult["details"]): GroupErrorDe
  *     new Uint8Array(),
  * );
  *
- * // `groupPubKey` + `keyVersion` are what a container verifies the grant against.
- * const group = await groups.getGroup(groupId);
- * const grant = {
- *     groupId,
- *     role: "user",
- *     groupPubKey: group.groupPubKey,
- *     groupEpoch: group.keyVersion,
- * };
+ * // Reads the Group, verified, and copies its current key into the grant.
+ * const grant = await groups.grantFor(groupId);
  *
  * const threadId = await threads.createThread(
  *     contextId, [alice], [alice], publicMeta, privateMeta, undefined, [grant],
@@ -291,12 +285,14 @@ function fromNativeDetails(native: NativeDecryptResult["details"]): GroupErrorDe
  * // Nothing else is required. The next sendMessage re-keys the Thread on the
  * // way through. To re-key on the spot instead:
  * const thread = await threads.getThread(threadId);
- * const g = await groups.getGroup(groupId);                   // current epoch key
  * // `thread.users` holds ids, while rotate*Keys re-wraps to public keys -
  * // resolve them from `connection.listContextUsers` or your own roster.
+ * const known = await connection.listContextUsers(contextId, { skip: 0, limit: 100, sortOrder: "asc" });
+ * const withKeys = (ids: string[]) =>
+ *     known.readItems.filter((u) => ids.includes(u.user.userId)).map((u) => u.user);
  * await threads.rotateThreadKeys(
  *     threadId, withKeys(thread.users), withKeys(thread.managers), thread.version, false,
- *     [{ groupId, role: "user", groupPubKey: g.groupPubKey, groupEpoch: g.keyVersion }],
+ *     [await groups.grantFor(groupId)],                       // current epoch key
  * );
  * ```
  *
@@ -1250,7 +1246,10 @@ export class GroupApi extends BaseApi {
             sharedWith: info.sharedWith,
         };
         if (info.author) {
-            result.author = { ...info.author, role: info.author.role === "manager" ? "manager" : "user" };
+            result.author = {
+                ...info.author,
+                role: info.author.role === "manager" ? "manager" : "user",
+            };
         }
         if (info.sender) result.sender = info.sender;
         if (info.via) {
@@ -1267,7 +1266,11 @@ export class GroupApi extends BaseApi {
             } else {
                 // A file in a Space: the core reports SpaceOrigin.authorAccess in the same field.
                 result.authorAccess =
-                    info.senderMembership === "yes" ? true : info.senderMembership === "no" ? false : null;
+                    info.senderMembership === "yes"
+                        ? true
+                        : info.senderMembership === "no"
+                          ? false
+                          : null;
             }
         }
         return result;
@@ -1558,14 +1561,29 @@ export class GroupApi extends BaseApi {
         ]);
     }
 
+    /**
+     * The ID a Space created with `idSeed` has, computed locally with no request. It says nothing about whether
+     * that Space exists or who created it: read it with {@link getSpace} and check `createdBy`.
+     */
     async deriveSpaceId(contextId: string, idSeed: Uint8Array): Promise<string> {
         return this.native.deriveSpaceId(this.servicePtr, [contextId, idSeed]);
     }
 
+    /**
+     * Reads the Space from PrivMX Bridge, always fresh, and verifies it against its signed history from the
+     * creation: recipients, key version and `createdBy` come from that history, not from the Bridge.
+     * @throws {NativeError} `GroupErrorCode.SPACE_DOES_NOT_EXIST` when there is no such Space (or it was deleted),
+     *   and an integrity error when its history does not verify
+     */
     async getSpace(spaceId: string): Promise<SpaceState> {
         return fromNativeSpaceState(await this.native.getSpace(this.servicePtr, [spaceId]));
     }
 
+    /**
+     * The Spaces of the Context you are a recipient of, each verified like {@link getSpace}; one that does not
+     * verify fails the whole call. A Space this process changed, created or deleted while the page was in
+     * flight is left out, so `readItems` may be shorter than the page.
+     */
     async listSpaces(contextId: string, pagingQuery: PagingQuery): Promise<PagingList<SpaceState>> {
         const page = await this.native.listSpaces(this.servicePtr, [contextId, pagingQuery]);
         return {
@@ -1637,7 +1655,8 @@ export class GroupApi extends BaseApi {
      * bad rungs (the Bridge keeps no more) blocks the prune, not the rotation.
      *
      * @throws {NativeError} `GroupErrorCode.SPACE_RECIPIENT_UNAVAILABLE` when the caller cannot see a recipient Group's key,
-     *   and `GroupErrorCode.SPACE_ROTATION_RATE_LIMIT` (its data says `retryAt`) when the Space's key was rotated too often
+     *   and `GroupErrorCode.SPACE_ROTATION_RATE_LIMIT` when the Space's key was rotated too often:
+     *   wait and retry later
      */
     async rotateSpaceKey(spaceId: string): Promise<number> {
         return this.native.rotateSpaceKey(this.servicePtr, [spaceId]);
@@ -1672,7 +1691,11 @@ export class GroupApi extends BaseApi {
      * @param {number} version the current `privateMetaVersion`
      * @returns {Promise<void>} resolves once it is written
      */
-    async updateSpacePrivateMeta(spaceId: string, meta: Uint8Array, version: number): Promise<void> {
+    async updateSpacePrivateMeta(
+        spaceId: string,
+        meta: Uint8Array,
+        version: number,
+    ): Promise<void> {
         return this.native.updateSpacePrivateMeta(this.servicePtr, [spaceId, meta, version]);
     }
 
@@ -1683,9 +1706,9 @@ export class GroupApi extends BaseApi {
      * epoch moved to its current key; a reader checks that key against what it
      * can verify of the Group (refusing one shown wrong), and takes one it
      * cannot verify (a Group hidden from that reader) as the recipient signed it.
-     * A known gap the owner accepted: with a lying Bridge, a member of the Space
-     * could so show such a reader a made-up key for that Group, and a made-up
-     * list of recipients signed with it.
+     * So a dishonest PrivMX Bridge, together with a recipient of the Space,
+     * can show such a reader a made-up key for a Group hidden from that reader,
+     * and a made-up list of recipients signed with it.
      *
      * Every writer must see each recipient Group's current key: otherwise the
      * write throws `GroupErrorCode.SPACE_RECIPIENT_UNAVAILABLE`, even under a
@@ -1833,9 +1856,15 @@ export class GroupApi extends BaseApi {
      * or through a recipient Group, shown by that Group's key - and each entry
      * gives what it changed: added, removed and refreshed recipients.
      */
-    async getSpaceLog(spaceId: string, pagingQuery: PagingQuery): Promise<PagingList<SpaceLogEntry>> {
+    async getSpaceLog(
+        spaceId: string,
+        pagingQuery: PagingQuery,
+    ): Promise<PagingList<SpaceLogEntry>> {
         const page = await this.native.getSpaceLog(this.servicePtr, [spaceId, pagingQuery]);
-        return { totalAvailable: page.totalAvailable, readItems: page.readItems.map(fromNativeSpaceLogEntry) };
+        return {
+            totalAvailable: page.totalAvailable,
+            readItems: page.readItems.map(fromNativeSpaceLogEntry),
+        };
     }
 
     /**

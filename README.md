@@ -8,8 +8,8 @@
 [![module](https://img.shields.io/badge/module-ESM-f7df1e.svg)](#packaging)
 [![license](https://img.shields.io/badge/license-PrivMX%20Free-blue.svg)](#license)
 
-**[Getting Started](https://docs.privmx.dev/docs/latest/js/introduction)** ·
-**[API Reference](https://docs.privmx.dev/docs/latest/reference/webendpoint/api-reference/connection)** ·
+**[Getting Started](https://docs.privmx.dev/docs/latest/start/installation?lang=js)** ·
+**[API Reference](https://docs.privmx.dev/docs/latest/reference/webendpoint/core/connection)** ·
 **[PrivMX Bridge docs](https://docs.privmx.dev/docs/latest/start/privmx-bridge)**
 
 This SDK connects your browser app to a **PrivMX Bridge**. Your app encrypts and
@@ -168,7 +168,7 @@ explains what it does.
 
 ## Before you start
 
-Three things have to be in place.
+Four things have to be in place.
 
 **1. Cross-origin isolation.** The core uses `SharedArrayBuffer`, which browsers
 only allow on an isolated page. Serve these two headers:
@@ -237,7 +237,7 @@ await connection.setUserVerifier({
 
 `setPinStore` throws once a Group API exists, so keep this order.
 
-The rest of this README assumes `connection` is that client and `me` is
+The rest of this README assumes `connection` is that Connection and `me` is
 `{ userId, pubKey }`.
 
 ---
@@ -317,7 +317,7 @@ one call. Three things follow from a removal:
 
 Removal cost grows with the *logarithm* of the Group size, so Groups of a few
 thousand people are fine. For which key versions stay readable and for whom, see
-the [API reference](https://docs.privmx.dev/docs/latest/reference/webendpoint/api-reference/connection).
+the [API reference](https://docs.privmx.dev/docs/latest/reference/webendpoint/core/connection).
 
 **Roles, rules, and a member whose key changed.** A role is not a key, so
 changing one moves nothing anybody reads with:
@@ -674,15 +674,27 @@ Never "open it, and create it if it is not there". That is how a Group someone
 else made under your subject gets used.
 
 A Group you are not in is named with its creator too, wherever something is
-wrapped for it or written to it:
+wrapped for it or written to it. Naming a Group by its subject reads its public
+key, which a non-member sees only when the Group was created with
+`{ visibleTo: "context" }` (the default, `"members"`, hides it), so create every
+Group that non-members name that way:
 
 ```ts
+// Billing, named by chat members who are not in it.
+const billing = await client.create(
+    ["chat-app", "billing"],
+    [{ user: me, role: "manager" }],
+    { visibleTo: "context" },
+);
+const billingOwnerId = billing.createdBy;
+
 // One note, also readable by billing.
 await chat.encrypt(["note", id(noteId)], strToUint8("Invoice sent"), {
     alsoFor: [{ subject: ["chat-app", "billing"], createdBy: billingOwnerId }],
 });
 
 // A writer that is not a member: it can write, and read nothing back.
+// The chat Group has to be visible to the Context for this, and for billing's read below.
 const outsider = await client.openAsOutsider({
     subject: ["chat-app", "chat", id(chatRow.chatId)],
     createdBy: chatRow.createdBy,
@@ -700,7 +712,8 @@ const shared = await client.decryptShared(
     sealedNote,
     { expectedAuthor: row.authorId },
 );
-if (!shared.senderIsMember) throw new Error("the sender is not confirmed as a member");   // false, or null
+if (!shared.senderIsMember) throw new Error("the sender is not confirmed as a member");
+// false here: decryptShared refuses a Group you cannot see, so null comes only from a Group hidden meanwhile
 ```
 
 Files go through the Group as streams, and members hear about new data through
@@ -720,11 +733,17 @@ const stop = await chat.onSignal("presence", (signal) => {
 
 `alsoFor` wraps a value's key once per reader, for every value. When the same
 Groups read the same records all the time, a **Space** wraps one key for them
-once, and writing a value wraps nothing.
+once, and writing a value wraps nothing. Create each team with
+`{ visibleTo: "context" }`: whoever names a team by its subject without being
+in it (here, sales naming support) has to see its public key.
 
 ```ts
+const sales = await client.create(["crm", "team", id(salesId)], [{ user: me, role: "manager" }], {
+    visibleTo: "context",
+});
+// Support, created by its lead the same way, on the lead's device.
 const space = await client.createSpace(["crm", "project", id(projectId)], [
-    { subject: ["crm", "team", id(salesId)], createdBy: me.userId, role: "manager" },
+    { subject: ["crm", "team", id(salesId)], createdBy: sales.createdBy, role: "manager" },
     { subject: ["crm", "team", id(supportId)], createdBy: supportLeadId, role: "user" },
 ]);
 const sealedNote = await space.encrypt(["note", id(noteId)], strToUint8("Call the client"));
@@ -1100,7 +1119,7 @@ all, see [senders with no account](#5-senders-with-no-account).
 code use the methods on `StoreApi`, `InboxApi` and `GroupApi`. Those stream,
 take an `AbortSignal`, and close their own handles.
 
-See the [API reference](https://docs.privmx.dev/docs/latest/reference/webendpoint/api-reference/connection)
+See the [API reference](https://docs.privmx.dev/docs/latest/reference/webendpoint/core/connection)
 for the full surface; every method carries inline docs (hover in your IDE).
 
 ---
@@ -1125,13 +1144,15 @@ for await (const event of queue) {         // ends when queue.emitBreakEvent() f
 }
 ```
 
-(`queue.waitEvent()` is still there if you'd rather drive the loop yourself.)
+(`queue.waitEvent()` is still there if you would rather drive the loop yourself.)
 
 For a higher-level option, every connection exposes a **single event manager**
 (`connection.getEventManager()`) that runs the loop and dispatches to **typed**
 callbacks for you. Subscribe to events from any container: Threads, Stores, Inboxes,
-KVDBs, custom events, user/Context membership and connection-state - through the
-one `subscribe()` call, mixing containers freely:
+KVDBs, Streams, Groups, custom events, user/Context membership and connection-state - through the
+one `subscribe()` call, mixing containers freely. Use only one of the two: a
+`GroupClient` (`onChange`, `onSignal`) runs the event manager, and a second reader
+of the raw queue loses events to it.
 
 ```ts
 import {
@@ -1163,7 +1184,7 @@ await events.unsubscribe(ids);
 
 Build each entry with the typed `create*Subscription` helper for the container you
 want (`createThreadSubscription`, `createStoreSubscription`,
-`createInboxSubscription`, `createKvdbSubscription`, `createGroupSubscription`,
+`createInboxSubscription`, `createKvdbSubscription`, `createStreamSubscription`, `createGroupSubscription`,
 `createGroupCustomEventSubscription`, `createEventSubscription`,
 `createUserEventSubscription`, `createConnectionSubscription`). `PrivmxClient`
 exposes the same single `getEventManager()` - see the [example](example/vite) and

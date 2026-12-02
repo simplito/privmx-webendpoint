@@ -293,7 +293,12 @@ export class GroupClient {
 
     // ── Spaces ──
 
-    /** Creates the Space of an entity. Call it once; store `space.createdBy` and open with it. */
+    /**
+     * Creates the Space of an entity. Call it once; store `space.createdBy` and open with it.
+     *
+     * A recipient Group named by its subject is looked up by its public key: you must be its member, or it
+     * was created with `visibleTo: "context"` (the default is `"members"`); otherwise the call fails.
+     */
     async createSpace(
         subject: Subject,
         recipients: ClientSpaceRecipient[],
@@ -377,6 +382,11 @@ export class GroupClient {
      * For an account that is not in the Group: a writer that signs as the
      * caller. The Group is named with its creator - anyone who knows a subject
      * can make a Group under it first, and you would write to theirs.
+     *
+     * The Group is looked up by its public key, which a non-member sees only
+     * when the Group was created with `visibleTo: "context"` (the default is
+     * `"members"`); otherwise the call fails. The same holds for every Group
+     * named by its subject in `alsoFor`.
      */
     async openAsOutsider(group: GroupBySubject): Promise<GroupOutsider> {
         return new GroupOutsider(this.core, await this.core.groupOfSubject(group), group.subject);
@@ -402,8 +412,13 @@ export class GroupClient {
      * of its own gets no anonymous writer here: use
      * `GroupApi.encryptAnonymously` with its ID and key.
      *
-     * @param subject the subject of the Group the key belongs to; a key of
-     *   another Group fails with `ENVELOPE_WRONG_GROUP`
+     * It compares only `key.groupId` with the Group of `subject`, so it refuses
+     * a key copied from another Group. It does not check `key.pubKey` or
+     * `key.creator`: whoever writes the link chooses the key it carries, so
+     * that link must reach the sender over a channel the team controls.
+     *
+     * @param subject the subject of the Group the key belongs to; a key whose
+     *   `groupId` is of another Group fails with `ENVELOPE_WRONG_GROUP`
      * @param key the key the Group published, from {@link publicKeyOf}
      */
     async anonymousWriter(subject: Subject, key: GroupPublicKey): Promise<GroupOutsider> {
@@ -435,6 +450,10 @@ export class GroupClient {
      * created it, checked against its signed history. The value sits at
      * `author.subject + place` and must say it was written in that Group;
      * `senderIsMember` in the result is then about that Group.
+     *
+     * The author's Group is looked up by its public key: you must be its
+     * member, or it was created with `visibleTo: "context"` (the default is
+     * `"members"`); otherwise the call fails before anything is read.
      */
     async decryptShared(
         author: GroupBySubject,
@@ -451,7 +470,7 @@ export class GroupClient {
         );
     }
 
-    /** {@link decryptShared} for a file. */
+    /** {@link decryptShared} for a file. The author's Group must be visible to you, as there. */
     async openSharedFile(
         author: GroupBySubject,
         place: Place,

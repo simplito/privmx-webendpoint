@@ -82,7 +82,10 @@ export class Peer {
     /** Index writes are serialised: begin/add/commit share one SQLite handle. */
     private indexOps: Promise<void> = Promise.resolve();
 
-    private messages = new Map<string, { author: string; text: string; ts: number; locked: boolean }>();
+    private messages = new Map<
+        string,
+        { author: string; text: string; ts: number; locked: boolean }
+    >();
     private hits: Set<string> | null = null;
     private subscribed = false;
 
@@ -148,13 +151,18 @@ export class Peer {
             localStorage.setItem(storageKey, privateKey);
         }
         const pubKey = await crypto.derivePublicKey(privateKey);
-        const { bridgeUrl, solutionId, contextId } = await registerUser({ userId: this.userId, pubKey });
+        const { bridgeUrl, solutionId, contextId } = await registerUser({
+            userId: this.userId,
+            pubKey,
+        });
 
         this.contextId = contextId;
         this.me = { userId: this.userId, pubKey };
         this.connection = await Endpoint.connect(privateKey, solutionId, bridgeUrl);
         // Before any Group API: what this device verified about each Group survives a reload.
         await this.connection.setPinStore(new IndexedDbPinStore(`group-chat-pins-${this.userId}`));
+        // Group checks trust the user verifier: with no server of our own, trust each user's first key.
+        await this.connection.useKeyContinuity();
         this.groups = await this.connection.createGroupClient(this.contextId);
         this.threadApi = await Endpoint.createThreadApi(this.connection);
         this.searchApi = await Endpoint.createSearchApi(this.connection);
@@ -174,7 +182,10 @@ export class Peer {
         // the public key that id had at the time. A user who lost their key must skip it.
         const room = rooms.find((t) => t.statusCode === 0);
         if (rooms.length && !room) {
-            log(this.userId, `${rooms.length} room(s) found but none decryptable with this key - starting over`);
+            log(
+                this.userId,
+                `${rooms.length} room(s) found but none decryptable with this key - starting over`,
+            );
         }
         if (!room) {
             this.setStatus("no access to the room", "warn");
@@ -186,7 +197,9 @@ export class Peer {
         // The Thread says which room this is; the room says which Group. The Group's ID follows from the
         // room's subject, and opening checks its creator. Then the Thread must be granted to that very Group:
         // a Thread granted to somebody else's Group is refused.
-        this.room = await this.groups.open(roomSubject(json(room.publicMeta).roomId), { createdBy: ROOM_CREATOR });
+        this.room = await this.groups.open(roomSubject(json(room.publicMeta).roomId), {
+            createdBy: ROOM_CREATOR,
+        });
         if (!room.groups.some((grant) => grant.groupId === this.room!.groupId)) {
             this.setStatus("the room's Thread is not granted to the room's Group", "warn");
             this.setEnabled(false);
@@ -203,10 +216,14 @@ export class Peer {
         // The Group starts with its creator only; Bob is added later, on camera.
         // The room's ID is made at random right before its Group: nobody knew it before the Group existed.
         const roomId = crypto.randomUUID();
-        this.room = await this.groups.create(["group-chat", "room", id(roomId)], [{ user: this.me, role: "manager" }], {
-            publicMeta: enc(JSON.stringify({ room: ROOM })),
-            privateMeta: enc(JSON.stringify({ name: "Chat members" })),
-        });
+        this.room = await this.groups.create(
+            ["group-chat", "room", id(roomId)],
+            [{ user: this.me, role: "manager" }],
+            {
+                publicMeta: enc(JSON.stringify({ room: ROOM })),
+                privateMeta: enc(JSON.stringify({ name: "Chat members" })),
+            },
+        );
         this.groupId = this.room.groupId;
         const group = await this.room.state();
         log(this.userId, `created group ${this.groupId} (epoch ${group.keyVersion})`);
@@ -237,7 +254,10 @@ export class Peer {
             policy,
             [groupGrant(group, "user")],
         );
-        log(this.userId, `created index ${this.indexId} and thread ${this.threadId}, both granted to the group`);
+        log(
+            this.userId,
+            `created index ${this.indexId} and thread ${this.threadId}, both granted to the group`,
+        );
         await this.enterRoom();
     }
 
@@ -341,7 +361,10 @@ export class Peer {
             }
             await this.searchApi.addDocument(this.indexHandle, messageId, text);
         });
-        this.txTimer = setTimeout(guard(() => this.flushIndex()), COMMIT_DEBOUNCE_MS);
+        this.txTimer = setTimeout(
+            guard(() => this.flushIndex()),
+            COMMIT_DEBOUNCE_MS,
+        );
         return added;
     }
 

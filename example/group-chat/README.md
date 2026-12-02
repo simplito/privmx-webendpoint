@@ -54,8 +54,9 @@ shows why: `re-added bob - epoch stays 2`. Adding a member never advances the
 epoch, so Bob is handed the *current* epoch key - the same one Alice's messages
 were encrypted with after the rotation. Removal cuts a member off from that
 point on; it does not make later content unreadable to them if they are ever
-let back in. If your application needs a returning member to be blind to that
-window, call rotateThreadKeys and rotateSearchIndexKeys after re-adding them.
+let back in. That window cannot be hidden from a re-added member: re-adding
+already handed them the current key, and a Group gives every newcomer its
+history.
 
 ## Notes on the code
 

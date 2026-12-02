@@ -149,7 +149,7 @@ export class Space<P = Place> {
     }
 
     // ── recipients: managers only ──
-    /** One wrap of the current key each; they read the earlier versions down the key ladder. */
+    /** One wrap of the current key each; they read the earlier versions down the key ladder. A Group named by its subject must be visible to you (its member, or created with `visibleTo: "context"`). */
     async addRecipients(recipients: ClientSpaceRecipient[]): Promise<void> {
         return this.core.api.addSpaceRecipients(
             this.spaceId,

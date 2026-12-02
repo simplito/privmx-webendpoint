@@ -404,7 +404,7 @@ export class Connection extends BaseApi {
 
     /**
      * Returns the single {@link EventManager} for this connection. Subscribe to
-     * events of any module (Threads, Stores, Inboxes, KVDBs, custom events, user
+     * events of any module (Threads, Stores, Inboxes, KVDBs, Streams, Groups, custom events, user
      * and connection-state) through it - build entries with the typed
      * `create*Subscription` helpers and mix modules freely in one `subscribe()`.
      *
@@ -431,6 +431,8 @@ export class Connection extends BaseApi {
                             return this.getKvdbApi();
                         case "group":
                             return this.getGroupApi();
+                        case "stream":
+                            return this.getStreamApi();
                         case "groupCustom":
                             // Same GroupApi, but the query is built from a channel name
                             // instead of a GroupEventType - hence its own module.
@@ -540,7 +542,9 @@ export class Connection extends BaseApi {
      */
     async setPinStore(store: PinStore): Promise<void> {
         if (this.hasApi("groups")) {
-            throw new Error("setPinStore after the GroupApi was made: call it right after connecting");
+            throw new Error(
+                "setPinStore after the GroupApi was made: call it right after connecting",
+            );
         }
         return this.native.setPinStore(this.servicePtr, store);
     }

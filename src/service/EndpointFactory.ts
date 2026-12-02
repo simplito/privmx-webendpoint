@@ -322,6 +322,7 @@ export class EndpointFactory {
      *   every call)
      */
     static async getEventQueue(): Promise<EventQueue> {
+        await this.ensureSetup();
         return this.globalContainer.resolve<EventQueue>(T.EventQueue);
     }
 
@@ -361,6 +362,7 @@ export class EndpointFactory {
      * @returns {CryptoApi} the CryptoApi singleton (same instance on every call)
      */
     static async createCryptoApi(): Promise<CryptoApi> {
+        await this.ensureSetup();
         return this.globalContainer.resolve<CryptoApi>(T.CryptoApi);
     }
 

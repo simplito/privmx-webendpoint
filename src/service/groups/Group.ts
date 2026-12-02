@@ -82,6 +82,11 @@ export class Group<P = Place> {
     }
 
     // ── values ──
+    /**
+     * Seals `data` at `place` for the Group, signed as you, a member. Only the same `place` opens it.
+     * @param opts.alsoFor further readers: other Groups or single users. For each, a Group named by its subject (`{ subject, createdBy }`) is looked up by its public key, which the caller sees only as its member or when that Group was created with `visibleTo: "context"` (the default is `"members"`); otherwise the call fails
+     * @returns the envelope
+     */
     async encrypt(
         place: P,
         data: Uint8Array,
@@ -94,7 +99,7 @@ export class Group<P = Place> {
             await this.core.alsoFor(opts.alsoFor),
         );
     }
-    /** Reads a member's envelope written at `place`. `opts.expectedAuthor` is required (or `ANY_AUTHOR`); another author fails with `ENVELOPE_UNVERIFIED_AUTHOR`. */
+    /** Reads a member's envelope written at `place`. `opts.expectedAuthor` is required (or `ANY_AUTHOR`); another author fails with `ENVELOPE_WRONG_AUTHOR`, and a signing key the user verifier refuses with `ENVELOPE_UNVERIFIED_AUTHOR`. */
     async decrypt(
         place: P,
         envelope: Uint8Array,
@@ -129,7 +134,7 @@ export class Group<P = Place> {
     }
 
     // ── files, as streams ──
-    /** A sealer to pipe a file through, at once: `file.stream().pipeThrough(group.encryptFile(place))`. */
+    /** A sealer to pipe a file through, at once: `file.stream().pipeThrough(group.encryptFile(place))`. `opts.alsoFor` as in {@link encrypt}. */
     encryptFile(place: P, opts: { alsoFor?: ClientRecipient[] } = {}): GroupFileSealer {
         const location = this.at(place);
         const api = this.core.api;
@@ -201,6 +206,11 @@ export class Group<P = Place> {
     }
 
     // ── membership ──
+    /**
+     * Adds members, each with their public key and role. The epoch does not move: grants and published keys
+     * stay valid, and the newcomers read what was written before they arrived. Needs `addMembers`
+     * (and `changeRoles` to add a manager).
+     */
     add(members: GroupMemberToAdd[]): Promise<void> {
         return this.core.api.addGroupMembers(this.groupId, members);
     }

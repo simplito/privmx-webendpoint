@@ -44,7 +44,12 @@ const json = (b: Uint8Array): any => {
 const place = {
     form: (submissionId: string): Place => ["submission", id(submissionId), "form"],
     file: (submissionId: string): Place => ["submission", id(submissionId), "file"],
-    reply: (submissionId: string, replyId: string): Place => ["submission", id(submissionId), "reply", id(replyId)],
+    reply: (submissionId: string, replyId: string): Place => [
+        "submission",
+        id(submissionId),
+        "reply",
+        id(replyId),
+    ],
 };
 
 /**
@@ -153,7 +158,11 @@ export class Member {
         this.me = { userId: this.userId, pubKey };
         this.connection = await Endpoint.connect(privateKey, solutionId, bridgeUrl);
         // Before any Group API: what this device verified about each Group survives a reload.
-        await this.connection.setPinStore(new IndexedDbPinStore(`secure-intake-pins-${this.userId}`));
+        await this.connection.setPinStore(
+            new IndexedDbPinStore(`secure-intake-pins-${this.userId}`),
+        );
+        // Group checks trust the user verifier: with no server of our own, trust each user's first key.
+        await this.connection.useKeyContinuity();
         this.groups = await this.connection.createGroupClient(contextId);
 
         this.setStatus("connected", "warn");
@@ -174,7 +183,8 @@ export class Member {
         } catch (e) {
             // Only "nobody created it yet" leads to create. Anything else, such as
             // GROUP_WRONG_CREATOR (someone took the subject), is an error to show.
-            if (!(e instanceof NativeError) || e.code !== GroupErrorCode.GROUP_DOES_NOT_EXIST) throw e;
+            if (!(e instanceof NativeError) || e.code !== GroupErrorCode.GROUP_DOES_NOT_EXIST)
+                throw e;
             log(this.userId, "no intake Group of ours yet");
             this.setStatus("no Group to receive for", "warn");
             return false;
@@ -219,7 +229,10 @@ export class Member {
 
     /** The key to hand out, verified to be the key of the Group we created under this subject. */
     async refreshLink(): Promise<void> {
-        const key = await this.groups.publicKeyOf({ subject: this.subject, createdBy: this.userId });
+        const key = await this.groups.publicKeyOf({
+            subject: this.subject,
+            createdBy: this.userId,
+        });
         this.link = { contextId: this.contextId, subject: this.subject, key };
         this.emit();
     }
@@ -242,17 +255,29 @@ export class Member {
      */
     async open(itemId: string, force = false): Promise<Opened | undefined> {
         const item = store.get(itemId);
-        if (!item || !this.group || (this.opened.has(itemId) && !force)) return this.opened.get(itemId);
+        if (!item || !this.group || (this.opened.has(itemId) && !force))
+            return this.opened.get(itemId);
         let result: Opened;
         try {
             if (item.parent) {
                 if (!item.author) throw new Error("a reply with no author named next to it");
-                const reply = await this.group.decrypt(place.reply(item.parent, item.id), item.note, {
-                    expectedAuthor: item.author,
-                });
-                result = { text: json(reply.data).text ?? "", anonymous: false, author: reply.author.userId };
+                const reply = await this.group.decrypt(
+                    place.reply(item.parent, item.id),
+                    item.note,
+                    {
+                        expectedAuthor: item.author,
+                    },
+                );
+                result = {
+                    text: json(reply.data).text ?? "",
+                    anonymous: false,
+                    author: reply.author.userId,
+                };
             } else {
-                const submission = await this.group.decryptAnonymous(place.form(item.id), item.note);
+                const submission = await this.group.decryptAnonymous(
+                    place.form(item.id),
+                    item.note,
+                );
                 const body = json(submission.data);
                 result = {
                     text: body.text ?? "",
@@ -263,7 +288,6 @@ export class Member {
                 };
             }
         } catch (e) {
-            // splitting any line this message is rendered into.
             result = { text: "", anonymous: false, author: "", error: (e as Error).message };
         }
         this.opened.set(itemId, result);
@@ -275,7 +299,10 @@ export class Member {
     async comment(parent: string, text: string): Promise<void> {
         if (!this.group) throw new Error("no Group yet");
         const replyId = store.newId();
-        const note = await this.group.encrypt(place.reply(parent, replyId), enc(JSON.stringify({ text })));
+        const note = await this.group.encrypt(
+            place.reply(parent, replyId),
+            enc(JSON.stringify({ text })),
+        );
         // The store keeps who wrote it, as your server would; the reader holds
         // the envelope to that name with `expectedAuthor`.
         store.put({ id: replyId, note, parent, author: this.userId, at: Date.now() });
@@ -292,18 +319,27 @@ export class Member {
     async readSlice(itemId: string, from: number, length: number): Promise<SliceRead> {
         const item = store.get(itemId);
         if (!this.group) throw new Error("no Group yet");
-        if (!item?.fileEnvelope || !item.fileCipher) throw new Error("this submission carries no file");
+        if (!item?.fileEnvelope || !item.fileCipher)
+            throw new Error("this submission carries no file");
         const total = item.fileCipher.length;
 
-        const reader = await this.group.openAnonymousFile(place.file(itemId), item.fileEnvelope, { from, length });
+        const reader = await this.group.openAnonymousFile(place.file(itemId), item.fileEnvelope, {
+            from,
+            length,
+        });
         // The whole saving is here: one ranged fetch, exactly what the reader asked for.
         const { offset, length: cipherLength = READ_BLOCK } = reader.cipherRange;
         const block = store.range(itemId, offset, cipherLength);
-        const plain = await new Response(new Blob([block as BlobPart]).stream().pipeThrough(reader.stream)).arrayBuffer();
+        const plain = await new Response(
+            new Blob([block as BlobPart]).stream().pipeThrough(reader.stream),
+        ).arrayBuffer();
 
         // Seeking gives up the truncation guarantee, so `complete` is false here.
         const info = await reader.info;
-        log(this.userId, `read ${length} B at ${from}: skipped ${offset} B of ciphertext, fetched ${block.length} of ${total} B`);
+        log(
+            this.userId,
+            `read ${length} B at ${from}: skipped ${offset} B of ciphertext, fetched ${block.length} of ${total} B`,
+        );
         return {
             text: dec(new Uint8Array(plain)),
             from,
@@ -320,7 +356,8 @@ export class Member {
     async readWhole(itemId: string): Promise<{ blob: Blob; name: string; complete: boolean }> {
         const item = store.get(itemId);
         if (!this.group) throw new Error("no Group yet");
-        if (!item?.fileEnvelope || !item.fileCipher) throw new Error("this submission carries no file");
+        if (!item?.fileEnvelope || !item.fileCipher)
+            throw new Error("this submission carries no file");
         const reader = await this.group.openAnonymousFile(place.file(itemId), item.fileEnvelope);
 
         // Ranged pulls out of the store, straight through the decryptor: the
