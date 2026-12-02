@@ -26,6 +26,7 @@ limitations under the License.
 #include <privmx/endpoint/kvdb/varinterface/KvdbApiVarInterface.hpp>
 #include <privmx/endpoint/lock/varinterface/LockApiVarInterface.hpp>
 #include <privmx/endpoint/search/varinterface/SearchApiVarInterface.hpp>
+#include <privmx/endpoint/store/cache/GlobalCache.hpp>
 #include <privmx/endpoint/store/varinterface/StoreApiVarInterface.hpp>
 #include <privmx/endpoint/thread/varinterface/ThreadApiVarInterface.hpp>
 
@@ -42,6 +43,14 @@ limitations under the License.
 using namespace privmx::endpoint;
 using namespace privmx::webendpoint;
 using namespace privmx::webendpoint::api;
+
+namespace {
+// The WASM heap is fixed (-sINITIAL_MEMORY 248 MiB, no growth), and the core's default chunk cache
+// limit (512 MiB) is larger than all of it: reading enough Store or Search Index data ran the module
+// out of memory before the cache evicted anything. Runs at module load, before any connect().
+// ponytail: fixed size; make it a setup() option when someone needs more (or a persistent tier).
+const bool chunkCacheLimited = (store::GlobalCache::setChunksCacheMaxBytes(32 * 1024 * 1024), true);
+} // namespace
 
 using EventQueueVar = privmx::endpoint::core::EventQueueVarInterface;
 using ConnectionVar = privmx::endpoint::core::ConnectionVarInterface;
