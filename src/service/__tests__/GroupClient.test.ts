@@ -150,6 +150,7 @@ describe("GroupClient: opening", () => {
         expect(chat.groupId).toBe(idOf("group", CHAT));
         expect(api.getGroup).toHaveBeenCalledWith(idOf("group", CHAT));
         expect(await codeOf(groups.open(CHAT, { createdBy: "mallory" }))).toBe(GroupErrorCode.GROUP_WRONG_CREATOR);
+        await expect(groups.open(CHAT, { createdBy: "mallory" })).rejects.toThrow("the Group was created by alice (GROUP_WRONG_CREATOR)");
         // The verified state is enough: the log is not replayed.
         expect(api.getGroupLog).not.toHaveBeenCalled();
         // A state that did not verify says nothing about its creator.
@@ -473,6 +474,16 @@ describe("Group: values at subject + place", () => {
         ]);
         await off();
         expect(events.unsubscribe).toHaveBeenCalledWith(["s1", "s2"]);
+    });
+
+    it("onChange reports a deletion with changeKind \"deleted\", like a Space", async () => {
+        const { group, events } = await chat();
+        const seen: unknown[] = [];
+        await group.onChange((event) => seen.push(event.data.changeKind));
+        const [update, del] = events.subscribe.mock.lastCall![0];
+        update.callbacks[0]({ type: "groupUpdated", data: { groupId: group.groupId, changeKind: "memberAdded" } });
+        del.callbacks[0]({ type: "groupDeleted", data: { groupId: group.groupId, contextId: CTX } });
+        expect(seen).toEqual(["memberAdded", "deleted"]);
     });
 
     it("onSignal delivers only signals that opened, with the verified key and the claimed user apart", async () => {

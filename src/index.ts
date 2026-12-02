@@ -113,6 +113,7 @@ export type {
     CreateOptions,
     RulesPreset,
     GroupSignal,
+    GroupChange,
 } from "./service/groups/types.js";
 /** The verified state of a Group, as `group.state()` returns it (the same as `Types.Group`). */
 export type { Group as GroupState, GroupChangeKind, SpaceChangeKind, SpaceState } from "./Types.js";

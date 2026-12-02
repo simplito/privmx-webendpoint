@@ -104,7 +104,7 @@ export class Anonymous {
         if (file) {
             // One pipeline: the file is read, sealed and collected without ever
             // holding the plaintext twice, and progress is just another stage.
-            const sealer = await this.writer.encryptFile(at("file"));
+            const sealer = this.writer.encryptFile(at("file"));
             fileCipher = new Uint8Array(
                 await new Response(
                     file

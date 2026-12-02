@@ -15,7 +15,7 @@ import { join, Core } from "./internal.js";
 
 /**
  * A Group as seen by someone who is not in it: they can write to it and read
- * nothing, not even what they wrote. From {@link GroupClient.openForWriting}
+ * nothing, not even what they wrote. From {@link GroupClient.openAsOutsider}
  * (signed as the caller) or {@link GroupClient.anonymousWriter} (unsigned, from
  * a published key, with no request to the Bridge).
  */

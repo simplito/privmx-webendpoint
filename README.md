@@ -29,19 +29,24 @@ This README walks through both, in that order.
 ### Quick look
 
 ```ts
-import { Endpoint, id, setupAuto } from "@simplito/privmx-webendpoint";
+import { Endpoint, IndexedDbPinStore, id, setupAuto } from "@simplito/privmx-webendpoint";
 
 await setupAuto();                                   // load the WASM core
-const conn   = await Endpoint.connect(privateKey, solutionId, bridgeUrl);
-const groups = await conn.getGroupApi();
+const conn = await Endpoint.connect(privateKey, solutionId, bridgeUrl);
+await conn.setPinStore(new IndexedDbPinStore());     // before any Group API
 
-const groupId = await groups.createGroup(contextId, [alice, bob], [alice], publicMeta, privateMeta);
+// A Group is named by the thing it serves: here, one note of your app.
+const groups = await conn.createGroupClient(contextId);
+const note   = await groups.create(["my-app", "note", id(noteId)], [
+    { user: alice, role: "manager" },
+    { user: bob, role: "user" },
+]);
+// Store note.createdBy with your record: every device opens the Group with it.
 
 // A Group can encrypt on its own. No container needed. The envelope is bound to
 // where the value lives in your data, and a read says whose writing it expects.
-const place  = ["my-app", "note", id(noteId)] as const;
-const sealed = await groups.encrypt(groupId, place, new TextEncoder().encode("ship it"));
-const opened = await groups.decrypt(groupId, place, sealed, { expectedAuthor: "alice" });
+const sealed = await note.encrypt(["body"], new TextEncoder().encode("ship it"));
+const opened = await note.decrypt(["body"], sealed, { expectedAuthor: "alice" });
 ```
 
 **You need** a browser page with cross-origin isolation (see
@@ -63,6 +68,7 @@ SDK runs in browsers only.
   - [4. Files of any size](#4-files-of-any-size)
   - [5. Senders with no account](#5-senders-with-no-account)
   - [6. Live notifications](#6-live-notifications)
+  - [7. Groups by the entity they serve](#7-groups-by-the-entity-they-serve)
 - [What's included](#whats-included)
 - [Search over encrypted data](#search-over-encrypted-data)
 - [Live audio and video](#live-audio-and-video)
@@ -213,6 +219,24 @@ const connection = await Endpoint.connect(privateKey, solutionId, bridgeUrl);
 > inside the page so the examples need no server process, and it says so at the
 > top of the file.
 
+**4. Right after connecting, before any Group API.** Set the pin store, and
+decide who vouches for your users' keys: your server (`setUserVerifier`) or the
+user on first contact (`useKeyContinuity`). Every Group check that names a user
+(`createdBy`, `expectedAuthor`, `immutableMembers`) trusts this answer; without
+one, PrivMX Bridge decides which key belongs to which user.
+
+```ts
+import { IndexedDbPinStore } from "@simplito/privmx-webendpoint";
+
+await connection.setPinStore(new IndexedDbPinStore());
+await connection.setUserVerifier({
+    verify: async (requests) => askYourServer(requests),   // one boolean per request
+});
+// or, with no server of your own: await connection.useKeyContinuity();
+```
+
+`setPinStore` throws once a Group API exists, so keep this order.
+
 The rest of this README assumes `connection` is that client and `me` is
 `{ userId, pubKey }`.
 
@@ -228,6 +252,10 @@ jobs. You give it access to containers, and you encrypt data for it directly.
 Read this section even if you already know which container you want.
 Everything in the next one takes a Group.
 
+Sections 1 to 6 use `GroupApi`, the low layer, which names a Group by its ID.
+In an app, name Groups by the thing they serve instead, with `GroupClient`:
+start with [7. Groups by the entity they serve](#7-groups-by-the-entity-they-serve).
+
 ### 1. Make a Group
 
 ```ts
@@ -242,6 +270,7 @@ const groupId = await groups.createGroup(
 );
 
 const group = await groups.getGroup(groupId);
+if (group.statusCode !== 0) throw new Error("the Group did not verify");   // the roster would be the Bridge's word
 console.log(group.keyVersion, group.users, group.managers); // 1, ["bob"], ["alice"]
 ```
 
@@ -661,6 +690,32 @@ const outsider = await client.openAsOutsider({
 await outsider.encrypt(["lab", id(noteId)], strToUint8("CRP 3.1"));
 ```
 
+Billing reads the note it got through `alsoFor` with `decryptShared`, naming the
+author's Group with its creator, as everywhere else:
+
+```ts
+const shared = await client.decryptShared(
+    { subject: ["chat-app", "chat", id(chatRow.chatId)], createdBy: chatRow.createdBy },
+    ["note", id(noteId)],
+    sealedNote,
+    { expectedAuthor: row.authorId },
+);
+if (!shared.senderIsMember) throw new Error("the sender is not confirmed as a member");   // false, or null
+```
+
+Files go through the Group as streams, and members hear about new data through
+signals, which arrive only when they opened and verified:
+
+```ts
+const sealer = chat.encryptFile(["scan", id(scanId)]);    // a sealer at once
+await file.stream().pipeThrough(sealer).pipeTo(myBucket.upload(scanId));
+await myDb.scans.insert({ scanId, envelope: await sealer.envelope });
+
+const stop = await chat.onSignal("presence", (signal) => {
+    showPresence(signal.senderPubKey, signal.data);   // claimedUserId is the Bridge's word: map the key yourself
+});
+```
+
 #### One key for several Groups
 
 `alsoFor` wraps a value's key once per reader, for every value. When the same
@@ -733,14 +788,7 @@ Every container takes the same optional last argument: a list of
 import { strToUint8 } from "@simplito/privmx-webendpoint";
 
 const threads = await connection.getThreadApi();
-const group   = await groups.getGroup(groupId);
-
-const grant = {
-    groupId,
-    role: "user",                                    // or "manager" of this container
-    groupPubKey: group.groupPubKey,
-    groupEpoch: group.keyVersion,
-};
+const grant   = await groups.grantFor(groupId, "user");   // or "manager" of this container; refuses an unverified Group
 
 const threadId = await threads.createThread(
     contextId, [alice], [alice], publicMeta, privateMeta, undefined, [grant],
@@ -1208,8 +1256,10 @@ on an API after disconnect throws.
   than buffering whole files in memory on top of it.
 - **Compression:** the `.wasm` is ~6.7 MB; serve it gzip/brotli (brotli ≈ −70%).
 - **Errors:** treat `NativeError` as your typed failure channel (see above).
-- **Groups:** call `connection.setPinStore(new IndexedDbPinStore())` right after
-  connecting, so what was verified survives a reload.
+- **Groups:** right after connecting, call `connection.setPinStore(new IndexedDbPinStore())`,
+  so what was verified survives a reload, and `connection.setUserVerifier(...)` (or
+  `useKeyContinuity()`), so user IDs in Group checks are bound to the right keys.
+  See [Before you start](#before-you-start).
 
 ---
 

@@ -5,6 +5,7 @@
  */
 import {
     Endpoint,
+    IndexedDbPinStore,
     Types,
     createThreadSubscription,
     deserializeObject,
@@ -23,6 +24,11 @@ import { guard, log } from "./log";
 
 /** publicMeta tag that identifies this demo's room. */
 const ROOM = "privmx-group-chat-demo";
+/**
+ * Who runs the room. A real app reads the creator from its own record of the room (stored from
+ * `group.createdBy` when the Group was made); in this two-person demo, Alice always makes it.
+ */
+const ROOM_CREATOR = "alice";
 const PAGE = { skip: 0, limit: 100, sortOrder: "desc" } as const;
 /** Where the room lives in this app's data. Its Group is the Group of this subject. */
 const roomSubject = (roomId: string) => ["group-chat", "room", id(roomId)] as const;
@@ -147,6 +153,8 @@ export class Peer {
         this.contextId = contextId;
         this.me = { userId: this.userId, pubKey };
         this.connection = await Endpoint.connect(privateKey, solutionId, bridgeUrl);
+        // Before any Group API: what this device verified about each Group survives a reload.
+        await this.connection.setPinStore(new IndexedDbPinStore(`group-chat-pins-${this.userId}`));
         this.groups = await this.connection.createGroupClient(this.contextId);
         this.threadApi = await Endpoint.createThreadApi(this.connection);
         this.searchApi = await Endpoint.createSearchApi(this.connection);
@@ -176,8 +184,14 @@ export class Peer {
         this.threadId = room.threadId;
         this.indexId = json(room.publicMeta).indexId;
         // The Thread says which room this is; the room says which Group. The Group's ID follows from the
-        // room's subject and its creator is checked, so a Thread granted to somebody else's Group is refused.
-        this.room = await this.groups.open(roomSubject(json(room.publicMeta).roomId), { createdBy: "alice" });
+        // room's subject, and opening checks its creator. Then the Thread must be granted to that very Group:
+        // a Thread granted to somebody else's Group is refused.
+        this.room = await this.groups.open(roomSubject(json(room.publicMeta).roomId), { createdBy: ROOM_CREATOR });
+        if (!room.groups.some((grant) => grant.groupId === this.room!.groupId)) {
+            this.setStatus("the room's Thread is not granted to the room's Group", "warn");
+            this.setEnabled(false);
+            return false;
+        }
         this.groupId = this.room.groupId;
         await this.enterRoom();
         log(this.userId, `joined room ${this.threadId}`);

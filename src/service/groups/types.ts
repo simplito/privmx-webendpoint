@@ -10,7 +10,13 @@ limitations under the License.
 */
 
 // Types the Group client takes and returns.
-import { type GroupRules, type GroupRulesUpdate, type UserWithPubKey } from "../../Types.js";
+import {
+    type GroupChangedEventData,
+    type GroupDeletedEventData,
+    type GroupRules,
+    type GroupRulesUpdate,
+    type UserWithPubKey,
+} from "../../Types.js";
 import type { Location, PathSegment } from "../groupPaths.js";
 import type { Group } from "./Group.js";
 
@@ -25,6 +31,14 @@ export interface GroupSignal {
     /** The sender's user ID as PrivMX Bridge reported it. NOT authenticated: never show it as the sender on its own. */
     claimedUserId: string;
 }
+
+/**
+ * What {@link Group.onChange} delivers: a change of the Group, or its deletion with `changeKind: "deleted"`,
+ * so one `switch (event.data.changeKind)` covers both, as for a Space.
+ */
+export type GroupChange =
+    | GroupChangedEventData
+    | (GroupDeletedEventData & { changeKind: "deleted" });
 
 /** The path of the entity a Group or Space serves. */
 export type Subject = Location;

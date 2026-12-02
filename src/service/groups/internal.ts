@@ -13,7 +13,7 @@ limitations under the License.
 import type { EventManager } from "../../events/EventManager.js";
 import type { GroupApi } from "../GroupApi.js";
 import { NO_LOCATION, type Location, type LocationOrNone } from "../groupPaths.js";
-import { CoreErrorCode, GroupErrorCode } from "../../native/NativeErrorCodes.js";
+import { GroupErrorCode } from "../../native/NativeErrorCodes.js";
 import {
     type Group as GroupState,
     type GroupRules,
@@ -31,21 +31,12 @@ import type {
     CreateOptions,
 } from "./types.js";
 
-/** The constant name of a code, e.g. `GROUP_HISTORY_FORK`, or its hex value. */
-export function errorName(code: number): string {
-    for (const table of [GroupErrorCode, CoreErrorCode] as Record<string, number>[]) {
-        const name = Object.keys(table).find((key) => table[key] === code);
-        if (name) return name;
-    }
-    return `0x${(code >>> 0).toString(16)}`;
-}
-
 /** Throws when the core could not verify the Group: its roster and rules would be the Bridge's word alone. */
 export function verified(state: GroupState): GroupState {
     if (state.statusCode !== 0) {
         throw new GroupClientError(
             state.statusCode,
-            `the Group did not verify (${errorName(state.statusCode)}); its roster and rules are not shown`,
+            "the Group did not verify; its roster and rules are not shown",
         );
     }
     return state;

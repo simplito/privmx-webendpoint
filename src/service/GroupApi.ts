@@ -1646,6 +1646,7 @@ export class GroupApi extends BaseApi {
     /**
      * Public metadata is the Bridge's word: it is neither encrypted nor
      * signed, so a reader cannot tell who wrote it.
+     * Only managers of the Space change it.
      *
      * A compare-and-swap on `version`: when the Space moved, it fails with
      * `GroupErrorCode.SPACE_VERSION_MISMATCH`; read the Space again and retry.
@@ -1660,8 +1661,8 @@ export class GroupApi extends BaseApi {
     }
 
     /**
-     * Any recipient holding the Space's key may write it, not only its
-     * managers; it is signed by its writer.
+     * Only managers of the Space change it (PrivMX Bridge refuses anyone
+     * else); it is sealed under the Space's key and signed by its writer.
      *
      * A compare-and-swap on `version`: when the Space moved, it fails with
      * `GroupErrorCode.SPACE_VERSION_MISMATCH`; read the Space again and retry.

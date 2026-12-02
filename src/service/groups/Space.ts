@@ -188,7 +188,7 @@ export class Space<P = Place> {
         return () => events.unsubscribe(ids);
     }
     /**
-     * The Bridge's word, unsigned. `SPACE_VERSION_MISMATCH` when the Space moved: read `state()` and retry.
+     * Managers only. The Bridge's word, unsigned. `SPACE_VERSION_MISMATCH` when the Space moved: read `state()` and retry.
      * @param {Uint8Array} meta at most 64 KiB of content
      * @param {number} version the version it replaces
      * @returns {Promise<void>} resolves once it is written
@@ -197,7 +197,8 @@ export class Space<P = Place> {
         return this.core.api.updateSpacePublicMeta(this.spaceId, meta, version);
     }
     /**
-     * Any recipient holding the key may write it (signed by them). `SPACE_VERSION_MISMATCH` when the Space moved: read `state()` and retry.
+     * Managers only (PrivMX Bridge refuses anyone else); sealed under the Space's key and signed by the writer.
+     * `SPACE_VERSION_MISMATCH` when the Space moved: read `state()` and retry.
      * @param {Uint8Array} meta at most 64 KiB of content
      * @param {number} version the version it replaces
      * @returns {Promise<void>} resolves once it is written

@@ -37,11 +37,9 @@ import {
     type GroupRulesUpdate,
     type PagingList,
     type PagingQuery,
-    type GroupChangedEventData,
     type GroupCustomEventData,
-    type GroupDeletedEventData,
 } from "../../Types.js";
-import type { GroupSignal, Subject, Place, ClientRecipient } from "./types.js";
+import type { GroupChange, GroupSignal, Subject, Place, ClientRecipient } from "./types.js";
 import { verified, join, resumedAt, closeOnError, Core } from "./internal.js";
 import { SequenceEncryptor } from "./SequenceEncryptor.js";
 import { SequenceDecryptor } from "./SequenceDecryptor.js";
@@ -261,13 +259,13 @@ export class Group<P = Place> {
         return this.core.api.sendCustomEvent(this.groupId, channel, data, users);
     }
     /**
-     * Calls back when this Group changes or is deleted. A deleted Group's event has no `changeKind`.
+     * Calls back when this Group changes or is deleted (`event.data.changeKind` is then `"deleted"`).
      * The event is a hint from the Bridge; read the Group again with `state()`, which verifies it.
      *
      * @returns a function that ends the subscription
      */
     async onChange(
-        callback: (event: GenericEvent<GroupChangedEventData | GroupDeletedEventData>) => void,
+        callback: (event: GenericEvent<GroupChange>) => void,
     ): Promise<() => Promise<void>> {
         const events = await this.core.eventManager();
         const selector = GroupEventSelectorType.GROUP_ID;
@@ -282,7 +280,10 @@ export class Group<P = Place> {
                 type: GroupEventType.GROUP_DELETE,
                 selector,
                 id: this.groupId,
-                callbacks: [callback],
+                callbacks: [
+                    (event) =>
+                        callback({ ...event, data: { ...event.data, changeKind: "deleted" } }),
+                ],
             }),
         ]);
         return () => events.unsubscribe(ids);

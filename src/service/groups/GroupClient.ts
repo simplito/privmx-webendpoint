@@ -10,30 +10,6 @@ limitations under the License.
 */
 
 import type { EventManager } from "../../events/EventManager.js";
-/**
- * Groups and Spaces named by the entity of your app they serve.
- *
- * Everything here is built on the public methods of {@link GroupApi} and adds
- * no cryptography. A Group is addressed by its **subject** - the path of the
- * entity it belongs to, `["chat-app", "chat", id(chatId)]` - and every value is
- * bound to `subject + place`. The Group's ID follows from the subject, so
- * nothing your server stores decides which Group a device encrypts for.
- *
- * Whoever knows a subject before its Group exists can create that Group first.
- * So every way to open a Group checks something:
- *
- * - `create` + `open(subject, { createdBy })` - the Group of an entity. `create`
- *   gives you `group.createdBy` to store with your record; `open` refuses a
- *   Group someone else created (`GROUP_WRONG_CREATOR`), and `create` refuses a
- *   subject that already has one (`GROUP_ALREADY_EXISTS`).
- * - `createImmutable` + `open(subject, { immutableMembers })` - a subject you
- *   chose and a roster frozen for good; opening checks that the Group holds
- *   exactly the users you expect.
- * - `createUnbound` + `openUnbound` - no entity at all. The ID is trusted.
- *
- * Never "open it, and create it if it is not there": that is how a Group
- * someone else made under your subject gets used.
- */
 import type { GroupApi, SharedDecryptOptions } from "../GroupApi.js";
 import { type FileRange, type GroupFileReader } from "../fileStreams.js";
 import { type LocationOrNone } from "../groupPaths.js";
@@ -73,7 +49,31 @@ import { Group } from "./Group.js";
 import { GroupOutsider } from "./GroupOutsider.js";
 import { Space } from "./Space.js";
 
-/** The Groups and Spaces of one Context, addressed by subject. From `connection.createGroupClient(contextId)`. */
+/**
+ * The Groups and Spaces of one Context, addressed by subject. From
+ * `connection.createGroupClient(contextId)`.
+ *
+ * Everything here is built on the public methods of {@link GroupApi} and adds
+ * no cryptography. A Group is addressed by its **subject** - the path of the
+ * entity it belongs to, `["chat-app", "chat", id(chatId)]` - and every value is
+ * bound to `subject + place`. The Group's ID follows from the subject, so
+ * nothing your server stores decides which Group a device encrypts for.
+ *
+ * Whoever knows a subject before its Group exists can create that Group first.
+ * So every way to open a Group checks something:
+ *
+ * - `create` + `open(subject, { createdBy })` - the Group of an entity. `create`
+ *   gives you `group.createdBy` to store with your record; `open` refuses a
+ *   Group someone else created (`GROUP_WRONG_CREATOR`), and `create` refuses a
+ *   subject that already has one (`GROUP_ALREADY_EXISTS`).
+ * - `createImmutable` + `open(subject, { immutableMembers })` - a subject you
+ *   chose and a roster frozen for good; opening checks that the Group holds
+ *   exactly the users you expect.
+ * - `createUnbound` + `openUnbound` - no entity at all. The ID is trusted.
+ *
+ * Never "open it, and create it if it is not there": that is how a Group
+ * someone else made under your subject gets used.
+ */
 export class GroupClient {
     private readonly core: Core;
 

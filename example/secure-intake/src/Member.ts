@@ -7,6 +7,7 @@
 import {
     Endpoint,
     GroupErrorCode,
+    IndexedDbPinStore,
     NativeError,
     Types,
     deserializeObject,
@@ -151,6 +152,8 @@ export class Member {
         this.contextId = contextId;
         this.me = { userId: this.userId, pubKey };
         this.connection = await Endpoint.connect(privateKey, solutionId, bridgeUrl);
+        // Before any Group API: what this device verified about each Group survives a reload.
+        await this.connection.setPinStore(new IndexedDbPinStore(`secure-intake-pins-${this.userId}`));
         this.groups = await this.connection.createGroupClient(contextId);
 
         this.setStatus("connected", "warn");
