@@ -33,6 +33,7 @@ limitations under the License.
 #include "AsyncEngine.hpp"
 #include "CustomPinStoreInterface.hpp"
 #include "CustomUserVerifierInterface.hpp"
+#include "JsChunkCache.hpp"
 #include "Macros.hpp"
 #include "Mapper.hpp"
 #include "WebRtcInterfaceImpl.hpp"
@@ -48,7 +49,7 @@ namespace {
 // The WASM heap is fixed (-sINITIAL_MEMORY 248 MiB, no growth), and the core's default chunk cache
 // limit (512 MiB) is larger than all of it: reading enough Store or Search Index data ran the module
 // out of memory before the cache evicted anything. Runs at module load, before any connect().
-// ponytail: fixed size; make it a setup() option when someone needs more (or a persistent tier).
+// The default; EndpointFactory.setup({ memoryCacheBytes, chunkCache }) overrides it (Endpoint_setChunkCache).
 const bool chunkCacheLimited = (store::GlobalCache::setChunksCacheMaxBytes(32 * 1024 * 1024), true);
 } // namespace
 
@@ -144,6 +145,22 @@ void Connection_setPinStore(int taskId, int connectionPtr, int interfaceBindId) 
         ((ConnectionVar*)connectionPtr)
             ->getApi()
             .setPinStore(std::make_shared<CustomPinStoreInterface>(interfaceBindId));
+    });
+}
+
+// The runtime-wide chunk cache. Takes effect only before the first connection (the core freezes it on
+// first use). interfaceBindId < 0: memory only; memoryBytes 0 turns the cache off.
+void Endpoint_setChunkCache(int taskId, int interfaceBindId, int memoryBytes) {
+    AsyncEngine::getInstance()->postWorkerTask(taskId, [interfaceBindId, memoryBytes] {
+        const auto bytes = static_cast<size_t>(memoryBytes);
+        if (interfaceBindId >= 0) {
+            store::GlobalCache::setChunksCache(std::make_shared<TieredChunkCache>(
+                store::GlobalCache::createMemoryCache(bytes), std::make_shared<JsChunkCache>(interfaceBindId)));
+        } else if (bytes == 0) {
+            store::GlobalCache::setChunksCacheEnabled(false);
+        } else {
+            store::GlobalCache::setChunksCacheMaxBytes(bytes);
+        }
     });
 }
 

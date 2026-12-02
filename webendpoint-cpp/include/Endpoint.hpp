@@ -48,6 +48,7 @@ API_FUNCTION_HEADER(Connection, useKeyContinuity)
 void Connection_newUserVerifierInterface(int taskId, int connectionPtr, int interfaceBindId);
 void Connection_deleteUserVerifierInterface(int taskId, int ptr);
 void Connection_setPinStore(int taskId, int connectionPtr, int interfaceBindId);
+void Endpoint_setChunkCache(int taskId, int interfaceBindId, int memoryBytes);
 emscripten::val callVerifierOnJS(emscripten::val& name, emscripten::val& params);
 
 void GroupApi_newGroupApi(int taskId, int connectionPtr);
