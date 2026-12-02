@@ -27,8 +27,12 @@ export type Id = Uint8Array & { readonly __brand: "Id" };
  */
 export type PathSegment = string | Id;
 
-/** A full path in your app's data; the first segment is your app's name. */
-export type Location = readonly [app: string, ...segments: PathSegment[]];
+/**
+ * A full path in your app's data; the first segment is your app's name.
+ * A plain array, so a path kept in a variable or returned by a helper type-checks;
+ * an empty path or segment is refused at runtime.
+ */
+export type Location = readonly PathSegment[];
 
 /**
  * Passed where a location goes, to write a value that is bound to no spot in

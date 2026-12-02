@@ -75,8 +75,8 @@ import {
 
 /** The path of the entity a Group or Space serves. */
 export type Subject = Location;
-/** A path under a subject: at least one segment. */
-export type Place = readonly [PathSegment, ...PathSegment[]];
+/** A path under a subject: at least one segment, checked at runtime. */
+export type Place = readonly PathSegment[];
 
 /**
  * A check of this layer that failed. `code` is a `GroupErrorCode`, as on the
