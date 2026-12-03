@@ -22,7 +22,7 @@
   <text x="70" y="118" class="s">One isolated environment for your app</text>
 
   <!-- Context -->
-  <rect x="70" y="146" width="1020" height="584" rx="14" fill="#00182e" stroke="#afc7d5" stroke-width="1.5" stroke-dasharray="8 6"/>
+  <rect x="70" y="146" width="1020" height="584" rx="14" fill="#00182e" stroke="#afc7d5" stroke-opacity="0.35" stroke-width="1.5"/>
   <text x="100" y="192" class="h">Context</text>
   <text x="100" y="222" class="s">Users and the data they share</text>
 
@@ -57,7 +57,7 @@
   <text x="610" y="468" class="s" text-anchor="middle">One key for all members</text>
 
   <!-- Space -->
-  <rect x="460" y="610" width="330" height="96" rx="12" fill="#f59e0b" fill-opacity="0.04" stroke="#f59e0b" stroke-width="1.5" stroke-dasharray="6 5"/>
+  <rect x="460" y="610" width="330" height="96" rx="12" fill="#f59e0b" fill-opacity="0.04" stroke="#f59e0b" stroke-width="1.5"/>
   <text x="488" y="650" class="m" style="fill:#f59e0b">Space</text>
   <text x="488" y="682" class="s">One key for several Groups</text>
   <path d="M610 564 V602" fill="none" stroke="#f59e0b" stroke-width="2" marker-end="url(#aa)"/>
@@ -65,14 +65,14 @@
   <!-- Containers -->
   <text x="830" y="276" class="m">Containers</text>
   <text x="830" y="302" class="s">Optional, ready to use</text>
-  <rect x="830" y="322" width="230" height="384" rx="12" fill="#0094e0" fill-opacity="0.06" stroke="#0094e0" stroke-width="1.5" stroke-dasharray="6 5"/>
+  <rect x="830" y="322" width="230" height="384" rx="12" fill="#0094e0" fill-opacity="0.06" stroke="#0094e0" stroke-width="1.5"/>
   <text x="856" y="366" class="m">Thread</text>
   <text x="856" y="414" class="m">Store</text>
   <text x="856" y="462" class="m">Inbox</text>
   <text x="856" y="510" class="m">KVDB</text>
   <text x="856" y="558" class="m">Search Index</text>
   <text x="856" y="606" class="m">Stream Room</text>
-  <path d="M760 400 H822" fill="none" stroke="#0094e0" stroke-width="2" stroke-dasharray="6 5" marker-end="url(#ab)"/>
+  <path d="M760 400 H822" fill="none" stroke="#0094e0" stroke-width="2" marker-end="url(#ab)"/>
   <text x="764" y="388" class="tag" style="fill:#0094e0">access</text>
 
   <!-- Your storage -->
