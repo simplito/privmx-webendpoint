@@ -276,13 +276,13 @@ test.describe("StreamTest", () => {
                     await api.createSubscriberStream(roomId, streamsWithDataTracks);
                     api.addRemoteStreamListener({
                         streamRoomId: roomId,
-                        onRemoteData: (data, statusCode) => {
+                        onRemoteData: (data, error) => {
                             const msg = new TextDecoder().decode(data);
-                            if (msg === testMessage && statusCode === 0) {
+                            if (msg === testMessage && error === null) {
                                 // @ts-ignore
                                 window.notifyMessageReceived();
-                            } else if (statusCode > 0) {
-                                throw new Error("non-zero statusCode on decrypt");
+                            } else if (error !== null) {
+                                throw new Error(`decrypt failed: ${error.what}`);
                             }
                         },
                     });
@@ -312,13 +312,13 @@ test.describe("StreamTest", () => {
                     await api.createSubscriberStream(roomId, streamsWithDataTracks);
                     api.addRemoteStreamListener({
                         streamRoomId: roomId,
-                        onRemoteData: (data, statusCode) => {
+                        onRemoteData: (data, error) => {
                             const msg = new TextDecoder().decode(data);
-                            if (msg === testMessage && statusCode === 0) {
+                            if (msg === testMessage && error === null) {
                                 // @ts-ignore
                                 window.notifyMessageReceived();
-                            } else if (statusCode > 0) {
-                                throw new Error("non-zero statusCode on decrypt");
+                            } else if (error !== null) {
+                                throw new Error(`decrypt failed: ${error.what}`);
                             }
                         },
                     });

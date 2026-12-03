@@ -68,10 +68,10 @@ test.describe("KvdbUsingGroupsTest", () => {
 
                 return {
                     groupId: group1.groupId,
-                    groupStatusCode: group1.statusCode,
+                    groupError: group1.error,
                     groupPubKey: group1.groupPubKey,
                     kvdbId,
-                    statusCode: kvdb.statusCode,
+                    error: kvdb.error,
                     publicMeta: gk.dec(kvdb.publicMeta),
                     groups: kvdb.groups,
                 };
@@ -79,10 +79,10 @@ test.describe("KvdbUsingGroupsTest", () => {
             argsFor(backend, users),
         );
 
-        expect(result.groupStatusCode).toEqual(0);
+        expect(result.groupError).toBeNull();
         expect(result.groupPubKey).not.toEqual("");
         expect(result.kvdbId).toBeTruthy();
-        expect(result.statusCode).toEqual(0);
+        expect(result.error).toBeNull();
         expect(result.publicMeta).toEqual("public_meta");
         expect(result.groups).toEqual([{ groupId: result.groupId, role: "user" }]);
     });
@@ -126,14 +126,14 @@ test.describe("KvdbUsingGroupsTest", () => {
                 return {
                     group1: group1.groupId,
                     group2: group2.groupId,
-                    statusCode: kvdb.statusCode,
+                    error: kvdb.error,
                     groups: kvdb.groups,
                 };
             },
             argsFor(backend, users),
         );
 
-        expect(result.statusCode).toEqual(0);
+        expect(result.error).toBeNull();
         expect(result.groups).toHaveLength(2);
         expect(result.groups).toEqual(
             expect.arrayContaining([
@@ -161,13 +161,13 @@ test.describe("KvdbUsingGroupsTest", () => {
                     gk.enc("no_groups_private"),
                 );
                 const kvdb = await kvdbApi.getKvdb(kvdbId);
-                return { kvdbId, statusCode: kvdb.statusCode, groups: kvdb.groups };
+                return { kvdbId, error: kvdb.error, groups: kvdb.groups };
             },
             argsFor(backend, users),
         );
 
         expect(result.kvdbId).toBeTruthy();
-        expect(result.statusCode).toEqual(0);
+        expect(result.error).toBeNull();
         expect(result.groups).toEqual([]);
     });
 
@@ -215,7 +215,7 @@ test.describe("KvdbUsingGroupsTest", () => {
                 return {
                     groupId: group1.groupId,
                     createdGroups: created.groups,
-                    statusCode: updated.statusCode,
+                    error: updated.error,
                     publicMeta: gk.dec(updated.publicMeta),
                     groups: updated.groups,
                 };
@@ -224,7 +224,7 @@ test.describe("KvdbUsingGroupsTest", () => {
         );
 
         expect(result.createdGroups).toEqual([]);
-        expect(result.statusCode).toEqual(0);
+        expect(result.error).toBeNull();
         expect(result.publicMeta).toEqual("after_group");
         expect(result.groups).toEqual([{ groupId: result.groupId, role: "user" }]);
     });
@@ -296,16 +296,16 @@ test.describe("KvdbUsingGroupsTest", () => {
                 return {
                     createdGroups: created.groups,
                     before: {
-                        statusCode: beforeRemoval.statusCode,
+                        error: beforeRemoval.error,
                         privateMeta: gk.dec(beforeRemoval.privateMeta),
                     },
                     updated: {
-                        statusCode: updated.statusCode,
+                        error: updated.error,
                         publicMeta: gk.dec(updated.publicMeta),
                         groups: updated.groups,
                     },
                     after: {
-                        statusCode: afterRemoval.statusCode,
+                        error: afterRemoval.error,
                         privateMeta: gk.dec(afterRemoval.privateMeta),
                     },
                 };
@@ -314,12 +314,12 @@ test.describe("KvdbUsingGroupsTest", () => {
         );
 
         expect(result.createdGroups).toHaveLength(1);
-        expect(result.before.statusCode).toEqual(0);
+        expect(result.before.error).toBeNull();
         expect(result.before.privateMeta).toEqual("with_group_private");
-        expect(result.updated.statusCode).toEqual(0);
+        expect(result.updated.error).toBeNull();
         expect(result.updated.publicMeta).toEqual("no_group_now");
         expect(result.updated.groups).toEqual([]);
-        expect(result.after.statusCode).not.toEqual(0);
+        expect(result.after.error).not.toBeNull();
         expect(result.after.privateMeta).toEqual("");
     });
 
@@ -417,7 +417,7 @@ test.describe("KvdbUsingGroupsTest", () => {
                 return {
                     groupId: group1.groupId,
                     found: listed !== undefined,
-                    statusCode: listed?.statusCode,
+                    error: listed?.error,
                     groups: listed?.groups,
                 };
             },
@@ -425,7 +425,7 @@ test.describe("KvdbUsingGroupsTest", () => {
         );
 
         expect(result.found).toBe(true);
-        expect(result.statusCode).toEqual(0);
+        expect(result.error).toBeNull();
         expect(result.groups).toEqual([{ groupId: result.groupId, role: "user" }]);
     });
 
@@ -523,7 +523,7 @@ test.describe("KvdbUsingGroupsTest", () => {
                 const entry = await kvdbApi2.getEntry(kvdbId, "entry_key");
 
                 return {
-                    statusCode: entry.statusCode,
+                    error: entry.error,
                     privateMeta: gk.dec(entry.privateMeta),
                     data: gk.dec(entry.data),
                 };
@@ -531,7 +531,7 @@ test.describe("KvdbUsingGroupsTest", () => {
             argsFor(backend, users),
         );
 
-        expect(result.statusCode).toEqual(0);
+        expect(result.error).toBeNull();
         expect(result.privateMeta).toEqual("entry_private");
         expect(result.data).toEqual("entry_data");
     });
@@ -598,7 +598,7 @@ test.describe("KvdbUsingGroupsTest", () => {
 
                 return {
                     totalAvailable: list.totalAvailable,
-                    statusCodes: list.readItems.map((e) => e.statusCode),
+                    errors: list.readItems.map((e) => e.error),
                     privateMetas: list.readItems.map((e) => gk.dec(e.privateMeta)),
                     datas: list.readItems.map((e) => gk.dec(e.data)),
                 };
@@ -607,7 +607,7 @@ test.describe("KvdbUsingGroupsTest", () => {
         );
 
         expect(result.totalAvailable).toEqual(2);
-        expect(result.statusCodes).toEqual([0, 0]);
+        expect(result.errors).toEqual([null, null]);
         expect(result.privateMetas).toEqual(expect.arrayContaining(["priv1", "priv2"]));
         expect(result.datas).toEqual(expect.arrayContaining(["data1", "data2"]));
     });
@@ -657,7 +657,7 @@ test.describe("KvdbUsingGroupsTest", () => {
                     const api = await window.Endpoint.createKvdbApi(conn);
                     const entry = await api.getEntry(kvdbId, "shared_key");
                     return {
-                        statusCode: entry.statusCode,
+                        error: entry.error,
                         privateMeta: gk.dec(entry.privateMeta),
                         data: gk.dec(entry.data),
                     };
@@ -672,7 +672,7 @@ test.describe("KvdbUsingGroupsTest", () => {
         );
 
         for (const seen of [result.user2, result.user3]) {
-            expect(seen.statusCode).toEqual(0);
+            expect(seen.error).toBeNull();
             expect(seen.privateMeta).toEqual("shared_private");
             expect(seen.data).toEqual("shared_data");
         }
@@ -764,15 +764,15 @@ test.describe("KvdbUsingGroupsTest", () => {
 
                 return {
                     before: {
-                        statusCode: beforeRemoval.statusCode,
+                        error: beforeRemoval.error,
                         privateMeta: gk.dec(beforeRemoval.privateMeta),
                     },
                     after: {
-                        statusCode: afterRemoval.statusCode,
+                        error: afterRemoval.error,
                         privateMeta: gk.dec(afterRemoval.privateMeta),
                     },
                     newEntry: {
-                        statusCode: newEntry.statusCode,
+                        error: newEntry.error,
                         privateMeta: gk.dec(newEntry.privateMeta),
                     },
                 };
@@ -780,13 +780,13 @@ test.describe("KvdbUsingGroupsTest", () => {
             argsFor(backend, users),
         );
 
-        expect(result.before.statusCode).toEqual(0);
+        expect(result.before.error).toBeNull();
         expect(result.before.privateMeta).toEqual("secret_private");
         // Historical group key entries stay resolvable for the key versions they covered.
-        expect(result.after.statusCode).toEqual(0);
+        expect(result.after.error).toBeNull();
         expect(result.after.privateMeta).toEqual("secret_private");
         // The key minted by the revocation was never wrapped to the group.
-        expect(result.newEntry.statusCode).not.toEqual(0);
+        expect(result.newEntry.error).not.toBeNull();
         expect(result.newEntry.privateMeta).toEqual("");
     });
 
@@ -858,11 +858,11 @@ test.describe("KvdbUsingGroupsTest", () => {
                 const entryAfter = await kvdbApi3b.getEntry(kvdbId, "entry_key");
 
                 return {
-                    beforeKvdb: kvdbBefore.statusCode,
-                    beforeEntry: entryBefore.statusCode,
-                    afterKvdb: kvdbAfter.statusCode,
+                    beforeKvdb: kvdbBefore.error,
+                    beforeEntry: entryBefore.error,
+                    afterKvdb: kvdbAfter.error,
                     afterEntry: {
-                        statusCode: entryAfter.statusCode,
+                        error: entryAfter.error,
                         privateMeta: gk.dec(entryAfter.privateMeta),
                         data: gk.dec(entryAfter.data),
                     },
@@ -871,10 +871,10 @@ test.describe("KvdbUsingGroupsTest", () => {
             argsFor(backend, users),
         );
 
-        expect(result.beforeKvdb).not.toEqual(0);
-        expect(result.beforeEntry).not.toEqual(0);
-        expect(result.afterKvdb).toEqual(0);
-        expect(result.afterEntry.statusCode).toEqual(0);
+        expect(result.beforeKvdb).not.toBeNull();
+        expect(result.beforeEntry).not.toBeNull();
+        expect(result.afterKvdb).toBeNull();
+        expect(result.afterEntry.error).toBeNull();
         expect(result.afterEntry.privateMeta).toEqual("entry_priv");
         expect(result.afterEntry.data).toEqual("entry_data");
     });
@@ -946,14 +946,14 @@ test.describe("KvdbUsingGroupsTest", () => {
                 const updated = await kvdbApi.getKvdb(kvdbId);
 
                 return {
-                    kvdb: { statusCode: kvdb.statusCode, groups: kvdb.groups.length },
-                    entry: { statusCode: entry.statusCode, data: gk.dec(entry.data) },
+                    kvdb: { error: kvdb.error, groups: kvdb.groups.length },
+                    entry: { error: entry.error, data: gk.dec(entry.data) },
                     list: {
                         totalAvailable: list.totalAvailable,
-                        statusCodes: list.readItems.map((e) => e.statusCode),
+                        errors: list.readItems.map((e) => e.error),
                     },
                     updated: {
-                        statusCode: updated.statusCode,
+                        error: updated.error,
                         privateMeta: gk.dec(updated.privateMeta),
                     },
                 };
@@ -961,13 +961,13 @@ test.describe("KvdbUsingGroupsTest", () => {
             argsFor(backend, users),
         );
 
-        expect(result.kvdb.statusCode).toEqual(0);
+        expect(result.kvdb.error).toBeNull();
         expect(result.kvdb.groups).toEqual(1);
-        expect(result.entry.statusCode).toEqual(0);
+        expect(result.entry.error).toBeNull();
         expect(result.entry.data).toEqual("direct_data");
         expect(result.list.totalAvailable).toEqual(1);
-        expect(result.list.statusCodes).toEqual([0]);
-        expect(result.updated.statusCode).toEqual(0);
+        expect(result.list.errors).toEqual([null]);
+        expect(result.updated.error).toBeNull();
         expect(result.updated.privateMeta).toEqual("direct_updated_private");
     });
 
@@ -1026,9 +1026,9 @@ test.describe("KvdbUsingGroupsTest", () => {
                 const entry = await kvdbApi2.getEntry(kvdbId, "nogroup_key");
 
                 return {
-                    kvdb: { statusCode: kvdb.statusCode, groups: kvdb.groups.length },
+                    kvdb: { error: kvdb.error, groups: kvdb.groups.length },
                     entry: {
-                        statusCode: entry.statusCode,
+                        error: entry.error,
                         privateMeta: gk.dec(entry.privateMeta),
                         data: gk.dec(entry.data),
                     },
@@ -1037,10 +1037,10 @@ test.describe("KvdbUsingGroupsTest", () => {
             argsFor(backend, users),
         );
 
-        expect(result.kvdb.statusCode).toEqual(0);
+        expect(result.kvdb.error).toBeNull();
         // `groups` stays unnarrowed, so user_2 still sees the grant it is not part of.
         expect(result.kvdb.groups).toEqual(1);
-        expect(result.entry.statusCode).toEqual(0);
+        expect(result.entry.error).toBeNull();
         expect(result.entry.privateMeta).toEqual("nogroup_private");
         expect(result.entry.data).toEqual("nogroup_data");
     });
@@ -1102,9 +1102,9 @@ test.describe("KvdbUsingGroupsTest", () => {
                 const entry = await kvdbApi2.getEntry(kvdbId, "twogroups_key");
 
                 return {
-                    kvdb: { statusCode: kvdb.statusCode, groups: kvdb.groups.length },
+                    kvdb: { error: kvdb.error, groups: kvdb.groups.length },
                     entry: {
-                        statusCode: entry.statusCode,
+                        error: entry.error,
                         privateMeta: gk.dec(entry.privateMeta),
                         data: gk.dec(entry.data),
                     },
@@ -1113,9 +1113,9 @@ test.describe("KvdbUsingGroupsTest", () => {
             argsFor(backend, users),
         );
 
-        expect(result.kvdb.statusCode).toEqual(0);
+        expect(result.kvdb.error).toBeNull();
         expect(result.kvdb.groups).toEqual(2);
-        expect(result.entry.statusCode).toEqual(0);
+        expect(result.entry.error).toBeNull();
         expect(result.entry.privateMeta).toEqual("twogroups_private");
         expect(result.entry.data).toEqual("twogroups_data");
     });
@@ -1191,18 +1191,18 @@ test.describe("KvdbUsingGroupsTest", () => {
 
                 return {
                     groupId: granteeGroup.groupId,
-                    beforeStatusCode: before.statusCode,
-                    after: { statusCode: after.statusCode, groups: after.groups },
-                    entry: { statusCode: entry.statusCode, privateMeta: gk.dec(entry.privateMeta) },
+                    beforeError: before.error,
+                    after: { error: after.error, groups: after.groups },
+                    entry: { error: entry.error, privateMeta: gk.dec(entry.privateMeta) },
                 };
             },
             argsFor(backend, users),
         );
 
-        expect(result.beforeStatusCode).toEqual(0);
-        expect(result.after.statusCode).toEqual(0);
+        expect(result.beforeError).toBeNull();
+        expect(result.after.error).toBeNull();
         expect(result.after.groups).toEqual([{ groupId: result.groupId, role: "user" }]);
-        expect(result.entry.statusCode).toEqual(0);
+        expect(result.entry.error).toBeNull();
         expect(result.entry.privateMeta).toEqual("post_rekey_priv");
     });
 
@@ -1269,14 +1269,14 @@ test.describe("KvdbUsingGroupsTest", () => {
                     groupId: group.groupId,
                     groupKeyVersion: group.keyVersion,
                     rotatedKeyVersion: rotatedGroup.keyVersion,
-                    stale: { statusCode: stale.statusCode, staleGroups: stale.staleGroups },
+                    stale: { error: stale.error, staleGroups: stale.staleGroups },
                     fresh: {
-                        statusCode: fresh.statusCode,
+                        error: fresh.error,
                         staleGroups: fresh.staleGroups,
                         groups: fresh.groups.length,
                     },
                     oldEpochEntry: {
-                        statusCode: oldEpochEntry.statusCode,
+                        error: oldEpochEntry.error,
                         privateMeta: gk.dec(oldEpochEntry.privateMeta),
                     },
                 };
@@ -1286,12 +1286,12 @@ test.describe("KvdbUsingGroupsTest", () => {
 
         expect(result.groupKeyVersion).toEqual(1);
         expect(result.rotatedKeyVersion).toEqual(2);
-        expect(result.stale.statusCode).toEqual(0);
+        expect(result.stale.error).toBeNull();
         expect(result.stale.staleGroups).toEqual([result.groupId]);
-        expect(result.fresh.statusCode).toEqual(0);
+        expect(result.fresh.error).toBeNull();
         expect(result.fresh.staleGroups).toEqual([]);
         expect(result.fresh.groups).toEqual(1);
-        expect(result.oldEpochEntry.statusCode).toEqual(0);
+        expect(result.oldEpochEntry.error).toBeNull();
         expect(result.oldEpochEntry.privateMeta).toEqual("old_epoch_priv");
     });
 
@@ -1352,34 +1352,34 @@ test.describe("KvdbUsingGroupsTest", () => {
                 return {
                     groupId: group.groupId,
                     stale: {
-                        statusCode: stale.statusCode,
+                        error: stale.error,
                         staleGroups: stale.staleGroups,
                         version: stale.version,
                         users: stale.users,
                         managers: stale.managers,
                     },
                     rekeyed: {
-                        statusCode: rekeyed.statusCode,
+                        error: rekeyed.error,
                         staleGroups: rekeyed.staleGroups,
                         version: rekeyed.version,
                         users: rekeyed.users,
                         managers: rekeyed.managers,
                     },
-                    entry: { statusCode: entry.statusCode, data: gk.dec(entry.data) },
+                    entry: { error: entry.error, data: gk.dec(entry.data) },
                 };
             },
             argsFor(backend, users),
         );
 
-        expect(result.stale.statusCode).toEqual(0);
+        expect(result.stale.error).toBeNull();
         expect(result.stale.staleGroups).toEqual([result.groupId]);
-        expect(result.rekeyed.statusCode).toEqual(0);
+        expect(result.rekeyed.error).toBeNull();
         expect(result.rekeyed.staleGroups).toEqual([]);
         // Exactly one re-key: a rotation appends one history entry and nothing else wrote.
         expect(result.rekeyed.version).toEqual(result.stale.version + 1);
         expect(result.rekeyed.users).toEqual(result.stale.users);
         expect(result.rekeyed.managers).toEqual(result.stale.managers);
-        expect(result.entry.statusCode).toEqual(0);
+        expect(result.entry.error).toBeNull();
         expect(result.entry.data).toEqual("auto_data");
     });
 });

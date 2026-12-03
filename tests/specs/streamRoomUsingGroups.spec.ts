@@ -70,10 +70,10 @@ test.describe("StreamRoomUsingGroupsTest", () => {
 
                 return {
                     groupId: group1.groupId,
-                    groupStatusCode: group1.statusCode,
+                    groupError: group1.error,
                     groupPubKey: group1.groupPubKey,
                     streamRoomId,
-                    statusCode: room.statusCode,
+                    error: room.error,
                     publicMeta: gk.dec(room.publicMeta),
                     groups: room.groups,
                 };
@@ -81,10 +81,10 @@ test.describe("StreamRoomUsingGroupsTest", () => {
             argsFor(backend, users),
         );
 
-        expect(result.groupStatusCode).toEqual(0);
+        expect(result.groupError).toBeNull();
         expect(result.groupPubKey).not.toEqual("");
         expect(result.streamRoomId).toBeTruthy();
-        expect(result.statusCode).toEqual(0);
+        expect(result.error).toBeNull();
         expect(result.publicMeta).toEqual("public_meta");
         expect(result.groups).toEqual([{ groupId: result.groupId, role: "user" }]);
     });
@@ -129,14 +129,14 @@ test.describe("StreamRoomUsingGroupsTest", () => {
                 return {
                     group1: group1.groupId,
                     group2: group2.groupId,
-                    statusCode: room.statusCode,
+                    error: room.error,
                     groups: room.groups,
                 };
             },
             argsFor(backend, users),
         );
 
-        expect(result.statusCode).toEqual(0);
+        expect(result.error).toBeNull();
         expect(result.groups).toHaveLength(2);
         expect(result.groups).toEqual(
             expect.arrayContaining([
@@ -168,13 +168,13 @@ test.describe("StreamRoomUsingGroupsTest", () => {
                     gk.enc("no_groups_private"),
                 );
                 const room = await streamApi.getStreamRoom(streamRoomId);
-                return { streamRoomId, statusCode: room.statusCode, groups: room.groups };
+                return { streamRoomId, error: room.error, groups: room.groups };
             },
             argsFor(backend, users),
         );
 
         expect(result.streamRoomId).toBeTruthy();
-        expect(result.statusCode).toEqual(0);
+        expect(result.error).toBeNull();
         expect(result.groups).toEqual([]);
     });
 
@@ -222,7 +222,7 @@ test.describe("StreamRoomUsingGroupsTest", () => {
                 return {
                     groupId: group1.groupId,
                     createdGroups: created.groups,
-                    statusCode: updated.statusCode,
+                    error: updated.error,
                     publicMeta: gk.dec(updated.publicMeta),
                     groups: updated.groups,
                 };
@@ -231,7 +231,7 @@ test.describe("StreamRoomUsingGroupsTest", () => {
         );
 
         expect(result.createdGroups).toEqual([]);
-        expect(result.statusCode).toEqual(0);
+        expect(result.error).toBeNull();
         expect(result.publicMeta).toEqual("after_group");
         expect(result.groups).toEqual([{ groupId: result.groupId, role: "user" }]);
     });
@@ -304,16 +304,16 @@ test.describe("StreamRoomUsingGroupsTest", () => {
                 return {
                     createdGroups: created.groups,
                     before: {
-                        statusCode: beforeRemoval.statusCode,
+                        error: beforeRemoval.error,
                         privateMeta: gk.dec(beforeRemoval.privateMeta),
                     },
                     updated: {
-                        statusCode: updated.statusCode,
+                        error: updated.error,
                         publicMeta: gk.dec(updated.publicMeta),
                         groups: updated.groups,
                     },
                     after: {
-                        statusCode: afterRemoval.statusCode,
+                        error: afterRemoval.error,
                         privateMeta: gk.dec(afterRemoval.privateMeta),
                     },
                 };
@@ -322,12 +322,12 @@ test.describe("StreamRoomUsingGroupsTest", () => {
         );
 
         expect(result.createdGroups).toHaveLength(1);
-        expect(result.before.statusCode).toEqual(0);
+        expect(result.before.error).toBeNull();
         expect(result.before.privateMeta).toEqual("with_group_private");
-        expect(result.updated.statusCode).toEqual(0);
+        expect(result.updated.error).toBeNull();
         expect(result.updated.publicMeta).toEqual("no_group_now");
         expect(result.updated.groups).toEqual([]);
-        expect(result.after.statusCode).not.toEqual(0);
+        expect(result.after.error).not.toBeNull();
         expect(result.after.privateMeta).toEqual("");
     });
 
@@ -427,7 +427,7 @@ test.describe("StreamRoomUsingGroupsTest", () => {
                 return {
                     groupId: group1.groupId,
                     found: listed !== undefined,
-                    statusCode: listed?.statusCode,
+                    error: listed?.error,
                     groups: listed?.groups,
                 };
             },
@@ -435,7 +435,7 @@ test.describe("StreamRoomUsingGroupsTest", () => {
         );
 
         expect(result.found).toBe(true);
-        expect(result.statusCode).toEqual(0);
+        expect(result.error).toBeNull();
         expect(result.groups).toEqual([{ groupId: result.groupId, role: "user" }]);
     });
 
@@ -528,12 +528,12 @@ test.describe("StreamRoomUsingGroupsTest", () => {
                 const streamApi2 = await window.Endpoint.createStreamApi(conn2);
                 const room = await streamApi2.getStreamRoom(streamRoomId);
 
-                return { statusCode: room.statusCode, privateMeta: gk.dec(room.privateMeta) };
+                return { error: room.error, privateMeta: gk.dec(room.privateMeta) };
             },
             argsFor(backend, users),
         );
 
-        expect(result.statusCode).toEqual(0);
+        expect(result.error).toBeNull();
         expect(result.privateMeta).toEqual("group_room_private");
     });
 
@@ -574,7 +574,7 @@ test.describe("StreamRoomUsingGroupsTest", () => {
                     const conn = await window.Endpoint.connect(privKey, solutionId, bridgeUrl);
                     const api = await window.Endpoint.createStreamApi(conn);
                     const room = await api.getStreamRoom(streamRoomId);
-                    return { statusCode: room.statusCode, privateMeta: gk.dec(room.privateMeta) };
+                    return { error: room.error, privateMeta: gk.dec(room.privateMeta) };
                 };
 
                 return {
@@ -586,7 +586,7 @@ test.describe("StreamRoomUsingGroupsTest", () => {
         );
 
         for (const seen of [result.user2, result.user3]) {
-            expect(seen.statusCode).toEqual(0);
+            expect(seen.error).toBeNull();
             expect(seen.privateMeta).toEqual("group_room_private");
         }
     });
@@ -652,9 +652,9 @@ test.describe("StreamRoomUsingGroupsTest", () => {
                 const roomAfter = await streamApi3b.getStreamRoom(streamRoomId);
 
                 return {
-                    before: roomBefore.statusCode,
+                    before: roomBefore.error,
                     after: {
-                        statusCode: roomAfter.statusCode,
+                        error: roomAfter.error,
                         privateMeta: gk.dec(roomAfter.privateMeta),
                     },
                 };
@@ -662,8 +662,8 @@ test.describe("StreamRoomUsingGroupsTest", () => {
             argsFor(backend, users),
         );
 
-        expect(result.before).not.toEqual(0);
-        expect(result.after.statusCode).toEqual(0);
+        expect(result.before).not.toBeNull();
+        expect(result.after.error).toBeNull();
         expect(result.after.privateMeta).toEqual("room_private");
     });
 
@@ -720,9 +720,9 @@ test.describe("StreamRoomUsingGroupsTest", () => {
                 const updated = await streamApi.getStreamRoom(streamRoomId);
 
                 return {
-                    room: { statusCode: room.statusCode, groups: room.groups.length },
+                    room: { error: room.error, groups: room.groups.length },
                     updated: {
-                        statusCode: updated.statusCode,
+                        error: updated.error,
                         privateMeta: gk.dec(updated.privateMeta),
                     },
                 };
@@ -730,9 +730,9 @@ test.describe("StreamRoomUsingGroupsTest", () => {
             argsFor(backend, users),
         );
 
-        expect(result.room.statusCode).toEqual(0);
+        expect(result.room.error).toBeNull();
         expect(result.room.groups).toEqual(1);
-        expect(result.updated.statusCode).toEqual(0);
+        expect(result.updated.error).toBeNull();
         expect(result.updated.privateMeta).toEqual("direct_updated_private");
     });
 
@@ -785,7 +785,7 @@ test.describe("StreamRoomUsingGroupsTest", () => {
                 const room = await streamApi2.getStreamRoom(streamRoomId);
 
                 return {
-                    statusCode: room.statusCode,
+                    error: room.error,
                     groups: room.groups.length,
                     privateMeta: gk.dec(room.privateMeta),
                 };
@@ -793,7 +793,7 @@ test.describe("StreamRoomUsingGroupsTest", () => {
             argsFor(backend, users),
         );
 
-        expect(result.statusCode).toEqual(0);
+        expect(result.error).toBeNull();
         // `groups` stays unnarrowed, so user_2 still sees the grant it is not part of.
         expect(result.groups).toEqual(1);
         expect(result.privateMeta).toEqual("group_room_private");
@@ -848,7 +848,7 @@ test.describe("StreamRoomUsingGroupsTest", () => {
                 const room = await streamApi2.getStreamRoom(streamRoomId);
 
                 return {
-                    statusCode: room.statusCode,
+                    error: room.error,
                     groups: room.groups.length,
                     privateMeta: gk.dec(room.privateMeta),
                 };
@@ -856,7 +856,7 @@ test.describe("StreamRoomUsingGroupsTest", () => {
             argsFor(backend, users),
         );
 
-        expect(result.statusCode).toEqual(0);
+        expect(result.error).toBeNull();
         expect(result.groups).toEqual(2);
         expect(result.privateMeta).toEqual("group_room_private");
     });
@@ -929,9 +929,9 @@ test.describe("StreamRoomUsingGroupsTest", () => {
 
                 return {
                     groupId: granteeGroup.groupId,
-                    beforeStatusCode: before.statusCode,
+                    beforeError: before.error,
                     after: {
-                        statusCode: after.statusCode,
+                        error: after.error,
                         privateMeta: gk.dec(after.privateMeta),
                         groups: after.groups,
                     },
@@ -940,8 +940,8 @@ test.describe("StreamRoomUsingGroupsTest", () => {
             argsFor(backend, users),
         );
 
-        expect(result.beforeStatusCode).toEqual(0);
-        expect(result.after.statusCode).toEqual(0);
+        expect(result.beforeError).toBeNull();
+        expect(result.after.error).toBeNull();
         expect(result.after.privateMeta).toEqual("group_room_private");
         expect(result.after.groups).toEqual([{ groupId: result.groupId, role: "user" }]);
     });
@@ -1011,14 +1011,14 @@ test.describe("StreamRoomUsingGroupsTest", () => {
                     groupId: group.groupId,
                     groupKeyVersion: group.keyVersion,
                     rotatedKeyVersion: rotatedGroup.keyVersion,
-                    stale: { statusCode: stale.statusCode, staleGroups: stale.staleGroups },
+                    stale: { error: stale.error, staleGroups: stale.staleGroups },
                     fresh: {
-                        statusCode: fresh.statusCode,
+                        error: fresh.error,
                         staleGroups: fresh.staleGroups,
                         groups: fresh.groups.length,
                     },
                     afterRekey: {
-                        statusCode: afterRekey.statusCode,
+                        error: afterRekey.error,
                         privateMeta: gk.dec(afterRekey.privateMeta),
                     },
                 };
@@ -1028,12 +1028,12 @@ test.describe("StreamRoomUsingGroupsTest", () => {
 
         expect(result.groupKeyVersion).toEqual(1);
         expect(result.rotatedKeyVersion).toEqual(2);
-        expect(result.stale.statusCode).toEqual(0);
+        expect(result.stale.error).toBeNull();
         expect(result.stale.staleGroups).toEqual([result.groupId]);
-        expect(result.fresh.statusCode).toEqual(0);
+        expect(result.fresh.error).toBeNull();
         expect(result.fresh.staleGroups).toEqual([]);
         expect(result.fresh.groups).toEqual(1);
-        expect(result.afterRekey.statusCode).toEqual(0);
+        expect(result.afterRekey.error).toBeNull();
         expect(result.afterRekey.privateMeta).toEqual("group_room_private");
     });
 });

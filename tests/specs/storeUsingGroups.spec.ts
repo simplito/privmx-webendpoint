@@ -65,10 +65,10 @@ test.describe("StoreUsingGroupsTest", () => {
 
                 return {
                     groupId: group1.groupId,
-                    groupStatusCode: group1.statusCode,
+                    groupError: group1.error,
                     groupPubKey: group1.groupPubKey,
                     storeId,
-                    statusCode: store.statusCode,
+                    error: store.error,
                     publicMeta: gk.dec(store.publicMeta),
                     groups: store.groups,
                 };
@@ -76,10 +76,10 @@ test.describe("StoreUsingGroupsTest", () => {
             argsFor(backend, users),
         );
 
-        expect(result.groupStatusCode).toEqual(0);
+        expect(result.groupError).toBeNull();
         expect(result.groupPubKey).not.toEqual("");
         expect(result.storeId).toBeTruthy();
-        expect(result.statusCode).toEqual(0);
+        expect(result.error).toBeNull();
         expect(result.publicMeta).toEqual("public_meta");
         expect(result.groups).toEqual([{ groupId: result.groupId, role: "user" }]);
     });
@@ -123,14 +123,14 @@ test.describe("StoreUsingGroupsTest", () => {
                 return {
                     group1: group1.groupId,
                     group2: group2.groupId,
-                    statusCode: store.statusCode,
+                    error: store.error,
                     groups: store.groups,
                 };
             },
             argsFor(backend, users),
         );
 
-        expect(result.statusCode).toEqual(0);
+        expect(result.error).toBeNull();
         expect(result.groups).toHaveLength(2);
         expect(result.groups).toEqual(
             expect.arrayContaining([
@@ -158,13 +158,13 @@ test.describe("StoreUsingGroupsTest", () => {
                     gk.enc("no_groups_private"),
                 );
                 const store = await storeApi.getStore(storeId);
-                return { storeId, statusCode: store.statusCode, groups: store.groups };
+                return { storeId, error: store.error, groups: store.groups };
             },
             argsFor(backend, users),
         );
 
         expect(result.storeId).toBeTruthy();
-        expect(result.statusCode).toEqual(0);
+        expect(result.error).toBeNull();
         expect(result.groups).toEqual([]);
     });
 
@@ -212,7 +212,7 @@ test.describe("StoreUsingGroupsTest", () => {
                 return {
                     groupId: group1.groupId,
                     createdGroups: created.groups,
-                    statusCode: updated.statusCode,
+                    error: updated.error,
                     publicMeta: gk.dec(updated.publicMeta),
                     groups: updated.groups,
                 };
@@ -221,7 +221,7 @@ test.describe("StoreUsingGroupsTest", () => {
         );
 
         expect(result.createdGroups).toEqual([]);
-        expect(result.statusCode).toEqual(0);
+        expect(result.error).toBeNull();
         expect(result.publicMeta).toEqual("after_group");
         expect(result.groups).toEqual([{ groupId: result.groupId, role: "user" }]);
     });
@@ -293,16 +293,16 @@ test.describe("StoreUsingGroupsTest", () => {
                 return {
                     createdGroups: created.groups,
                     before: {
-                        statusCode: beforeRemoval.statusCode,
+                        error: beforeRemoval.error,
                         privateMeta: gk.dec(beforeRemoval.privateMeta),
                     },
                     updated: {
-                        statusCode: updated.statusCode,
+                        error: updated.error,
                         publicMeta: gk.dec(updated.publicMeta),
                         groups: updated.groups,
                     },
                     after: {
-                        statusCode: afterRemoval.statusCode,
+                        error: afterRemoval.error,
                         privateMeta: gk.dec(afterRemoval.privateMeta),
                     },
                 };
@@ -311,12 +311,12 @@ test.describe("StoreUsingGroupsTest", () => {
         );
 
         expect(result.createdGroups).toHaveLength(1);
-        expect(result.before.statusCode).toEqual(0);
+        expect(result.before.error).toBeNull();
         expect(result.before.privateMeta).toEqual("with_group_private");
-        expect(result.updated.statusCode).toEqual(0);
+        expect(result.updated.error).toBeNull();
         expect(result.updated.publicMeta).toEqual("no_group_now");
         expect(result.updated.groups).toEqual([]);
-        expect(result.after.statusCode).not.toEqual(0);
+        expect(result.after.error).not.toBeNull();
         expect(result.after.privateMeta).toEqual("");
     });
 
@@ -414,7 +414,7 @@ test.describe("StoreUsingGroupsTest", () => {
                 return {
                     groupId: group1.groupId,
                     found: listed !== undefined,
-                    statusCode: listed?.statusCode,
+                    error: listed?.error,
                     groups: listed?.groups,
                 };
             },
@@ -422,7 +422,7 @@ test.describe("StoreUsingGroupsTest", () => {
         );
 
         expect(result.found).toBe(true);
-        expect(result.statusCode).toEqual(0);
+        expect(result.error).toBeNull();
         expect(result.groups).toEqual([{ groupId: result.groupId, role: "user" }]);
     });
 
@@ -521,7 +521,7 @@ test.describe("StoreUsingGroupsTest", () => {
 
                 return {
                     fileId,
-                    statusCode: file.statusCode,
+                    error: file.error,
                     privateMeta: gk.dec(file.privateMeta),
                     content,
                 };
@@ -530,7 +530,7 @@ test.describe("StoreUsingGroupsTest", () => {
         );
 
         expect(result.fileId).toBeTruthy();
-        expect(result.statusCode).toEqual(0);
+        expect(result.error).toBeNull();
         expect(result.privateMeta).toEqual("file_private");
         expect(result.content).toEqual("file_data");
     });
@@ -583,7 +583,7 @@ test.describe("StoreUsingGroupsTest", () => {
 
                 return {
                     totalAvailable: list.totalAvailable,
-                    statusCodes: list.readItems.map((f) => f.statusCode),
+                    errors: list.readItems.map((f) => f.error),
                     privateMetas: list.readItems.map((f) => gk.dec(f.privateMeta)),
                 };
             },
@@ -591,7 +591,7 @@ test.describe("StoreUsingGroupsTest", () => {
         );
 
         expect(result.totalAvailable).toEqual(2);
-        expect(result.statusCodes).toEqual([0, 0]);
+        expect(result.errors).toEqual([null, null]);
         expect(result.privateMetas).toEqual(expect.arrayContaining(["priv1", "priv2"]));
     });
 
@@ -639,7 +639,7 @@ test.describe("StoreUsingGroupsTest", () => {
                     const api = await window.Endpoint.createStoreApi(conn);
                     const file = await api.getFile(fileId);
                     return {
-                        statusCode: file.statusCode,
+                        error: file.error,
                         privateMeta: gk.dec(file.privateMeta),
                         content: await gk.downloadFile(api, fileId, file.size),
                     };
@@ -654,7 +654,7 @@ test.describe("StoreUsingGroupsTest", () => {
         );
 
         for (const seen of [result.user2, result.user3]) {
-            expect(seen.statusCode).toEqual(0);
+            expect(seen.error).toBeNull();
             expect(seen.privateMeta).toEqual("shared_private");
             expect(seen.content).toEqual("shared_data");
         }
@@ -745,15 +745,15 @@ test.describe("StoreUsingGroupsTest", () => {
 
                 return {
                     before: {
-                        statusCode: beforeRemoval.statusCode,
+                        error: beforeRemoval.error,
                         privateMeta: gk.dec(beforeRemoval.privateMeta),
                     },
                     after: {
-                        statusCode: afterRemoval.statusCode,
+                        error: afterRemoval.error,
                         privateMeta: gk.dec(afterRemoval.privateMeta),
                     },
                     newFile: {
-                        statusCode: newFile.statusCode,
+                        error: newFile.error,
                         privateMeta: gk.dec(newFile.privateMeta),
                     },
                 };
@@ -761,13 +761,13 @@ test.describe("StoreUsingGroupsTest", () => {
             argsFor(backend, users),
         );
 
-        expect(result.before.statusCode).toEqual(0);
+        expect(result.before.error).toBeNull();
         expect(result.before.privateMeta).toEqual("secret_private");
         // Historical group key entries stay resolvable for the key versions they covered.
-        expect(result.after.statusCode).toEqual(0);
+        expect(result.after.error).toBeNull();
         expect(result.after.privateMeta).toEqual("secret_private");
         // The key minted by the revocation was never wrapped to the group.
-        expect(result.newFile.statusCode).not.toEqual(0);
+        expect(result.newFile.error).not.toBeNull();
         expect(result.newFile.privateMeta).toEqual("");
     });
 
@@ -840,11 +840,11 @@ test.describe("StoreUsingGroupsTest", () => {
                 const fileAfter = await storeApi3b.getFile(fileId);
 
                 return {
-                    beforeStore: storeBefore.statusCode,
-                    beforeFile: fileBefore.statusCode,
-                    afterStore: storeAfter.statusCode,
+                    beforeStore: storeBefore.error,
+                    beforeFile: fileBefore.error,
+                    afterStore: storeAfter.error,
                     afterFile: {
-                        statusCode: fileAfter.statusCode,
+                        error: fileAfter.error,
                         privateMeta: gk.dec(fileAfter.privateMeta),
                     },
                 };
@@ -852,10 +852,10 @@ test.describe("StoreUsingGroupsTest", () => {
             argsFor(backend, users),
         );
 
-        expect(result.beforeStore).not.toEqual(0);
-        expect(result.beforeFile).not.toEqual(0);
-        expect(result.afterStore).toEqual(0);
-        expect(result.afterFile.statusCode).toEqual(0);
+        expect(result.beforeStore).not.toBeNull();
+        expect(result.beforeFile).not.toBeNull();
+        expect(result.afterStore).toBeNull();
+        expect(result.afterFile.error).toBeNull();
         expect(result.afterFile.privateMeta).toEqual("file_priv");
     });
 
@@ -921,10 +921,10 @@ test.describe("StoreUsingGroupsTest", () => {
                 const updated = await storeApi.getStore(storeId);
 
                 return {
-                    store: { statusCode: store.statusCode, groups: store.groups.length },
-                    file: { statusCode: file.statusCode, content },
+                    store: { error: store.error, groups: store.groups.length },
+                    file: { error: file.error, content },
                     updated: {
-                        statusCode: updated.statusCode,
+                        error: updated.error,
                         privateMeta: gk.dec(updated.privateMeta),
                     },
                 };
@@ -932,11 +932,11 @@ test.describe("StoreUsingGroupsTest", () => {
             argsFor(backend, users),
         );
 
-        expect(result.store.statusCode).toEqual(0);
+        expect(result.store.error).toBeNull();
         expect(result.store.groups).toEqual(1);
-        expect(result.file.statusCode).toEqual(0);
+        expect(result.file.error).toBeNull();
         expect(result.file.content).toEqual("direct_data");
-        expect(result.updated.statusCode).toEqual(0);
+        expect(result.updated.error).toBeNull();
         expect(result.updated.privateMeta).toEqual("direct_updated_private");
     });
 
@@ -996,17 +996,17 @@ test.describe("StoreUsingGroupsTest", () => {
                 const file = await storeApi2.getFile(fileId);
 
                 return {
-                    store: { statusCode: store.statusCode, groups: store.groups.length },
-                    file: { statusCode: file.statusCode, privateMeta: gk.dec(file.privateMeta) },
+                    store: { error: store.error, groups: store.groups.length },
+                    file: { error: file.error, privateMeta: gk.dec(file.privateMeta) },
                 };
             },
             argsFor(backend, users),
         );
 
-        expect(result.store.statusCode).toEqual(0);
+        expect(result.store.error).toBeNull();
         // `groups` stays unnarrowed, so user_2 still sees the grant it is not part of.
         expect(result.store.groups).toEqual(1);
-        expect(result.file.statusCode).toEqual(0);
+        expect(result.file.error).toBeNull();
         expect(result.file.privateMeta).toEqual("nogroup_private");
     });
 
@@ -1066,16 +1066,16 @@ test.describe("StoreUsingGroupsTest", () => {
                 const file = await storeApi2.getFile(fileId);
 
                 return {
-                    store: { statusCode: store.statusCode, groups: store.groups.length },
-                    file: { statusCode: file.statusCode, privateMeta: gk.dec(file.privateMeta) },
+                    store: { error: store.error, groups: store.groups.length },
+                    file: { error: file.error, privateMeta: gk.dec(file.privateMeta) },
                 };
             },
             argsFor(backend, users),
         );
 
-        expect(result.store.statusCode).toEqual(0);
+        expect(result.store.error).toBeNull();
         expect(result.store.groups).toEqual(2);
-        expect(result.file.statusCode).toEqual(0);
+        expect(result.file.error).toBeNull();
         expect(result.file.privateMeta).toEqual("twogroups_private");
     });
 
@@ -1154,19 +1154,19 @@ test.describe("StoreUsingGroupsTest", () => {
 
                 return {
                     groupId: granteeGroup.groupId,
-                    beforeStatusCode: before.statusCode,
-                    after: { statusCode: after.statusCode, groups: after.groups },
-                    file: { statusCode: file.statusCode, privateMeta: gk.dec(file.privateMeta) },
+                    beforeError: before.error,
+                    after: { error: after.error, groups: after.groups },
+                    file: { error: file.error, privateMeta: gk.dec(file.privateMeta) },
                 };
             },
             argsFor(backend, users),
         );
 
-        expect(result.beforeStatusCode).toEqual(0);
-        expect(result.after.statusCode).toEqual(0);
+        expect(result.beforeError).toBeNull();
+        expect(result.after.error).toBeNull();
         expect(result.after.groups).toEqual([{ groupId: result.groupId, role: "user" }]);
         // A file written under the new key is readable, proving the re-key produced a usable key.
-        expect(result.file.statusCode).toEqual(0);
+        expect(result.file.error).toBeNull();
         expect(result.file.privateMeta).toEqual("post_rekey_priv");
     });
 
@@ -1234,14 +1234,14 @@ test.describe("StoreUsingGroupsTest", () => {
                     groupId: group.groupId,
                     groupKeyVersion: group.keyVersion,
                     rotatedKeyVersion: rotatedGroup.keyVersion,
-                    stale: { statusCode: stale.statusCode, staleGroups: stale.staleGroups },
+                    stale: { error: stale.error, staleGroups: stale.staleGroups },
                     fresh: {
-                        statusCode: fresh.statusCode,
+                        error: fresh.error,
                         staleGroups: fresh.staleGroups,
                         groups: fresh.groups.length,
                     },
                     oldEpochFile: {
-                        statusCode: oldEpochFile.statusCode,
+                        error: oldEpochFile.error,
                         privateMeta: gk.dec(oldEpochFile.privateMeta),
                     },
                 };
@@ -1251,12 +1251,12 @@ test.describe("StoreUsingGroupsTest", () => {
 
         expect(result.groupKeyVersion).toEqual(1);
         expect(result.rotatedKeyVersion).toEqual(2);
-        expect(result.stale.statusCode).toEqual(0);
+        expect(result.stale.error).toBeNull();
         expect(result.stale.staleGroups).toEqual([result.groupId]);
-        expect(result.fresh.statusCode).toEqual(0);
+        expect(result.fresh.error).toBeNull();
         expect(result.fresh.staleGroups).toEqual([]);
         expect(result.fresh.groups).toEqual(1);
-        expect(result.oldEpochFile.statusCode).toEqual(0);
+        expect(result.oldEpochFile.error).toBeNull();
         expect(result.oldEpochFile.privateMeta).toEqual("old_epoch_priv");
     });
 
@@ -1317,34 +1317,34 @@ test.describe("StoreUsingGroupsTest", () => {
                 return {
                     groupId: group.groupId,
                     stale: {
-                        statusCode: stale.statusCode,
+                        error: stale.error,
                         staleGroups: stale.staleGroups,
                         version: stale.version,
                         users: stale.users,
                         managers: stale.managers,
                     },
                     rekeyed: {
-                        statusCode: rekeyed.statusCode,
+                        error: rekeyed.error,
                         staleGroups: rekeyed.staleGroups,
                         version: rekeyed.version,
                         users: rekeyed.users,
                         managers: rekeyed.managers,
                     },
-                    file: { statusCode: file.statusCode, content },
+                    file: { error: file.error, content },
                 };
             },
             argsFor(backend, users),
         );
 
-        expect(result.stale.statusCode).toEqual(0);
+        expect(result.stale.error).toBeNull();
         expect(result.stale.staleGroups).toEqual([result.groupId]);
-        expect(result.rekeyed.statusCode).toEqual(0);
+        expect(result.rekeyed.error).toBeNull();
         expect(result.rekeyed.staleGroups).toEqual([]);
         // Exactly one re-key: a rotation appends one history entry and nothing else wrote.
         expect(result.rekeyed.version).toEqual(result.stale.version + 1);
         expect(result.rekeyed.users).toEqual(result.stale.users);
         expect(result.rekeyed.managers).toEqual(result.stale.managers);
-        expect(result.file.statusCode).toEqual(0);
+        expect(result.file.error).toBeNull();
         expect(result.file.content).toEqual("auto_data");
     });
 });

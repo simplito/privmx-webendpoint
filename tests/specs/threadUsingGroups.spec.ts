@@ -81,9 +81,9 @@ test.describe("ThreadUsingGroupsTest", () => {
                 return {
                     groupId: group1.groupId,
                     groupPubKey: group1.groupPubKey,
-                    groupStatusCode: group1.statusCode,
+                    groupError: group1.error,
                     threadId,
-                    statusCode: thread.statusCode,
+                    error: thread.error,
                     publicMeta: gk.dec(thread.publicMeta),
                     groups: thread.groups,
                 };
@@ -91,10 +91,10 @@ test.describe("ThreadUsingGroupsTest", () => {
             argsFor(backend, users),
         );
 
-        expect(result.groupStatusCode).toEqual(0);
+        expect(result.groupError).toBeNull();
         expect(result.groupPubKey).not.toEqual("");
         expect(result.threadId).toBeTruthy();
-        expect(result.statusCode).toEqual(0);
+        expect(result.error).toBeNull();
         expect(result.publicMeta).toEqual("public_meta");
         expect(result.groups).toEqual([{ groupId: result.groupId, role: "user" }]);
     });
@@ -139,14 +139,14 @@ test.describe("ThreadUsingGroupsTest", () => {
                 return {
                     group1: group1.groupId,
                     group2: group2.groupId,
-                    statusCode: thread.statusCode,
+                    error: thread.error,
                     groups: thread.groups,
                 };
             },
             argsFor(backend, users),
         );
 
-        expect(result.statusCode).toEqual(0);
+        expect(result.error).toBeNull();
         expect(result.groups).toHaveLength(2);
         expect(result.groups).toEqual(
             expect.arrayContaining([
@@ -178,13 +178,13 @@ test.describe("ThreadUsingGroupsTest", () => {
                     gk.enc("no_groups_private"),
                 );
                 const thread = await threadApi.getThread(threadId);
-                return { threadId, statusCode: thread.statusCode, groups: thread.groups };
+                return { threadId, error: thread.error, groups: thread.groups };
             },
             argsFor(backend, users),
         );
 
         expect(result.threadId).toBeTruthy();
-        expect(result.statusCode).toEqual(0);
+        expect(result.error).toBeNull();
         expect(result.groups).toEqual([]);
     });
 
@@ -232,7 +232,7 @@ test.describe("ThreadUsingGroupsTest", () => {
                 return {
                     groupId: group1.groupId,
                     createdGroups: created.groups,
-                    statusCode: updated.statusCode,
+                    error: updated.error,
                     publicMeta: gk.dec(updated.publicMeta),
                     groups: updated.groups,
                 };
@@ -241,7 +241,7 @@ test.describe("ThreadUsingGroupsTest", () => {
         );
 
         expect(result.createdGroups).toEqual([]);
-        expect(result.statusCode).toEqual(0);
+        expect(result.error).toBeNull();
         expect(result.publicMeta).toEqual("after_group");
         expect(result.groups).toEqual([{ groupId: result.groupId, role: "user" }]);
     });
@@ -271,7 +271,7 @@ test.describe("ThreadUsingGroupsTest", () => {
                 );
 
                 // `get: "all"` so user_2 can always download the thread: after the
-                // revocation it gets a non-zero statusCode and an empty
+                // revocation it gets a set `error` and an empty
                 // privateMeta, not an exception.
                 const threadId = await threadApi1.createThread(
                     contextId,
@@ -319,16 +319,16 @@ test.describe("ThreadUsingGroupsTest", () => {
                 return {
                     createdGroups: created.groups,
                     before: {
-                        statusCode: beforeRemoval.statusCode,
+                        error: beforeRemoval.error,
                         privateMeta: gk.dec(beforeRemoval.privateMeta),
                     },
                     updated: {
-                        statusCode: updated.statusCode,
+                        error: updated.error,
                         publicMeta: gk.dec(updated.publicMeta),
                         groups: updated.groups,
                     },
                     after: {
-                        statusCode: afterRemoval.statusCode,
+                        error: afterRemoval.error,
                         privateMeta: gk.dec(afterRemoval.privateMeta),
                     },
                 };
@@ -337,13 +337,13 @@ test.describe("ThreadUsingGroupsTest", () => {
         );
 
         expect(result.createdGroups).toHaveLength(1);
-        expect(result.before.statusCode).toEqual(0);
+        expect(result.before.error).toBeNull();
         expect(result.before.privateMeta).toEqual("with_group_private");
-        expect(result.updated.statusCode).toEqual(0);
+        expect(result.updated.error).toBeNull();
         expect(result.updated.publicMeta).toEqual("no_group_now");
         expect(result.updated.groups).toEqual([]);
         // Downloadable, undecryptable: the key was never shared with user_2 directly.
-        expect(result.after.statusCode).not.toEqual(0);
+        expect(result.after.error).not.toBeNull();
         expect(result.after.privateMeta).toEqual("");
     });
 
@@ -441,7 +441,7 @@ test.describe("ThreadUsingGroupsTest", () => {
                 return {
                     groupId: group1.groupId,
                     found: listed !== undefined,
-                    statusCode: listed?.statusCode,
+                    error: listed?.error,
                     groups: listed?.groups,
                 };
             },
@@ -449,7 +449,7 @@ test.describe("ThreadUsingGroupsTest", () => {
         );
 
         expect(result.found).toBe(true);
-        expect(result.statusCode).toEqual(0);
+        expect(result.error).toBeNull();
         expect(result.groups).toEqual([{ groupId: result.groupId, role: "user" }]);
     });
 
@@ -547,7 +547,7 @@ test.describe("ThreadUsingGroupsTest", () => {
                 const message = await threadApi2.getMessage(messageId);
 
                 return {
-                    statusCode: message.statusCode,
+                    error: message.error,
                     privateMeta: gk.dec(message.privateMeta),
                     data: gk.dec(message.data),
                 };
@@ -555,7 +555,7 @@ test.describe("ThreadUsingGroupsTest", () => {
             argsFor(backend, users),
         );
 
-        expect(result.statusCode).toEqual(0);
+        expect(result.error).toBeNull();
         expect(result.privateMeta).toEqual("msg_private");
         expect(result.data).toEqual("msg_data");
     });
@@ -618,7 +618,7 @@ test.describe("ThreadUsingGroupsTest", () => {
 
                 return {
                     totalAvailable: list.totalAvailable,
-                    statusCodes: list.readItems.map((m) => m.statusCode),
+                    errors: list.readItems.map((m) => m.error),
                     privateMetas: list.readItems.map((m) => gk.dec(m.privateMeta)),
                     datas: list.readItems.map((m) => gk.dec(m.data)),
                 };
@@ -627,7 +627,7 @@ test.describe("ThreadUsingGroupsTest", () => {
         );
 
         expect(result.totalAvailable).toEqual(2);
-        expect(result.statusCodes).toEqual([0, 0]);
+        expect(result.errors).toEqual([null, null]);
         expect(result.privateMetas).toEqual(expect.arrayContaining(["priv1", "priv2"]));
         expect(result.datas).toEqual(expect.arrayContaining(["data1", "data2"]));
     });
@@ -714,15 +714,15 @@ test.describe("ThreadUsingGroupsTest", () => {
 
                 return {
                     before: {
-                        statusCode: beforeRemoval.statusCode,
+                        error: beforeRemoval.error,
                         privateMeta: gk.dec(beforeRemoval.privateMeta),
                     },
                     after: {
-                        statusCode: afterRemoval.statusCode,
+                        error: afterRemoval.error,
                         privateMeta: gk.dec(afterRemoval.privateMeta),
                     },
                     newMessage: {
-                        statusCode: newMessage.statusCode,
+                        error: newMessage.error,
                         privateMeta: gk.dec(newMessage.privateMeta),
                     },
                 };
@@ -730,13 +730,13 @@ test.describe("ThreadUsingGroupsTest", () => {
             argsFor(backend, users),
         );
 
-        expect(result.before.statusCode).toEqual(0);
+        expect(result.before.error).toBeNull();
         expect(result.before.privateMeta).toEqual("secret_private");
         // Historical group key entries stay resolvable for the key versions they covered.
-        expect(result.after.statusCode).toEqual(0);
+        expect(result.after.error).toBeNull();
         expect(result.after.privateMeta).toEqual("secret_private");
         // The key minted by the revocation was never wrapped to the group.
-        expect(result.newMessage.statusCode).not.toEqual(0);
+        expect(result.newMessage.error).not.toBeNull();
         expect(result.newMessage.privateMeta).toEqual("");
     });
 
@@ -783,7 +783,7 @@ test.describe("ThreadUsingGroupsTest", () => {
                     const api = await window.Endpoint.createThreadApi(conn);
                     const message = await api.getMessage(messageId);
                     return {
-                        statusCode: message.statusCode,
+                        error: message.error,
                         privateMeta: gk.dec(message.privateMeta),
                         data: gk.dec(message.data),
                     };
@@ -798,7 +798,7 @@ test.describe("ThreadUsingGroupsTest", () => {
         );
 
         for (const seen of [result.user2, result.user3]) {
-            expect(seen.statusCode).toEqual(0);
+            expect(seen.error).toBeNull();
             expect(seen.privateMeta).toEqual("shared_private");
             expect(seen.data).toEqual("shared_data");
         }
@@ -873,11 +873,11 @@ test.describe("ThreadUsingGroupsTest", () => {
                 const messageAfter = await threadApi3b.getMessage(messageId);
 
                 return {
-                    beforeThread: threadBefore.statusCode,
-                    beforeMessage: messageBefore.statusCode,
-                    afterThread: threadAfter.statusCode,
+                    beforeThread: threadBefore.error,
+                    beforeMessage: messageBefore.error,
+                    afterThread: threadAfter.error,
                     afterMessage: {
-                        statusCode: messageAfter.statusCode,
+                        error: messageAfter.error,
                         privateMeta: gk.dec(messageAfter.privateMeta),
                         data: gk.dec(messageAfter.data),
                     },
@@ -886,10 +886,10 @@ test.describe("ThreadUsingGroupsTest", () => {
             argsFor(backend, users),
         );
 
-        expect(result.beforeThread).not.toEqual(0);
-        expect(result.beforeMessage).not.toEqual(0);
-        expect(result.afterThread).toEqual(0);
-        expect(result.afterMessage.statusCode).toEqual(0);
+        expect(result.beforeThread).not.toBeNull();
+        expect(result.beforeMessage).not.toBeNull();
+        expect(result.afterThread).toBeNull();
+        expect(result.afterMessage.error).toBeNull();
         expect(result.afterMessage.privateMeta).toEqual("msg_priv");
         expect(result.afterMessage.data).toEqual("msg_data");
     });
@@ -984,12 +984,12 @@ test.describe("ThreadUsingGroupsTest", () => {
                     groupKeyVersion: group.keyVersion,
                     rotatedKeyVersion: rotatedGroup.keyVersion,
                     oldEpoch: {
-                        statusCode: oldEpochMessage.statusCode,
+                        error: oldEpochMessage.error,
                         privateMeta: gk.dec(oldEpochMessage.privateMeta),
                         data: gk.dec(oldEpochMessage.data),
                     },
                     newEpoch: {
-                        statusCode: newEpochMessage.statusCode,
+                        error: newEpochMessage.error,
                         privateMeta: gk.dec(newEpochMessage.privateMeta),
                         data: gk.dec(newEpochMessage.data),
                     },
@@ -1000,10 +1000,10 @@ test.describe("ThreadUsingGroupsTest", () => {
 
         expect(result.groupKeyVersion).toEqual(1);
         expect(result.rotatedKeyVersion).toEqual(2);
-        expect(result.oldEpoch.statusCode).toEqual(0);
+        expect(result.oldEpoch.error).toBeNull();
         expect(result.oldEpoch.privateMeta).toEqual("old_epoch_priv");
         expect(result.oldEpoch.data).toEqual("old_epoch_data");
-        expect(result.newEpoch.statusCode).toEqual(0);
+        expect(result.newEpoch.error).toBeNull();
         expect(result.newEpoch.privateMeta).toEqual("new_epoch_priv");
         expect(result.newEpoch.data).toEqual("new_epoch_data");
     });
@@ -1078,17 +1078,17 @@ test.describe("ThreadUsingGroupsTest", () => {
                 const message = await threadApi1.getMessage(messageId);
 
                 return {
-                    cachedStatusCode: cached.statusCode,
+                    cachedError: cached.error,
                     messageId,
-                    message: { statusCode: message.statusCode, data: gk.dec(message.data) },
+                    message: { error: message.error, data: gk.dec(message.data) },
                 };
             },
             argsFor(backend, users),
         );
 
-        expect(result.cachedStatusCode).toEqual(0);
+        expect(result.cachedError).toBeNull();
         expect(result.messageId).toBeTruthy();
-        expect(result.message.statusCode).toEqual(0);
+        expect(result.message.error).toBeNull();
         expect(result.message.data).toEqual("msg_data");
     });
 
@@ -1158,14 +1158,14 @@ test.describe("ThreadUsingGroupsTest", () => {
                 const updated = await threadApi.getThread(threadId);
 
                 return {
-                    thread: { statusCode: thread.statusCode, groups: thread.groups.length },
-                    message: { statusCode: message.statusCode, data: gk.dec(message.data) },
+                    thread: { error: thread.error, groups: thread.groups.length },
+                    message: { error: message.error, data: gk.dec(message.data) },
                     list: {
                         totalAvailable: list.totalAvailable,
-                        statusCodes: list.readItems.map((m) => m.statusCode),
+                        errors: list.readItems.map((m) => m.error),
                     },
                     updated: {
-                        statusCode: updated.statusCode,
+                        error: updated.error,
                         privateMeta: gk.dec(updated.privateMeta),
                     },
                 };
@@ -1173,13 +1173,13 @@ test.describe("ThreadUsingGroupsTest", () => {
             argsFor(backend, users),
         );
 
-        expect(result.thread.statusCode).toEqual(0);
+        expect(result.thread.error).toBeNull();
         expect(result.thread.groups).toEqual(1);
-        expect(result.message.statusCode).toEqual(0);
+        expect(result.message.error).toBeNull();
         expect(result.message.data).toEqual("direct_data");
         expect(result.list.totalAvailable).toEqual(1);
-        expect(result.list.statusCodes).toEqual([0]);
-        expect(result.updated.statusCode).toEqual(0);
+        expect(result.list.errors).toEqual([null]);
+        expect(result.updated.error).toBeNull();
         expect(result.updated.privateMeta).toEqual("direct_updated_private");
     });
 
@@ -1239,9 +1239,9 @@ test.describe("ThreadUsingGroupsTest", () => {
                 const message = await threadApi2.getMessage(messageId);
 
                 return {
-                    thread: { statusCode: thread.statusCode, groups: thread.groups.length },
+                    thread: { error: thread.error, groups: thread.groups.length },
                     message: {
-                        statusCode: message.statusCode,
+                        error: message.error,
                         privateMeta: gk.dec(message.privateMeta),
                         data: gk.dec(message.data),
                     },
@@ -1250,10 +1250,10 @@ test.describe("ThreadUsingGroupsTest", () => {
             argsFor(backend, users),
         );
 
-        expect(result.thread.statusCode).toEqual(0);
+        expect(result.thread.error).toBeNull();
         // `groups` stays unnarrowed, so user_2 still sees the grant it is not part of.
         expect(result.thread.groups).toEqual(1);
-        expect(result.message.statusCode).toEqual(0);
+        expect(result.message.error).toBeNull();
         expect(result.message.privateMeta).toEqual("nogroup_private");
         expect(result.message.data).toEqual("nogroup_data");
     });
@@ -1316,9 +1316,9 @@ test.describe("ThreadUsingGroupsTest", () => {
                 const message = await threadApi2.getMessage(messageId);
 
                 return {
-                    thread: { statusCode: thread.statusCode, groups: thread.groups.length },
+                    thread: { error: thread.error, groups: thread.groups.length },
                     message: {
-                        statusCode: message.statusCode,
+                        error: message.error,
                         privateMeta: gk.dec(message.privateMeta),
                         data: gk.dec(message.data),
                     },
@@ -1327,9 +1327,9 @@ test.describe("ThreadUsingGroupsTest", () => {
             argsFor(backend, users),
         );
 
-        expect(result.thread.statusCode).toEqual(0);
+        expect(result.thread.error).toBeNull();
         expect(result.thread.groups).toEqual(2);
-        expect(result.message.statusCode).toEqual(0);
+        expect(result.message.error).toBeNull();
         expect(result.message.privateMeta).toEqual("twogroups_private");
         expect(result.message.data).toEqual("twogroups_data");
     });
@@ -1414,16 +1414,16 @@ test.describe("ThreadUsingGroupsTest", () => {
 
                 return {
                     firstKey: {
-                        statusCode: firstKeyMessage.statusCode,
+                        error: firstKeyMessage.error,
                         data: gk.dec(firstKeyMessage.data),
                     },
                     secondKey: {
-                        statusCode: secondKeyMessage.statusCode,
+                        error: secondKeyMessage.error,
                         data: gk.dec(secondKeyMessage.data),
                     },
                     list: {
                         totalAvailable: list.totalAvailable,
-                        statusCodes: list.readItems.map((m) => m.statusCode),
+                        errors: list.readItems.map((m) => m.error),
                         datas: list.readItems.map((m) => gk.dec(m.data)),
                     },
                 };
@@ -1431,12 +1431,12 @@ test.describe("ThreadUsingGroupsTest", () => {
             argsFor(backend, users),
         );
 
-        expect(result.firstKey.statusCode).toEqual(0);
+        expect(result.firstKey.error).toBeNull();
         expect(result.firstKey.data).toEqual("first_key_data");
-        expect(result.secondKey.statusCode).toEqual(0);
+        expect(result.secondKey.error).toBeNull();
         expect(result.secondKey.data).toEqual("second_key_data");
         expect(result.list.totalAvailable).toEqual(2);
-        expect(result.list.statusCodes).toEqual([0, 0]);
+        expect(result.list.errors).toEqual([null, null]);
         expect(result.list.datas).toEqual(
             expect.arrayContaining(["first_key_data", "second_key_data"]),
         );
@@ -1496,7 +1496,7 @@ test.describe("ThreadUsingGroupsTest", () => {
 
                 return {
                     messageId,
-                    statusCode: message.statusCode,
+                    error: message.error,
                     data: gk.dec(message.data),
                     author: message.info.author,
                 };
@@ -1505,7 +1505,7 @@ test.describe("ThreadUsingGroupsTest", () => {
         );
 
         expect(result.messageId).toBeTruthy();
-        expect(result.statusCode).toEqual(0);
+        expect(result.error).toBeNull();
         expect(result.data).toEqual("grantee_data");
         expect(result.author).toEqual(users.u2.id);
     });
@@ -1568,12 +1568,12 @@ test.describe("ThreadUsingGroupsTest", () => {
                     ),
                 );
 
-                return { readStatusCode: thread.statusCode, rejected };
+                return { readError: thread.error, rejected };
             },
             argsFor(backend, users),
         );
 
-        expect(result.readStatusCode).toEqual(0);
+        expect(result.readError).toBeNull();
         expect(result.rejected).toBe(true);
     });
 
@@ -1640,11 +1640,11 @@ test.describe("ThreadUsingGroupsTest", () => {
                 const updated = await threadApi2.getThread(threadId);
 
                 return {
-                    readStatusCode: thread.statusCode,
+                    readError: thread.error,
                     threadUsers: thread.users,
                     threadManagers: thread.managers,
                     updated: {
-                        statusCode: updated.statusCode,
+                        error: updated.error,
                         privateMeta: gk.dec(updated.privateMeta),
                         managers: updated.managers,
                     },
@@ -1653,11 +1653,11 @@ test.describe("ThreadUsingGroupsTest", () => {
             argsFor(backend, users),
         );
 
-        expect(result.readStatusCode).toEqual(0);
+        expect(result.readError).toBeNull();
         // user_2 holds no direct membership: everything it does here goes through the grant.
         expect(result.threadUsers).not.toContain(users.u2.id);
         expect(result.threadManagers).not.toContain(users.u2.id);
-        expect(result.updated.statusCode).toEqual(0);
+        expect(result.updated.error).toBeNull();
         expect(result.updated.privateMeta).toEqual("kept_private");
         expect(result.updated.managers).not.toContain(users.u2.id);
     });
@@ -1720,12 +1720,12 @@ test.describe("ThreadUsingGroupsTest", () => {
                 );
                 const edited = await threadApi2.getMessage(messageId);
 
-                return { statusCode: edited.statusCode, data: gk.dec(edited.data) };
+                return { error: edited.error, data: gk.dec(edited.data) };
             },
             argsFor(backend, users),
         );
 
-        expect(result.statusCode).toEqual(0);
+        expect(result.error).toBeNull();
         expect(result.data).toEqual("edited_data");
     });
 
@@ -1791,12 +1791,12 @@ test.describe("ThreadUsingGroupsTest", () => {
                     ),
                 );
 
-                return { readStatusCode: readable.statusCode, rejected };
+                return { readError: readable.error, rejected };
             },
             argsFor(backend, users),
         );
 
-        expect(result.readStatusCode).toEqual(0);
+        expect(result.readError).toBeNull();
         expect(result.rejected).toBe(true);
     });
 
@@ -1894,13 +1894,13 @@ test.describe("ThreadUsingGroupsTest", () => {
                 const rejected = await gk.caught(() => threadApi2.deleteThread(threadId));
                 const survived = await threadApi2.getThread(threadId);
 
-                return { rejected, survivedStatusCode: survived.statusCode };
+                return { rejected, survivedError: survived.error };
             },
             argsFor(backend, users),
         );
 
         expect(result.rejected).toBe(true);
-        expect(result.survivedStatusCode).toEqual(0);
+        expect(result.survivedError).toBeNull();
     });
 
     test("managing the granted group does not confer the container manager role", async ({
@@ -1976,7 +1976,7 @@ test.describe("ThreadUsingGroupsTest", () => {
 
                 return {
                     groupManagers: managedGroup.managers,
-                    readStatusCode: thread.statusCode,
+                    readError: thread.error,
                     messageId,
                     updateRejected,
                     deleteRejected,
@@ -1986,7 +1986,7 @@ test.describe("ThreadUsingGroupsTest", () => {
         );
 
         expect(result.groupManagers).toContain(users.u2.id);
-        expect(result.readStatusCode).toEqual(0);
+        expect(result.readError).toBeNull();
         expect(result.messageId).toBeTruthy();
         expect(result.updateRejected).toBe(true);
         expect(result.deleteRejected).toBe(true);
@@ -2080,16 +2080,16 @@ test.describe("ThreadUsingGroupsTest", () => {
                 return {
                     groupId: granteeGroup.groupId,
                     thread: {
-                        statusCode: thread.statusCode,
+                        error: thread.error,
                         groups: thread.groups,
                         staleGroups: thread.staleGroups,
                     },
                     beforeRotation: {
-                        statusCode: beforeRotation.statusCode,
+                        error: beforeRotation.error,
                         data: gk.dec(beforeRotation.data),
                     },
                     afterRotation: {
-                        statusCode: afterRotation.statusCode,
+                        error: afterRotation.error,
                         data: gk.dec(afterRotation.data),
                     },
                 };
@@ -2097,13 +2097,13 @@ test.describe("ThreadUsingGroupsTest", () => {
             argsFor(backend, users),
         );
 
-        expect(result.thread.statusCode).toEqual(0);
+        expect(result.thread.error).toBeNull();
         // The grant is there to be read off the thread - which is where the re-key has to get it.
         expect(result.thread.groups).toEqual([{ groupId: result.groupId, role: "user" }]);
         expect(result.thread.staleGroups).toEqual([]);
-        expect(result.beforeRotation.statusCode).toEqual(0);
+        expect(result.beforeRotation.error).toBeNull();
         expect(result.beforeRotation.data).toEqual("before_rotation_data");
-        expect(result.afterRotation.statusCode).toEqual(0);
+        expect(result.afterRotation.error).toBeNull();
         expect(result.afterRotation.data).toEqual("after_rotation_data");
     });
 
@@ -2175,20 +2175,20 @@ test.describe("ThreadUsingGroupsTest", () => {
                 return {
                     groupId: sharedGroup.groupId,
                     groupKeyVersion: sharedGroup.keyVersion,
-                    stale: { statusCode: stale.statusCode, staleGroups: stale.staleGroups },
-                    rekeyed: { statusCode: rekeyed.statusCode, staleGroups: rekeyed.staleGroups },
-                    message: { statusCode: message.statusCode, data: gk.dec(message.data) },
+                    stale: { error: stale.error, staleGroups: stale.staleGroups },
+                    rekeyed: { error: rekeyed.error, staleGroups: rekeyed.staleGroups },
+                    message: { error: message.error, data: gk.dec(message.data) },
                 };
             },
             argsFor(backend, users),
         );
 
         expect(result.groupKeyVersion).toEqual(1);
-        expect(result.stale.statusCode).toEqual(0);
+        expect(result.stale.error).toBeNull();
         expect(result.stale.staleGroups).toEqual([result.groupId]);
-        expect(result.rekeyed.statusCode).toEqual(0);
+        expect(result.rekeyed.error).toBeNull();
         expect(result.rekeyed.staleGroups).toEqual([]);
-        expect(result.message.statusCode).toEqual(0);
+        expect(result.message.error).toBeNull();
         expect(result.message.data).toEqual("post_rekey_data");
     });
 
@@ -2250,35 +2250,35 @@ test.describe("ThreadUsingGroupsTest", () => {
                 return {
                     groupId: sharedGroup.groupId,
                     stale: {
-                        statusCode: stale.statusCode,
+                        error: stale.error,
                         staleGroups: stale.staleGroups,
                         version: stale.version,
                         users: stale.users,
                         managers: stale.managers,
                     },
                     rekeyed: {
-                        statusCode: rekeyed.statusCode,
+                        error: rekeyed.error,
                         staleGroups: rekeyed.staleGroups,
                         version: rekeyed.version,
                         users: rekeyed.users,
                         managers: rekeyed.managers,
                     },
-                    message: { statusCode: message.statusCode, data: gk.dec(message.data) },
+                    message: { error: message.error, data: gk.dec(message.data) },
                 };
             },
             argsFor(backend, users),
         );
 
-        expect(result.stale.statusCode).toEqual(0);
+        expect(result.stale.error).toBeNull();
         expect(result.stale.staleGroups).toEqual([result.groupId]);
-        expect(result.rekeyed.statusCode).toEqual(0);
+        expect(result.rekeyed.error).toBeNull();
         expect(result.rekeyed.staleGroups).toEqual([]);
         // Exactly one re-key: a rotation appends one history entry and nothing else wrote.
         expect(result.rekeyed.version).toEqual(result.stale.version + 1);
         // The roster a re-key may not touch.
         expect(result.rekeyed.users).toEqual(result.stale.users);
         expect(result.rekeyed.managers).toEqual(result.stale.managers);
-        expect(result.message.statusCode).toEqual(0);
+        expect(result.message.error).toBeNull();
         expect(result.message.data).toEqual("auto_rotated_data");
     });
 
@@ -2360,12 +2360,12 @@ test.describe("ThreadUsingGroupsTest", () => {
                     stale1: { staleGroups: stale1.staleGroups, version: stale1.version },
                     stale2: { staleGroups: stale2.staleGroups, version: stale2.version },
                     after: {
-                        statusCode: after.statusCode,
+                        error: after.error,
                         staleGroups: after.staleGroups,
                         version: after.version,
                     },
                     loserMessage: {
-                        statusCode: loserMessage.statusCode,
+                        error: loserMessage.error,
                         data: gk.dec(loserMessage.data),
                     },
                 };
@@ -2376,11 +2376,11 @@ test.describe("ThreadUsingGroupsTest", () => {
         expect(result.stale1.staleGroups).toHaveLength(1);
         expect(result.stale2.staleGroups).toHaveLength(1);
         expect(result.stale1.version).toEqual(result.stale2.version);
-        expect(result.after.statusCode).toEqual(0);
+        expect(result.after.error).toBeNull();
         expect(result.after.staleGroups).toEqual([]);
         // One re-key, not two.
         expect(result.after.version).toEqual(result.stale1.version + 1);
-        expect(result.loserMessage.statusCode).toEqual(0);
+        expect(result.loserMessage.error).toBeNull();
         expect(result.loserMessage.data).toEqual("loser_data");
     });
 

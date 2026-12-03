@@ -84,7 +84,7 @@ test.describe("README API paths", () => {
                 grant,
                 byHand,
                 readByGroupMember: page1.readItems.map((m) => ({
-                    statusCode: m.statusCode,
+                    error: m.error,
                     text: dec.decode(m.data),
                 })),
             };
@@ -96,9 +96,7 @@ test.describe("README API paths", () => {
         expect(result.grant.groupEpoch).toEqual(1);
 
         // And the grant is the only reason u2 can read this Thread.
-        expect(result.readByGroupMember).toEqual([
-            { statusCode: 0, text: "through the grant" },
-        ]);
+        expect(result.readByGroupMember).toEqual([{ error: null, text: "through the grant" }]);
     });
 
     test("resolveUsers turns container ids into users with keys", async ({

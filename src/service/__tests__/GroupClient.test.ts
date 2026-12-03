@@ -12,6 +12,8 @@ import { NO_LOCATION, id, toNativePath, type Location } from "../groupPaths.js";
 import { GroupErrorCode } from "../../native/NativeErrorCodes.js";
 import { NativeError } from "../../native/NativeError.js";
 import type { GroupApi } from "../GroupApi.js";
+import type { EndpointError } from "../../Types.js";
+import { endpointError } from "./endpointError.js";
 
 const CTX = "ctx";
 const ALICE = { userId: "alice", pubKey: "PKA" };
@@ -50,7 +52,7 @@ function groupState(over: Record<string, unknown> = {}) {
         users: ["bob"],
         managers: ["alice"],
         rules: DEFAULT_RULES,
-        statusCode: 0,
+        error: null as EndpointError | null,
         ...over,
     };
 }
@@ -244,7 +246,7 @@ describe("GroupClient: opening", () => {
         const unverified = setup({
             getGroup: groupState({
                 creator: "alice",
-                statusCode: GroupErrorCode.GROUP_HISTORY_FORK,
+                error: endpointError(GroupErrorCode.GROUP_HISTORY_FORK),
             }),
         });
         expect(await codeOf(unverified.groups.open(CHAT, { createdBy: "alice" }))).toBe(
@@ -318,7 +320,7 @@ describe("GroupClient: opening", () => {
             users: [],
             managers: ["alice", "bob"],
             rules: FROZEN,
-            statusCode: GroupErrorCode.GROUP_HISTORY_FORK,
+            error: endpointError(GroupErrorCode.GROUP_HISTORY_FORK),
         });
         const { groups } = setup({ getGroup: forged, getGroups: [{ ok: true, group: forged }] });
         expect(await codeOf(groups.open(CHAT, { immutableMembers: ["alice", "bob"] }))).toBe(
@@ -338,7 +340,10 @@ describe("GroupClient: opening", () => {
         const { groups, api } = setup({ getGroup: groupState() });
         const chat = await groups.open(CHAT, { createdBy: "alice" });
         api.getGroup.mockResolvedValue(
-            groupState({ rules: FROZEN, statusCode: GroupErrorCode.GROUP_DATA_INTEGRITY }),
+            groupState({
+                rules: FROZEN,
+                error: endpointError(GroupErrorCode.GROUP_DATA_INTEGRITY),
+            }),
         );
         const refused = await chat.state().catch((e: unknown) => e);
         expect(refused).toBeInstanceOf(GroupClientError);
@@ -734,11 +739,11 @@ describe("Group: values at subject + place", () => {
         const got: unknown[] = [];
         const failed: unknown[] = [];
         await group.onSignal("typing", (signal) => got.push(signal), {
-            onError: (e) => failed.push(e.data.statusCode),
+            onError: (e) => failed.push(e.data.error?.code),
         });
         const sub = events.subscribe.mock.lastCall![0][0];
         expect(sub).toMatchObject({ module: "groupCustom", type: "typing", id: group.groupId });
-        const event = (statusCode: number) => ({
+        const event = (error: EndpointError | null) => ({
             type: "groupCustomEvent",
             channel: "typing",
             connectionId: 1,
@@ -750,11 +755,11 @@ describe("Group: values at subject + place", () => {
                 userId: "bob",
                 authorPubKey: "PK",
                 payload: DATA,
-                statusCode,
+                error,
             },
         });
-        sub.callbacks[0](event(0));
-        sub.callbacks[0](event(GroupErrorCode.GROUP_DATA_INTEGRITY));
+        sub.callbacks[0](event(null));
+        sub.callbacks[0](event(endpointError(GroupErrorCode.GROUP_DATA_INTEGRITY)));
         expect(got).toEqual([
             { channel: "typing", data: DATA, senderPubKey: "PK", claimedUserId: "bob" },
         ]);

@@ -89,7 +89,7 @@ history.
 - **A room that cannot be decrypted is skipped.** `listThreads` matches on user
   *id*, while keys are wrapped to the public key that id had at the time, so a
   user who lost their key still sees the room listed. The demo only accepts a
-  Thread with `statusCode === 0` and otherwise starts a fresh room.
+  Thread with no `error` and otherwise starts a fresh room.
 
 Deliberately left out: no `closeSearchIndex`/`disconnect` on unload, no retry or
 reconnect, and no room management beyond the single hard-coded demo room. To

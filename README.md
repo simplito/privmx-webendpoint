@@ -270,7 +270,7 @@ const groupId = await groups.createGroup(
 );
 
 const group = await groups.getGroup(groupId);
-if (group.statusCode !== 0) throw new Error("the Group did not verify");   // the roster would be the Bridge's word
+if (group.error) throw new Error("the Group did not verify");             // the roster would be the Bridge's word
 console.log(group.keyVersion, group.users, group.managers); // 1, ["bob"], ["alice"]
 ```
 
@@ -610,7 +610,7 @@ await events.subscribe([
         selector: Types.GroupEventSelectorType.GROUP_ID,
         id: groupId,
         callbacks: [(e) => {
-            if (e.data.statusCode !== 0) return;              // could not be opened
+            if (e.data.error) return;                         // could not be opened
             showTyping(e.data.authorPubKey, deserializeObject(e.data.payload));
         }],
     }),
@@ -978,8 +978,8 @@ subscribe to the streams you want:
 streams.addRemoteStreamListener({
     streamRoomId: roomId,
     onRemoteStreamTrack: (event) => attachToVideoElement(event.track),   // RTCTrackEvent
-    onRemoteData: (bytes, statusCode) => {
-        if (statusCode === 0) handleDataChannelBytes(bytes);
+    onRemoteData: (bytes, error) => {
+        if (!error) handleDataChannelBytes(bytes);
     },
 });
 

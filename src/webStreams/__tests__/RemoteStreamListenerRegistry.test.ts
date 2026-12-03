@@ -1,5 +1,5 @@
 import { RemoteStreamListenerRegistry } from "../RemoteStreamListenerRegistry.js";
-import { RemoteStreamListener } from "../../Types.js";
+import { EndpointError, RemoteStreamListener } from "../../Types.js";
 import { StreamId, StreamRoomId } from "../types/ApiTypes.js";
 
 const ROOM = "room-1" as StreamRoomId;
@@ -7,6 +7,17 @@ const ROOM_2 = "room-2" as StreamRoomId;
 
 function sid(n: number): StreamId {
     return n as StreamId;
+}
+
+function err(code: number): EndpointError {
+    return {
+        name: "DataChannelMessageDecryptionException",
+        scope: "StreamRoom",
+        code,
+        message: "decryption failed",
+        description: "",
+        what: "decryption failed",
+    };
 }
 
 function makeTrackEvent(streamId: number): RTCTrackEvent {
@@ -115,46 +126,46 @@ describe("RemoteStreamListenerRegistry", () => {
             const onData = vi.fn();
             registry.add({ streamRoomId: ROOM, streamId: sid(7), onRemoteData: onData });
             const data = new Uint8Array([1, 2, 3]);
-            registry.dispatchData(ROOM, 7, data, 0);
-            expect(onData).toHaveBeenCalledWith(data, 0);
+            registry.dispatchData(ROOM, 7, data, null);
+            expect(onData).toHaveBeenCalledWith(data, null);
         });
 
         it("does not call listener for a different streamId", () => {
             const onData = vi.fn();
             registry.add({ streamRoomId: ROOM, streamId: sid(7), onRemoteData: onData });
-            registry.dispatchData(ROOM, 99, new Uint8Array(), 0);
+            registry.dispatchData(ROOM, 99, new Uint8Array(), null);
             expect(onData).not.toHaveBeenCalled();
         });
 
         it("calls wildcard listener for any streamId", () => {
             const onData = vi.fn();
             registry.add({ streamRoomId: ROOM, onRemoteData: onData });
-            registry.dispatchData(ROOM, 55, new Uint8Array([9]), 1);
+            registry.dispatchData(ROOM, 55, new Uint8Array([9]), err(1));
             expect(onData).toHaveBeenCalledTimes(1);
-            expect(onData).toHaveBeenCalledWith(new Uint8Array([9]), 1);
+            expect(onData).toHaveBeenCalledWith(new Uint8Array([9]), err(1));
         });
 
-        it("forwards the statusCode unchanged", () => {
+        it("forwards the error unchanged", () => {
             const onData = vi.fn();
             registry.add({ streamRoomId: ROOM, streamId: sid(2), onRemoteData: onData });
-            registry.dispatchData(ROOM, 2, new Uint8Array(), 42);
-            expect(onData).toHaveBeenCalledWith(expect.any(Uint8Array), 42);
+            registry.dispatchData(ROOM, 2, new Uint8Array(), err(42));
+            expect(onData).toHaveBeenCalledWith(expect.any(Uint8Array), err(42));
         });
 
         it("is a no-op when there are no listeners for the room", () => {
-            expect(() => registry.dispatchData(ROOM, 1, new Uint8Array(), 0)).not.toThrow();
+            expect(() => registry.dispatchData(ROOM, 1, new Uint8Array(), null)).not.toThrow();
         });
 
         it("does not call listeners in a different room", () => {
             const onData = vi.fn();
             registry.add({ streamRoomId: ROOM_2, streamId: sid(1), onRemoteData: onData });
-            registry.dispatchData(ROOM, 1, new Uint8Array(), 0);
+            registry.dispatchData(ROOM, 1, new Uint8Array(), null);
             expect(onData).not.toHaveBeenCalled();
         });
 
         it("skips listeners that have no onRemoteData handler", () => {
             registry.add({ streamRoomId: ROOM, streamId: sid(1) });
-            expect(() => registry.dispatchData(ROOM, 1, new Uint8Array(), 0)).not.toThrow();
+            expect(() => registry.dispatchData(ROOM, 1, new Uint8Array(), null)).not.toThrow();
         });
     });
 });
