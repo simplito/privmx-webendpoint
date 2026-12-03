@@ -3,6 +3,7 @@ import { createTestSetup, waitForNextTick } from "../../extra/__mocks__/utils.js
 import {
     createThreadSubscription,
     createStoreSubscription,
+    createStreamSubscription,
     createConnectionSubscription,
     ConnectionStatusEventType,
 } from "../subscriptions.js";
@@ -11,6 +12,8 @@ import {
     ThreadEventSelectorType,
     StoreEventType,
     StoreEventSelectorType,
+    StreamEventType,
+    StreamEventSelectorType,
 } from "../../Types.js";
 import {
     MOCK_THREAD_CREATED_EVENT,
@@ -53,7 +56,10 @@ describe("EventManager (unified)", () => {
         const threadCb = vi.fn();
         const storeCb = vi.fn();
 
-        const [threadId, storeId] = await manager.subscribe([threadSub(threadCb), storeSub(storeCb)]);
+        const [threadId, storeId] = await manager.subscribe([
+            threadSub(threadCb),
+            storeSub(storeCb),
+        ]);
 
         q.dispatchEvent(MOCK_THREAD_CREATED_EVENT(threadId));
         q.dispatchEvent(MOCK_STORE_CREATED_EVENT(storeId));
@@ -111,5 +117,29 @@ describe("EventManager (unified)", () => {
         await waitForNextTick();
 
         expect(cb).not.toHaveBeenCalled();
+    });
+});
+
+describe("EventManager stream subscriptions", () => {
+    it("delivers a stream event to a createStreamSubscription callback", async () => {
+        const { q, manager } = createTestSetup();
+        const cb = vi.fn();
+        const sub = createStreamSubscription({
+            type: StreamEventType.STREAM_JOIN,
+            selector: StreamEventSelectorType.STREAMROOM_ID,
+            id: "room-1",
+            callbacks: [cb],
+        });
+        expect(sub.module).toBe("stream");
+
+        const [id] = await manager.subscribe([sub]);
+        q.dispatchEvent({
+            ...MOCK_THREAD_CREATED_EVENT(id),
+            type: "streamJoined",
+            channel: "stream",
+        } as never);
+        await waitForNextTick();
+
+        expect(cb).toHaveBeenCalledTimes(1);
     });
 });

@@ -14,7 +14,7 @@ permissions:
 jobs:
   lint-and-unit:
     name: Lint, type-check & unit tests
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - name: Checkout
@@ -29,8 +29,12 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      # Pinned: the distro's clang-format changes with the runner image, and its output with it.
+      # Locally: `pipx install clang-format==18.1.8 --suffix=-18`, or Homebrew llvm@18.
       - name: Install clang-format
-        run: sudo apt-get update && sudo apt-get install -y clang-format
+        run: |
+          pipx install clang-format==18.1.8 --suffix=-18
+          echo "$HOME/.local/bin" >> $GITHUB_PATH
 
       - name: Lint (C++ formatting)
         run: npm run lint:clang-format
@@ -46,7 +50,7 @@ jobs:
 
   build:
     name: Build WASM, smoke & e2e
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
       - name: Checkout
@@ -140,3 +144,5 @@ jobs:
         run: npx playwright test --config tests/playwright.config.ts --project=chromium --reporter=list
         env:
           CI: true
+          # Bridge dev (group roles, rules and Spaces are not in 3.1.0); same image as tests/fixtures.ts. Back to :latest after the release
+          BRIDGE_IMAGE: hub.simplito.com/privmx/privmx-bridge:dev

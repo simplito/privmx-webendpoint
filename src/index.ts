@@ -51,6 +51,7 @@ export {
     createThreadSubscription,
     createStoreSubscription,
     createKvdbSubscription,
+    createStreamSubscription,
     createInboxSubscription,
     createGroupSubscription,
     createGroupCustomEventSubscription,
@@ -70,6 +71,7 @@ export type {
     StoreSubscription,
     InboxSubscription,
     KvdbSubscription,
+    StreamSubscription,
     GroupSubscription,
     GroupCustomEventSubscription,
     CustomEventSubscription,
@@ -79,6 +81,7 @@ export type {
     StoreCallbackPayload,
     InboxCallbackPayload,
     KvdbCallbackPayload,
+    StreamCallbackPayload,
     GroupCallbackPayload,
     GroupCustomCallbackPayload,
     UserEventCallbackPayload,
@@ -88,6 +91,39 @@ export type {
 // Small helpers that need no API instance: data shaping you would otherwise
 // write again in every project.
 export { groupGrant } from "./service/groupGrant.js";
+export { id, NO_LOCATION, ANY_AUTHOR } from "./service/groupPaths.js";
+export type { Id, PathSegment, Location, LocationOrNone } from "./service/groupPaths.js";
+export type { DecryptOptions, SharedDecryptOptions } from "./service/GroupApi.js";
+export { IndexedDbPinStore } from "./service/PinStore.js";
+export { IndexedDbChunkCache } from "./service/ChunkCache.js";
+export type { ChunkCache, IndexedDbChunkCacheOptions } from "./service/ChunkCache.js";
+export type { EndpointSetupOptions } from "./service/EndpointFactory.js";
+export type { PinStore } from "./service/PinStore.js";
+export { GroupClient } from "./service/groups/GroupClient.js";
+export { GroupClientError } from "./service/groups/GroupClientError.js";
+export { Group } from "./service/groups/Group.js";
+export { GroupOutsider } from "./service/groups/GroupOutsider.js";
+export { Space } from "./service/groups/Space.js";
+export { SequenceEncryptor } from "./service/groups/SequenceEncryptor.js";
+export { SequenceDecryptor } from "./service/groups/SequenceDecryptor.js";
+export type { SequenceEvent } from "./service/groups/SequenceDecryptor.js";
+export type {
+    Subject,
+    Place,
+    GroupBySubject,
+    ClientRecipient,
+    ClientSpaceRecipient,
+    OpenOptions,
+    OpenItem,
+    OpenOutcome,
+    CreateOptions,
+    RulesPreset,
+    GroupSignal,
+    GroupChange,
+} from "./service/groups/types.js";
+/** The verified state of a Group, as `group.state()` returns it (the same as `Types.Group`). */
+export type { Group as GroupState, GroupChangeKind, SpaceChangeKind, SpaceState } from "./Types.js";
+export type { UserVerifierInterface } from "./service/UserVerifierInterface.js";
 export { serializeObject, deserializeObject, strToUint8, uint8ToStr } from "./extra/utils.js";
 
 // Stream pieces that belong to no single API: drop them into any pipeline.
@@ -95,6 +131,7 @@ export { progressStream, takeStream, DEFAULT_CHUNK_SIZE } from "./service/fileSt
 export type {
     FileLike,
     GroupFileReader,
+    FileRange,
     GroupFileSealer,
     StoreFileHandle,
     StoreFileWriter,

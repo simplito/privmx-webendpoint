@@ -14,6 +14,8 @@ export interface RawCppError {
     description: string;
     /** Full formatted C++ error text, including the static message. */
     full: string;
+    // ponytail: no `data` here - webendpoint-cpp/main.cpp does not forward the exception's getData() (e.g. the
+    // Bridge's `retryAt` for SPACE_ROTATION_RATE_LIMIT). Forward it there and add `data` here when an app needs it.
 }
 
 /**
@@ -50,7 +52,7 @@ export class NativeError extends Error {
     public readonly fullMessage: string;
 
     constructor(raw: RawCppError) {
-        super(raw.description || raw.full);
+        super((raw.description || raw.full || "").trim());
 
         Object.setPrototypeOf(this, NativeError.prototype);
 

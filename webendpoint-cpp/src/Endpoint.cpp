@@ -26,11 +26,14 @@ limitations under the License.
 #include <privmx/endpoint/kvdb/varinterface/KvdbApiVarInterface.hpp>
 #include <privmx/endpoint/lock/varinterface/LockApiVarInterface.hpp>
 #include <privmx/endpoint/search/varinterface/SearchApiVarInterface.hpp>
+#include <privmx/endpoint/store/cache/GlobalCache.hpp>
 #include <privmx/endpoint/store/varinterface/StoreApiVarInterface.hpp>
 #include <privmx/endpoint/thread/varinterface/ThreadApiVarInterface.hpp>
 
 #include "AsyncEngine.hpp"
+#include "CustomPinStoreInterface.hpp"
 #include "CustomUserVerifierInterface.hpp"
+#include "JsChunkCache.hpp"
 #include "Macros.hpp"
 #include "Mapper.hpp"
 #include "WebRtcInterfaceImpl.hpp"
@@ -41,6 +44,14 @@ limitations under the License.
 using namespace privmx::endpoint;
 using namespace privmx::webendpoint;
 using namespace privmx::webendpoint::api;
+
+namespace {
+// The WASM heap is fixed (-sINITIAL_MEMORY 248 MiB, no growth), and the core's default chunk cache
+// limit (512 MiB) is larger than all of it: reading enough Store or Search Index data ran the module
+// out of memory before the cache evicted anything. Runs at module load, before any connect().
+// The default; EndpointFactory.setup({ memoryCacheBytes, chunkCache }) overrides it (Endpoint_setChunkCache).
+const bool chunkCacheLimited = (store::GlobalCache::setChunksCacheMaxBytes(32 * 1024 * 1024), true);
+}  // namespace
 
 using EventQueueVar = privmx::endpoint::core::EventQueueVarInterface;
 using ConnectionVar = privmx::endpoint::core::ConnectionVarInterface;
@@ -111,6 +122,9 @@ API_FUNCTION(Connection, subscribeFor)
 API_FUNCTION(Connection, unsubscribeFrom)
 API_FUNCTION(Connection, buildSubscriptionQuery)
 API_FUNCTION(Connection, disconnect)
+API_FUNCTION(Connection, renewIdentity)
+API_FUNCTION(Connection, acceptKeyChange)
+API_FUNCTION(Connection, useKeyContinuity)
 
 void Connection_newUserVerifierInterface(int taskId, int connectionPtr, int interfaceBindId) {
     AsyncEngine::getInstance()->postWorkerTask(taskId, [&, connectionPtr, interfaceBindId] {
@@ -123,6 +137,31 @@ void Connection_newUserVerifierInterface(int taskId, int connectionPtr, int inte
 
 void Connection_deleteUserVerifierInterface(int taskId, int ptr) {
     AsyncEngine::getInstance()->postWorkerTask(taskId, [&, ptr] { delete (UserVerifierHolder*)ptr; });
+}
+
+// The connection owns the store. Set it before any module API is made: each reads it when created.
+void Connection_setPinStore(int taskId, int connectionPtr, int interfaceBindId) {
+    AsyncEngine::getInstance()->postWorkerTask(taskId, [&, connectionPtr, interfaceBindId] {
+        ((ConnectionVar*)connectionPtr)
+            ->getApi()
+            .setPinStore(std::make_shared<CustomPinStoreInterface>(interfaceBindId));
+    });
+}
+
+// The runtime-wide chunk cache. Takes effect only before the first connection (the core freezes it on
+// first use). interfaceBindId < 0: memory only; memoryBytes 0 turns the cache off.
+void Endpoint_setChunkCache(int taskId, int interfaceBindId, int memoryBytes) {
+    AsyncEngine::getInstance()->postWorkerTask(taskId, [interfaceBindId, memoryBytes] {
+        const auto bytes = static_cast<size_t>(memoryBytes);
+        if (interfaceBindId >= 0) {
+            store::GlobalCache::setChunksCache(std::make_shared<TieredChunkCache>(
+                store::GlobalCache::createMemoryCache(bytes), std::make_shared<JsChunkCache>(interfaceBindId)));
+        } else if (bytes == 0) {
+            store::GlobalCache::setChunksCacheEnabled(false);
+        } else {
+            store::GlobalCache::setChunksCacheMaxBytes(bytes);
+        }
+    });
 }
 
 void GroupApi_newGroupApi(int taskId, int connectionPtr) {
@@ -144,7 +183,6 @@ API_FUNCTION(GroupApi, addGroupMembers)
 API_FUNCTION(GroupApi, removeGroupMembers)
 API_FUNCTION(GroupApi, updateGroupPublicMeta)
 API_FUNCTION(GroupApi, updateGroupPrivateMeta)
-API_FUNCTION(GroupApi, updateGroupPolicy)
 API_FUNCTION(GroupApi, deleteGroup)
 API_FUNCTION(GroupApi, getGroup)
 API_FUNCTION(GroupApi, listGroups)
@@ -164,6 +202,57 @@ API_FUNCTION(GroupApi, subscribeFor)
 API_FUNCTION(GroupApi, unsubscribeFrom)
 API_FUNCTION(GroupApi, buildSubscriptionQuery)
 API_FUNCTION(GroupApi, buildCustomEventSubscriptionQuery)
+API_FUNCTION(GroupApi, rotateGroupKey)
+API_FUNCTION(GroupApi, decryptMany)
+API_FUNCTION(GroupApi, encryptAsOutsider)
+API_FUNCTION(GroupApi, decryptFromOutsider)
+API_FUNCTION(GroupApi, decryptAnonymous)
+API_FUNCTION(GroupApi, decryptShared)
+API_FUNCTION(GroupApi, peekEnvelope)
+API_FUNCTION(GroupApi, deriveGroupId)
+API_FUNCTION(GroupApi, getGroups)
+API_FUNCTION(GroupApi, getGroupPublicKey)
+API_FUNCTION(GroupApi, setGroupVisibility)
+API_FUNCTION(GroupApi, replaceGroupMemberKeys)
+API_FUNCTION(GroupApi, setGroupRoles)
+API_FUNCTION(GroupApi, updateGroupRules)
+API_FUNCTION(GroupApi, getGroupLog)
+API_FUNCTION(GroupApi, createSpace)
+API_FUNCTION(GroupApi, deriveSpaceId)
+API_FUNCTION(GroupApi, getSpace)
+API_FUNCTION(GroupApi, listSpaces)
+API_FUNCTION(GroupApi, deleteSpace)
+API_FUNCTION(GroupApi, addSpaceRecipients)
+API_FUNCTION(GroupApi, removeSpaceRecipients)
+API_FUNCTION(GroupApi, rotateSpaceKey)
+API_FUNCTION(GroupApi, updateSpacePublicMeta)
+API_FUNCTION(GroupApi, updateSpacePrivateMeta)
+API_FUNCTION(GroupApi, encryptInSpace)
+API_FUNCTION(GroupApi, decryptInSpace)
+API_FUNCTION(GroupApi, decryptManyInSpace)
+API_FUNCTION(GroupApi, beginFileEncryptionInSpace)
+API_FUNCTION(GroupApi, beginFileDecryptionInSpace)
+API_FUNCTION(GroupApi, beginSequenceInSpace)
+API_FUNCTION(GroupApi, openSequenceInSpace)
+API_FUNCTION(GroupApi, getSpaceSequenceOrigin)
+API_FUNCTION(GroupApi, encodePath)
+API_FUNCTION(GroupApi, getSpaceLog)
+API_FUNCTION(GroupApi, abortFile)
+API_FUNCTION(GroupApi, beginFileEncryptionAsOutsider)
+API_FUNCTION(GroupApi, beginFileDecryptionFromOutsider)
+API_FUNCTION(GroupApi, beginAnonymousFileDecryption)
+API_FUNCTION(GroupApi, beginSharedFileDecryption)
+API_FUNCTION(GroupApi, getFileCipherRange)
+API_FUNCTION(GroupApi, beginSequence)
+API_FUNCTION(GroupApi, getSequenceHeader)
+API_FUNCTION(GroupApi, appendToSequence)
+API_FUNCTION(GroupApi, checkpointSequence)
+API_FUNCTION(GroupApi, finishSequence)
+API_FUNCTION(GroupApi, openSequence)
+API_FUNCTION(GroupApi, readSequenceItem)
+API_FUNCTION(GroupApi, verifySequenceMark)
+API_FUNCTION(GroupApi, closeSequence)
+API_FUNCTION(GroupApi, peekSequenceItem)
 
 void ThreadApi_newThreadApi(int taskId, int connectionPtr, int groupApiPtr) {
     AsyncEngine::getInstance()->postWorkerTask(taskId, [&, connectionPtr, groupApiPtr] {

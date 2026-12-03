@@ -11,9 +11,11 @@ import {
     GroupApi,
 } from "../service/index.js";
 
+import type { EndpointSetupOptions } from "../service/EndpointFactory.js";
 import { logger } from "../webStreams/Logger.js";
 import { PublicConnection } from "./PublicConnection.js";
 import { EventManager } from "../events/EventManager.js";
+import type { GroupClient } from "../service/groups/GroupClient.js";
 
 /**
  * @class PrivmxClient
@@ -57,11 +59,12 @@ export class PrivmxClient {
 
     /**
      * @description Sets up the PrivMX endpoint if it hasn't been set up yet.
-     * @param {string} folderPath - The path to the folder where PrivMX assets are stored.
+     * @param {string | EndpointSetupOptions} folderPath - The path to the folder where PrivMX assets are stored,
+     *   or setup options (for example `{ assetsBasePath, chunkCache }`).
      * @returns {Promise<void>}
      */
 
-    public static async setup(folderPath: string): Promise<void> {
+    public static async setup(folderPath: string | EndpointSetupOptions): Promise<void> {
         if (!PrivmxClient.isSetup) {
             await EndpointFactory.setup(folderPath);
             PrivmxClient.isSetup = true;
@@ -239,6 +242,16 @@ export class PrivmxClient {
             })();
         }
         return this.groupApi;
+    }
+
+    /**
+     * @description Creates a client for the Groups and Spaces of one Context, named by the entity they serve.
+     * Each call makes a new client object; nothing is sent to PrivMX Bridge. Keep one per Context and reuse it.
+     * @param {string} contextId - The Context the Groups live in.
+     * @returns {Promise<GroupClient>} A promise resolving to the client for that Context.
+     */
+    public async createGroupClient(contextId: string): Promise<GroupClient> {
+        return this.getConnection().createGroupClient(contextId);
     }
 
     /**

@@ -123,6 +123,25 @@ export type GroupCallbackPayload = {
     [Types.GroupEventType.GROUP_CREATE]: Types.GroupChangedEventData;
     [Types.GroupEventType.GROUP_UPDATE]: Types.GroupChangedEventData;
     [Types.GroupEventType.GROUP_DELETE]: Types.GroupDeletedEventData;
+    [Types.GroupEventType.SPACE_CREATE]: Types.SpaceChangedEventData;
+    [Types.GroupEventType.SPACE_UPDATE]: Types.SpaceChangedEventData;
+    [Types.GroupEventType.SPACE_DELETE]: Types.SpaceChangedEventData;
+};
+
+/**
+ * Maps each Stream event type to the shape of its event `data` payload.
+ */
+export type StreamCallbackPayload = {
+    [Types.StreamEventType.STREAMROOM_CREATE]: Types.StreamRoom;
+    [Types.StreamEventType.STREAMROOM_UPDATE]: Types.StreamRoom;
+    [Types.StreamEventType.STREAMROOM_DELETE]: { streamRoomId: string };
+    [Types.StreamEventType.STREAM_JOIN]: Types.StreamRoomMemberEventData;
+    [Types.StreamEventType.STREAM_LEAVE]: Types.StreamRoomMemberEventData;
+    [Types.StreamEventType.STREAM_PUBLISH]: Types.StreamPublishedEventData;
+    [Types.StreamEventType.STREAM_UNPUBLISH]: Types.StreamUnpublishedEventData;
+    [Types.StreamEventType.STREAM_SUBSCRIBE]: Types.StreamSubscribedEventData;
+    [Types.StreamEventType.STREAM_UNSUBSCRIBE]: Types.StreamSubscribedEventData;
+    [Types.StreamEventType.STREAM_UPDATE]: Types.StreamUpdatedEventData;
 };
 
 /**
@@ -209,6 +228,14 @@ export interface KvdbSubscription {
     id: string;
     callbacks: EventCallback[];
 }
+/** A Stream-events subscription built by {@link createStreamSubscription}. */
+export interface StreamSubscription {
+    module: "stream";
+    type: Types.StreamEventType;
+    selector: Types.StreamEventSelectorType;
+    id: string;
+    callbacks: EventCallback[];
+}
 /** A Group-events subscription built by {@link createGroupSubscription}. */
 export interface GroupSubscription {
     module: "group";
@@ -267,6 +294,7 @@ export type EventSubscription =
     | StoreSubscription
     | InboxSubscription
     | KvdbSubscription
+    | StreamSubscription
     | GroupSubscription
     | GroupCustomEventSubscription
     | CustomEventSubscription
@@ -370,6 +398,31 @@ export function createInboxSubscription<
 }): InboxSubscription {
     return {
         module: "inbox",
+        type: s.type,
+        selector: s.selector,
+        id: s.id,
+        callbacks: s.callbacks.map(toEventCallback),
+    };
+}
+
+/**
+ * Builds a typed Stream subscription. Each callback receives a
+ * {@link GenericEvent} whose `data` matches the chosen event `type`.
+ *
+ * @param {object} s subscription descriptor (`type`, `selector`, `id`, `callbacks`)
+ * @returns {StreamSubscription} a subscription for {@link EventManager.subscribe}
+ */
+export function createStreamSubscription<
+    T extends Types.StreamEventType,
+    S extends Types.StreamEventSelectorType,
+>(s: {
+    type: T;
+    selector: S;
+    id: string;
+    callbacks: ((arg: GenericEvent<StreamCallbackPayload[T]>) => void)[];
+}): StreamSubscription {
+    return {
+        module: "stream",
         type: s.type,
         selector: s.selector,
         id: s.id,

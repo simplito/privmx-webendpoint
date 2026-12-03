@@ -8,7 +8,7 @@ set(CMAKE_CXX_STANDARD 17)
 # ---------------------------------------------------------------------------
 set(PRIVMX_BUILD_TYPE "release" CACHE STRING "Build variant: release or debug")
 
-file(GLOB_RECURSE SRC_FILES ${CMAKE_CURRENT_SOURCE_DIR}/src/*.cpp)
+file(GLOB_RECURSE SRC_FILES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/src/*.cpp)
 add_executable(endpoint-wasm-module main.cpp ${SRC_FILES})
 target_include_directories(endpoint-wasm-module PUBLIC ${PROJECT_SOURCE_DIR}/include)
 find_package(Threads REQUIRED)

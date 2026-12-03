@@ -1,6 +1,6 @@
 # PrivMX Web Endpoint - searchable group chat
 
-A demo of **`GroupApi`** and **`SearchApi`** working together: one Group of
+A demo of **`GroupClient`** and **`SearchApi`** working together: one Group of
 Context users is granted access to *both* a Thread and a full-text Search Index,
 so membership is managed in a single place, and every message is indexed by its
 sender - end-to-end encrypted, yet searchable.
@@ -39,10 +39,10 @@ single next action.
 |---|---|---|
 | **Start demo** | Both users generate a key in the browser, register their **public** key, and connect. Alice creates the Group, the Search Index and the Thread. | The Index and Thread are granted to the **Group**, not to a user list. |
 | Bob's pane is locked | `listThreads` returns nothing for Bob. | Access is decided by Group membership; a non-member cannot even see the room. |
-| **Add Bob to the Group** | `addGroupMembers`, then Bob's pane opens. | The log shows `epoch 1 → 1`: adding a member costs **no re-key** of any granted container. |
+| **Add Bob to the Group** | `room.add(...)`, then Bob's pane opens. | The log shows `epoch stays 1`: adding a member costs **no re-key** of any granted container. |
 | Chat on both sides | Each message goes to the Thread and to the Index, added by its sender. | Only the sender indexes, so the shared Index holds no duplicates. |
 | **Search** from either pane | `searchDocuments` returns message ids; hits are highlighted in place. | One Index, shared by the whole Group. |
-| **Remove Bob** | `removeGroupMembers` bumps the epoch, and both the Thread and the Index land in `staleGroups`. The next write to each one re-keys it and goes through. | Removal is the expensive direction. Nothing has to be re-keyed by hand, but every granted container pays for it on its next write. |
+| **Remove Bob** | `room.remove(...)` bumps the epoch, and both the Thread and the Index land in `staleGroups`. The next write to each one re-keys it and goes through. | Removal is the expensive direction. Nothing has to be re-keyed by hand, but every granted container pays for it on its next write. |
 | Talk while he is out | Send a couple of messages as Alice - Bob's pane stays quiet. | Live events only reach current members. |
 | **Add Bob to the Group** again | Bob rejoins and his pane is refreshed automatically. | He sees everything said while he was away - see below. |
 | **Refresh** (either pane) | Re-reads the last 10 messages from the Thread. | Catching up needs a re-read; events do not backfill. |
@@ -50,12 +50,13 @@ single next action.
 ### Re-adding grants access to the past, not just the future
 
 When Bob comes back he can read the messages sent while he was out, and the log
-shows why: `re-added bob - epoch 2 -> 2`. Adding a member never advances the
+shows why: `re-added bob - epoch stays 2`. Adding a member never advances the
 epoch, so Bob is handed the *current* epoch key - the same one Alice's messages
 were encrypted with after the rotation. Removal cuts a member off from that
 point on; it does not make later content unreadable to them if they are ever
-let back in. If your application needs a returning member to be blind to that
-window, call rotateThreadKeys and rotateSearchIndexKeys after re-adding them.
+let back in. That window cannot be hidden from a re-added member: re-adding
+already handed them the current key, and a Group gives every newcomer its
+history.
 
 ## Notes on the code
 

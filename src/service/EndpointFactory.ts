@@ -32,6 +32,7 @@ import { registerGlobalServices, registerConnectionServices } from "../ioc/build
 import { setGlobalEmCrypto } from "../crypto/index.js";
 import { ExtKey } from "./ExtKey.js";
 import { EventLoop } from "../events/EventLoop.js";
+import type { ChunkCache } from "./ChunkCache.js";
 
 /**
  * //doc-gen:ignore
@@ -88,6 +89,18 @@ export interface EndpointSetupOptions {
      * memory; raise this for heavily parallel file transfers.
      */
     workerCount?: number;
+    /**
+     * Persistent cache of encrypted Store and Search Index chunks, for example
+     * an {@link IndexedDbChunkCache}. A page reload then reads chunks it already
+     * downloaded from the device. Default: none (chunks are cached in memory only).
+     */
+    chunkCache?: ChunkCache;
+    /**
+     * Size limit of the in-memory chunk cache in bytes (default 32 MiB, the
+     * WASM heap is fixed at about 248 MiB). `0` turns in-memory caching off;
+     * with `chunkCache` set, it then sizes only the memory tier in front of it.
+     */
+    memoryCacheBytes?: number;
 }
 
 /**
@@ -110,6 +123,7 @@ export interface EndpointSetupOptions {
  */
 export class EndpointFactory {
     private static readonly WORKER_COUNT_MIN = 2;
+    private static readonly MEMORY_CACHE_BYTES_DEFAULT = 32 * 1024 * 1024;
 
     private static globalContainer: GlobalContainer;
     private static assets: ResolvedAssetUrls;
@@ -240,6 +254,28 @@ export class EndpointFactory {
               })
             : await endpointWasmModule();
         EndpointFactory.init(lib);
+        await EndpointFactory.setChunkCache(resolved.chunkCache, resolved.memoryCacheBytes);
+    }
+
+    /** Configures the runtime-wide chunk cache; the core freezes it at the first connection. */
+    private static async setChunkCache(cache?: ChunkCache, memoryBytes?: number): Promise<void> {
+        if (!cache && memoryBytes === undefined) return;
+        const bytes = Math.max(
+            0,
+            Math.floor(memoryBytes ?? EndpointFactory.MEMORY_CACHE_BYTES_DEFAULT),
+        );
+        let bindId = -1;
+        if (cache) {
+            bindId = 0;
+            (window.chunkCacheBinder ??= {})[bindId] = {
+                get: (key) => cache.get(key),
+                put: (key, data) => cache.put(key, data),
+                del: (key) => cache.del(key),
+            };
+        }
+        await this.api.runAsync<void>((taskId) =>
+            this.api.lib.Endpoint_setChunkCache(taskId, bindId, bytes),
+        );
     }
 
     private static resolveAssetsBasePath(assetsBasePath?: string): string {
@@ -322,6 +358,7 @@ export class EndpointFactory {
      *   every call)
      */
     static async getEventQueue(): Promise<EventQueue> {
+        await this.ensureSetup();
         return this.globalContainer.resolve<EventQueue>(T.EventQueue);
     }
 
@@ -361,6 +398,7 @@ export class EndpointFactory {
      * @returns {CryptoApi} the CryptoApi singleton (same instance on every call)
      */
     static async createCryptoApi(): Promise<CryptoApi> {
+        await this.ensureSetup();
         return this.globalContainer.resolve<CryptoApi>(T.CryptoApi);
     }
 

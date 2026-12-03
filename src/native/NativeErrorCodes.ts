@@ -303,43 +303,140 @@ export const KvdbErrorCode = {
 } as const;
 
 /**
- * Error codes raised by the Group module (`NativeError.scope === "Group"`).
+ * Error codes raised by the Group module (`NativeError.scope === "Group"`). The module's scope is
+ * `0x000D` in the core this build links.
  */
 export const GroupErrorCode = {
     /** Endpoint not initialized */
-    NOT_INITIALIZED: 0xb0001,
+    NOT_INITIALIZED: 0xd0001,
     /** Cannot extract GroupCreatedEvent */
-    CANNOT_EXTRACT_GROUP_CREATED_EVENT: 0xb0002,
+    CANNOT_EXTRACT_GROUP_CREATED_EVENT: 0xd0002,
     /** Cannot extract GroupUpdatedEvent */
-    CANNOT_EXTRACT_GROUP_UPDATED_EVENT: 0xb0003,
+    CANNOT_EXTRACT_GROUP_UPDATED_EVENT: 0xd0003,
     /** Cannot extract GroupDeletedEvent */
-    CANNOT_EXTRACT_GROUP_DELETED_EVENT: 0xb0004,
+    CANNOT_EXTRACT_GROUP_DELETED_EVENT: 0xd0004,
     /** Already subscribed */
-    ALREADY_SUBSCRIBED: 0xb0005,
+    ALREADY_SUBSCRIBED: 0xd0005,
     /** Cannot unsubscribe if not subscribed */
-    NOT_SUBSCRIBED: 0xb0006,
+    NOT_SUBSCRIBED: 0xd0006,
     /** Invalid version of encrypted group data */
-    INVALID_ENCRYPTED_GROUP_DATA_VERSION: 0xb0007,
+    INVALID_ENCRYPTED_GROUP_DATA_VERSION: 0xd0007,
     /** Unknown Group format */
-    UNKNOWN_GROUP_FORMAT: 0xb0008,
+    UNKNOWN_GROUP_FORMAT: 0xd0008,
     /** Group public data mismatch */
-    GROUP_PUBLIC_DATA_MISMATCH: 0xb0009,
+    GROUP_PUBLIC_DATA_MISMATCH: 0xd0009,
     /** Failed group data integrity check */
-    GROUP_DATA_INTEGRITY: 0xb000a,
-    /** Group version chain link broken (G1) */
-    GROUP_CHAIN_BROKEN: 0xb000b,
+    GROUP_DATA_INTEGRITY: 0xd000a,
+    /** Reserved: no longer thrown (was "Group version chain link broken"). Kept so the code is never reused. */
+    GROUP_CHAIN_BROKEN: 0xd000b,
     /** Group version signer was not an authorized manager (G2) */
-    GROUP_UNAUTHORIZED_SIGNER: 0xb000c,
+    GROUP_UNAUTHORIZED_SIGNER: 0xd000c,
     /** Group membership in signed data does not match bridge-served fields */
-    GROUP_MEMBERSHIP_MISMATCH: 0xb000d,
+    GROUP_MEMBERSHIP_MISMATCH: 0xd000d,
     /** Invalid subscriptionQuery */
-    INVALID_SUBSCRIPTION_QUERY: 0xb000e,
+    INVALID_SUBSCRIPTION_QUERY: 0xd000e,
     /** Concurrent group key rotation: another manager won and one auto-retry did not resolve it */
-    ROTATED_ALREADY: 0xb000f,
+    ROTATED_ALREADY: 0xd000f,
     /** Group history diverged from a previously verified state (version or keyVersion regressed) */
-    GROUP_HISTORY_FORK: 0xb0010,
+    GROUP_HISTORY_FORK: 0xd0010,
     /** Rotation aborted: the epoch ladder rung set for the new epoch would be incomplete */
-    INCOMPLETE_EPOCH_LADDER: 0xb0011,
+    INCOMPLETE_EPOCH_LADDER: 0xd0011,
+    /** Malformed group envelope */
+    INVALID_ENVELOPE_FORMAT: 0xd0012,
+    /** Encrypted file is shorter than its envelope declares */
+    ENVELOPE_TRUNCATED_FILE: 0xd0013,
+    /** Cannot extract GroupCustomEvent */
+    CANNOT_EXTRACT_GROUP_CUSTOM_EVENT: 0xd0014,
+    /** Envelope was written for another location */
+    ENVELOPE_WRONG_LOCATION: 0xd0015,
+    /** Envelope is not the kind this call reads (member, outsider, anonymous or shared) */
+    ENVELOPE_WRONG_KIND: 0xd0016,
+    /** Caller is not among the envelope's recipients */
+    ENVELOPE_NOT_A_RECIPIENT: 0xd0017,
+    /** Envelope was written for another group */
+    ENVELOPE_WRONG_GROUP: 0xd0018,
+    /** Envelope was written by someone other than the expected author */
+    ENVELOPE_WRONG_AUTHOR: 0xd0019,
+    /** The UserVerifier does not accept the key the envelope was signed with for its author */
+    ENVELOPE_UNVERIFIED_AUTHOR: 0xd001a,
+    /** The envelope's author is not a member of the group */
+    ENVELOPE_AUTHOR_NOT_MEMBER: 0xd001b,
+    /** Envelope is not from the group's current epoch */
+    ENVELOPE_STALE_EPOCH: 0xd001c,
+    /** A read must name the expected author or say that any author is accepted */
+    ENVELOPE_AUTHOR_NOT_STATED: 0xd001d,
+    /** Sequence item or mark is out of order, repeated, or does not match what was read */
+    ENVELOPE_SEQUENCE_ORDER: 0xd001e,
+    /** Encrypted file data is not what its envelope lists */
+    ENVELOPE_FILE_CORRUPTED: 0xd001f,
+    /** The caller cannot see the current key of a recipient Group of the Space */
+    SPACE_RECIPIENT_UNAVAILABLE: 0xd0020,
+    /** A Group or Space already exists, or existed, under this subject */
+    GROUP_ALREADY_EXISTS: 0xd0021,
+    /** The Group or Space was created by someone other than the expected user */
+    GROUP_WRONG_CREATOR: 0xd0022,
+    // 0xd0023 is reserved: it was "this device knows the subject under another Group", removed with the subject pin.
+    /** Cannot extract SpaceChangedEvent */
+    CANNOT_EXTRACT_SPACE_CHANGED_EVENT: 0xd0024,
+    /**
+     * The Bridge's error 0x622B: the Group predates group rules and must be recreated. Raised in the
+     * `"Server"` scope (0xF000), so the full code is `0xF000622B`.
+     */
+    GROUP_RULES_UNSUPPORTED: 0xf000622b,
+    /** The Bridge's error 0x6138 (Server scope): a Group or Space exists, or existed, under this ID. `create` reports it as `GROUP_ALREADY_EXISTS`. */
+    DUPLICATE_RESOURCE_ID: 0xf0006138,
+    /** The Bridge's error 0x6219 (Server scope): no Group under this ID, for example `open` on a subject nobody created yet. */
+    GROUP_DOES_NOT_EXIST: 0xf0006219,
+    /** The Bridge's error 0x621A (Server scope): the Group still has access to a container, so it is not deleted. Remove its grants first. */
+    GROUP_IN_USE: 0xf000621a,
+    /** The Bridge's error 0x621B (Server scope): the Group moved since this change was planned. Read it again and retry. */
+    GROUP_VERSION_MISMATCH: 0xf000621b,
+    /** The Bridge's error 0x621D (Server scope): removals, rotations, or rule changes in this Group came too often. Retry later. */
+    GROUP_ROTATION_RATE_LIMIT: 0xf000621d,
+    /** The Bridge's error 0x6221 (Server scope): the change would take the Group over the member limit set on PrivMX Bridge. */
+    GROUP_MEMBER_LIMIT_EXCEEDED: 0xf0006221,
+    /** The Bridge's error 0x6222 (Server scope): metadata was written under an older epoch's key. Read the Group again and retry. */
+    GROUP_META_KEY_MISMATCH: 0xf0006222,
+    /** The Bridge's error 0x6224 (Server scope): the roster moved since this change was planned. Read the Group again and retry. */
+    GROUP_ROSTER_VERSION_MISMATCH: 0xf0006224,
+    /** The Bridge's error 0x6225 (Server scope): the change would leave a Group that has managers with none. */
+    GROUP_LAST_MANAGER: 0xf0006225,
+    /** The Bridge's error 0x6226 (Server scope): no such Space, or it was deleted. */
+    SPACE_DOES_NOT_EXIST: 0xf0006226,
+    /**
+     * The Bridge's error 0x6227 (Server scope): the Space moved since the version the call names. A Space
+     * metadata update is a compare-and-swap: read the Space again and retry.
+     */
+    SPACE_VERSION_MISMATCH: 0xf0006227,
+    /**
+     * The Bridge's error 0x6228 (Server scope): the wrapped keys sent do not match the Space's recipients
+     * (one wrap of the current key each), or a rotation's rungs are not exactly the ladder's set for its version,
+     * or a Group wrap names an epoch that is not the Group's current one: the Group moved meanwhile, so read the
+     * Space again and retry. Also a Group wrap's epoch below that Group's era floor; a Space rung that is not
+     * exactly 60 bytes; a repair rung at or above the new version, on a span that is not canonical, naming the
+     * same span twice, or with empty data; the request's own rungs plus repair rungs over 64; or a repair for a
+     * span that already holds 4 rungs. For a full span, reading again and retrying does not help: an honest core
+     * skips full spans.
+     */
+    SPACE_KEYS_INVALID: 0xf0006228,
+    /** The Bridge's error 0x6229 (Server scope): the change would leave the Space with no manager. */
+    SPACE_LAST_MANAGER: 0xf0006229,
+    /**
+     * The Bridge's error 0x622A (Server scope): the Space statement does not follow the Space's history, or a
+     * rotation asks to `prune` or sends `repairRungs` without a manager standing.
+     */
+    SPACE_STATEMENT_INVALID: 0xf000622a,
+    /**
+     * The Bridge's error 0x622C (Server scope): Space keys are rotated too often. Wait and rotate again
+     * later.
+     */
+    SPACE_ROTATION_RATE_LIMIT: 0xf000622c,
+    /**
+     * The Bridge's error 0x622D (Server scope): too many Groups in one batch read. Used internally by the
+     * core's Group prefetch, which then reads each Group it did not get one by one (`groupGet`); an app
+     * should not see it.
+     */
+    GROUP_BATCH_SIZE_EXCEEDED: 0xf000622d,
 } as const;
 
 /**
