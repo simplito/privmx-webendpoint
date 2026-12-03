@@ -66,7 +66,10 @@ import { StreamApiNative } from "../native/StreamApiNative.js";
  * Data channel: {@link addStreamTrack} (with a data channel) →
  * {@link publishStream} → {@link sendData}.
  *
- * Events: {@link buildSubscriptionQuery} → {@link subscribeFor} → consume via
+ * Events: `createStreamSubscription` with `connection.getEventManager()`
+ * (use this when anything else, such as a `GroupClient`, runs the Event Manager:
+ * a second reader of the raw queue loses events), or by hand
+ * {@link buildSubscriptionQuery} → {@link subscribeFor} → consume via
  * `EndpointFactory.getEventQueue()` → {@link unsubscribeFrom}.
  *
  * All methods reject with `NativeError` on server/crypto errors and throw

@@ -51,7 +51,7 @@ export function connectionStatusSubscriber(
 
 /**
  * The single event manager for a connection. Subscribe to events of **any**
- * module (Threads, Stores, Inboxes, KVDBs, custom Context events, user/Context
+ * module (Threads, Stores, Inboxes, KVDBs, Streams, Groups, custom Context events, user/Context
  * membership and connection-state) through one object, mixing modules freely in
  * a single {@link subscribe} call.
  *

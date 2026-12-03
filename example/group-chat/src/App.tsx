@@ -47,7 +47,7 @@ export function App() {
 
     const showRoomState = (group: Types.Group): void =>
         setRoomState(
-            `group ${group.groupId} · epoch ${group.keyVersion} · members ${group.users.join(", ")} · ` +
+            `group ${group.groupId} · epoch ${group.keyVersion} · members ${[...group.managers, ...group.users].join(", ")} · ` +
                 `thread ${alice.threadId} · index ${alice.indexId}`,
         );
 

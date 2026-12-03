@@ -375,7 +375,7 @@ export const GroupErrorCode = {
     GROUP_ALREADY_EXISTS: 0xd0021,
     /** The Group or Space was created by someone other than the expected user */
     GROUP_WRONG_CREATOR: 0xd0022,
-    /** This device knows the subject under another Group */
+    // 0xd0023 is reserved: it was "this device knows the subject under another Group", removed with the subject pin.
     /** Cannot extract SpaceChangedEvent */
     CANNOT_EXTRACT_SPACE_CHANGED_EVENT: 0xd0024,
     /**
@@ -383,6 +383,22 @@ export const GroupErrorCode = {
      * `"Server"` scope (0xF000), so the full code is `0xF000622B`.
      */
     GROUP_RULES_UNSUPPORTED: 0xf000622b,
+    /** The Bridge's error 0x6138 (Server scope): a Group or Space exists, or existed, under this ID. `create` reports it as `GROUP_ALREADY_EXISTS`. */
+    DUPLICATE_RESOURCE_ID: 0xf0006138,
+    /** The Bridge's error 0x6219 (Server scope): no Group under this ID, for example `open` on a subject nobody created yet. */
+    GROUP_DOES_NOT_EXIST: 0xf0006219,
+    /** The Bridge's error 0x621A (Server scope): the Group still has access to a container, so it is not deleted. Remove its grants first. */
+    GROUP_IN_USE: 0xf000621a,
+    /** The Bridge's error 0x621B (Server scope): the Group moved since this change was planned. Read it again and retry. */
+    GROUP_VERSION_MISMATCH: 0xf000621b,
+    /** The Bridge's error 0x621D (Server scope): removals, rotations, or rule changes in this Group came too often. Retry later. */
+    GROUP_ROTATION_RATE_LIMIT: 0xf000621d,
+    /** The Bridge's error 0x6221 (Server scope): the change would take the Group over the member limit set on PrivMX Bridge. */
+    GROUP_MEMBER_LIMIT_EXCEEDED: 0xf0006221,
+    /** The Bridge's error 0x6222 (Server scope): metadata was written under an older epoch's key. Read the Group again and retry. */
+    GROUP_META_KEY_MISMATCH: 0xf0006222,
+    /** The Bridge's error 0x6224 (Server scope): the roster moved since this change was planned. Read the Group again and retry. */
+    GROUP_ROSTER_VERSION_MISMATCH: 0xf0006224,
     /** The Bridge's error 0x6225 (Server scope): the change would leave a Group that has managers with none. */
     GROUP_LAST_MANAGER: 0xf0006225,
     /** The Bridge's error 0x6226 (Server scope): no such Space, or it was deleted. */
@@ -411,8 +427,8 @@ export const GroupErrorCode = {
      */
     SPACE_STATEMENT_INVALID: 0xf000622a,
     /**
-     * The Bridge's error 0x622C (Server scope): Space keys are rotated too often. The error's data carries
-     * `retryAt`, when a rotation is accepted again.
+     * The Bridge's error 0x622C (Server scope): Space keys are rotated too often. Wait and rotate again
+     * later.
      */
     SPACE_ROTATION_RATE_LIMIT: 0xf000622c,
     /**

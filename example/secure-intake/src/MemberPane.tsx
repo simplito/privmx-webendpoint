@@ -69,7 +69,7 @@ export function MemberPane({ member }: { member: Member }) {
                     <p className="muted">
                         {opened.anonymous
                             ? "Sealed anonymously - nothing about the sender is knowable."
-                            : `Signed by ${opened.author.slice(0, 14)}… - the signature checks out.`}
+                            : `Signed by ${opened.author} - the signature checks out.`}
                     </p>
 
                     {opened.fileName && (
@@ -106,8 +106,14 @@ export function MemberPane({ member }: { member: Member }) {
                         const o = member.opened.get(r.id);
                         return (
                             <p key={r.id} className="comment">
-                                <b>you: </b>
-                                {o?.text}
+                                {o?.error ? (
+                                    <span className="err">🔒 {o.error}</span>
+                                ) : (
+                                    <>
+                                        <b>{o?.author || "…"}: </b>
+                                        {o?.text}
+                                    </>
+                                )}
                             </p>
                         );
                     })}

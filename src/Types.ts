@@ -716,7 +716,7 @@ export interface GroupLogEntry {
  */
 export interface GroupMemberToAdd {
     user: UserWithPubKey;
-    role: string;
+    role: "user" | "manager";
 }
 
 /** The verified author of a member's envelope. */
@@ -773,11 +773,12 @@ export interface DecryptedSharedEnvelope {
     /** The Group it says it was written in. The writer's claim; see `senderIsMember`. */
     homeGroupId: string;
     /**
-     * Whether the sender is a member of `homeGroupId` now; `"unknown"` when you
+     * Whether the sender is a member of `homeGroupId` now; `null` when you
      * cannot see its roster. Anyone in the Context can address an envelope to
-     * you and name any Group as its origin: only `true` says it came from inside.
+     * you and name any Group as its origin: only `true` says it came from inside,
+     * so a plain `if (shared.senderIsMember)` is the right check.
      */
-    senderIsMember: boolean | "unknown";
+    senderIsMember: boolean | null;
     /** How you had access: as a user, or through the recipient Group you are a member of. */
     via: "user" | string;
     encryptedAt: number;
@@ -857,8 +858,8 @@ export interface SpaceState {
     publicMeta: Uint8Array;
     /**
      * Encrypted under the Space's key and signed by its writer, whom your
-     * UserVerifier vouches for. Any recipient holding the key may have written
-     * it, not only a manager.
+     * UserVerifier vouches for. Only managers write it (PrivMX Bridge enforces
+     * this); the signature proves only that a holder of the Space's key wrote it.
      */
     privateMeta: Uint8Array;
     publicMetaVersion: number;
@@ -872,11 +873,12 @@ export interface SpaceOrigin {
     via: string;
     /**
      * Whether the author is a recipient now - themselves, or as a member of
-     * `via`. `"unknown"` when `via` is a Group whose roster you cannot see. The
+     * `via`. `null` when `via` is a Group whose roster you cannot see. The
      * key alone does not answer this: someone removed from a Group keeps the
-     * Space's key until it is replaced. Only `"yes"` says they have access.
+     * Space's key until it is replaced. Only `true` says they have access, so a
+     * plain `if (origin.authorAccess)` is the right check.
      */
-    authorAccess: "yes" | "no" | "unknown";
+    authorAccess: boolean | null;
     /** The version of the Space's key the value was sealed under. */
     keyVersion: number;
 }
@@ -970,14 +972,14 @@ export interface DecryptedFileInfo {
     /** For a shared file: as in {@link DecryptedSharedEnvelope}. */
     homeGroupId?: string;
     /** For a shared file: as in {@link DecryptedSharedEnvelope}. */
-    senderIsMember?: boolean | "unknown";
+    senderIsMember?: boolean | null;
     /** For a shared file as in {@link DecryptedSharedEnvelope}; for a file in a Space as {@link SpaceOrigin.via}. */
     via?: string;
     /**
-     * For a file in a Space: as {@link SpaceOrigin.authorAccess}. Only `"yes"`
+     * For a file in a Space: as {@link SpaceOrigin.authorAccess}. Only `true`
      * says the author still has access; check it as for a value.
      */
-    authorAccess?: "yes" | "no" | "unknown";
+    authorAccess?: boolean | null;
     sharedWith: EnvelopeAudience;
     /** The epoch of the Group key the envelope was sealed to. 0 for a shared file. */
     epoch: number;
@@ -1046,6 +1048,7 @@ export interface SequenceMarkInfo {
 export interface GroupSummary {
     contextId: string;
     groupId: string;
+    /** Empty until this device has verified the Group (for example with `getGroup`). Build grants with `grantFor`. */
     groupPubKey: string;
     createDate: number;
     creator: string;
@@ -1086,8 +1089,22 @@ export interface GroupChangedEventData {
     privateMetaVersion: number;
     rosterVersion: number;
     keyVersion: number;
-    changeKind: string;
+    changeKind: GroupChangeKind;
 }
+
+/** Which operation changed a Group; see {@link GroupChangedEventData}. */
+export type GroupChangeKind =
+    | "created"
+    | "publicMetaUpdated"
+    | "privateMetaUpdated"
+    | "policyUpdated"
+    | "keyRotated"
+    | "memberAdded"
+    | "memberRemoved"
+    | "membersReseated"
+    | "rolesChanged"
+    | "visibilityChanged"
+    | "eraCut";
 
 /**
  * Payload of a Group custom notification sent with
@@ -1136,8 +1153,18 @@ export interface SpaceChangedEventData {
     keyVersion: number;
     publicMetaVersion: number;
     privateMetaVersion: number;
-    changeKind: string;
+    changeKind: SpaceChangeKind;
 }
+
+/** Which operation changed a Space; see {@link SpaceChangedEventData}. */
+export type SpaceChangeKind =
+    | "created"
+    | "recipientsAdded"
+    | "recipientsRemoved"
+    | "keyRotated"
+    | "keyStale"
+    | "metaUpdated"
+    | "deleted";
 
 /**
  * Payload of a Group deleted event.

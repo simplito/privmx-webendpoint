@@ -8,8 +8,8 @@
 [![module](https://img.shields.io/badge/module-ESM-f7df1e.svg)](#packaging)
 [![license](https://img.shields.io/badge/license-PrivMX%20Free-blue.svg)](#license)
 
-**[Getting Started](https://docs.privmx.dev/docs/latest/js/introduction)** ·
-**[API Reference](https://docs.privmx.dev/docs/latest/reference/webendpoint/api-reference/connection)** ·
+**[Getting Started](https://docs.privmx.dev/docs/latest/start/installation?lang=js)** ·
+**[API Reference](https://docs.privmx.dev/docs/latest/reference/webendpoint/core/connection)** ·
 **[PrivMX Bridge docs](https://docs.privmx.dev/docs/latest/start/privmx-bridge)**
 
 This SDK connects your browser app to a **PrivMX Bridge**. Your app encrypts and
@@ -29,19 +29,24 @@ This README walks through both, in that order.
 ### Quick look
 
 ```ts
-import { Endpoint, id, setupAuto } from "@simplito/privmx-webendpoint";
+import { Endpoint, IndexedDbPinStore, id, setupAuto } from "@simplito/privmx-webendpoint";
 
 await setupAuto();                                   // load the WASM core
-const conn   = await Endpoint.connect(privateKey, solutionId, bridgeUrl);
-const groups = await conn.getGroupApi();
+const conn = await Endpoint.connect(privateKey, solutionId, bridgeUrl);
+await conn.setPinStore(new IndexedDbPinStore());     // before any Group API
 
-const groupId = await groups.createGroup(contextId, [alice, bob], [alice], publicMeta, privateMeta);
+// A Group is named by the thing it serves: here, one note of your app.
+const groups = await conn.createGroupClient(contextId);
+const note   = await groups.create(["my-app", "note", id(noteId)], [
+    { user: alice, role: "manager" },
+    { user: bob, role: "user" },
+]);
+// Store note.createdBy with your record: every device opens the Group with it.
 
 // A Group can encrypt on its own. No container needed. The envelope is bound to
 // where the value lives in your data, and a read says whose writing it expects.
-const place  = ["my-app", "note", id(noteId)] as const;
-const sealed = await groups.encrypt(groupId, place, new TextEncoder().encode("ship it"));
-const opened = await groups.decrypt(groupId, place, sealed, { expectedAuthor: "alice" });
+const sealed = await note.encrypt(["body"], new TextEncoder().encode("ship it"));
+const opened = await note.decrypt(["body"], sealed, { expectedAuthor: "alice" });
 ```
 
 **You need** a browser page with cross-origin isolation (see
@@ -63,6 +68,7 @@ SDK runs in browsers only.
   - [4. Files of any size](#4-files-of-any-size)
   - [5. Senders with no account](#5-senders-with-no-account)
   - [6. Live notifications](#6-live-notifications)
+  - [7. Groups by the entity they serve](#7-groups-by-the-entity-they-serve)
 - [What's included](#whats-included)
 - [Search over encrypted data](#search-over-encrypted-data)
 - [Live audio and video](#live-audio-and-video)
@@ -162,7 +168,7 @@ explains what it does.
 
 ## Before you start
 
-Three things have to be in place.
+Four things have to be in place.
 
 **1. Cross-origin isolation.** The core uses `SharedArrayBuffer`, which browsers
 only allow on an isolated page. Serve these two headers:
@@ -213,7 +219,25 @@ const connection = await Endpoint.connect(privateKey, solutionId, bridgeUrl);
 > inside the page so the examples need no server process, and it says so at the
 > top of the file.
 
-The rest of this README assumes `connection` is that client and `me` is
+**4. Right after connecting, before any Group API.** Set the pin store, and
+decide who vouches for your users' keys: your server (`setUserVerifier`) or the
+user on first contact (`useKeyContinuity`). Every Group check that names a user
+(`createdBy`, `expectedAuthor`, `immutableMembers`) trusts this answer; without
+one, PrivMX Bridge decides which key belongs to which user.
+
+```ts
+import { IndexedDbPinStore } from "@simplito/privmx-webendpoint";
+
+await connection.setPinStore(new IndexedDbPinStore());
+await connection.setUserVerifier({
+    verify: async (requests) => askYourServer(requests),   // one boolean per request
+});
+// or, with no server of your own: await connection.useKeyContinuity();
+```
+
+`setPinStore` throws once a Group API exists, so keep this order.
+
+The rest of this README assumes `connection` is that Connection and `me` is
 `{ userId, pubKey }`.
 
 ---
@@ -228,6 +252,10 @@ jobs. You give it access to containers, and you encrypt data for it directly.
 Read this section even if you already know which container you want.
 Everything in the next one takes a Group.
 
+Sections 1 to 6 use `GroupApi`, the low layer, which names a Group by its ID.
+In an app, name Groups by the thing they serve instead, with `GroupClient`:
+start with [7. Groups by the entity they serve](#7-groups-by-the-entity-they-serve).
+
 ### 1. Make a Group
 
 ```ts
@@ -235,15 +263,19 @@ const groups = await connection.getGroupApi();
 
 const groupId = await groups.createGroup(
     contextId,
-    [alice, bob],                                        // members  (UserWithPubKey[])
+    [bob],                                               // users    (UserWithPubKey[])
     [alice],                                             // managers (can change the roster)
     new TextEncoder().encode(JSON.stringify({ name: "Design" })),   // publicMeta, readable
     new Uint8Array(),                                    // privateMeta, encrypted
 );
 
 const group = await groups.getGroup(groupId);
-console.log(group.keyVersion, group.users);              // 1, ["alice", "bob"]
+if (group.statusCode !== 0) throw new Error("the Group did not verify");   // the roster would be the Bridge's word
+console.log(group.keyVersion, group.users, group.managers); // 1, ["bob"], ["alice"]
 ```
+
+`users` and `managers` are two separate lists: put each member in one of them.
+The roster is both lists together.
 
 `getGroup` also gives you `groupPubKey`, the Group's public key. You need it to
 grant the Group to a container, and to let outsiders encrypt for it.
@@ -274,9 +306,9 @@ await groups.removeGroupMembers(groupId, ["bob", "carol"]);   // one bump for bo
 The key version moves once per call, not once per person, so remove everybody in
 one call. Three things follow from a removal:
 
-- **The Group's public key changes.** `removeGroupMembers` is the only call that
-  does this, so read `groupPubKey` again with `getGroup` (or let `grantFor` do
-  it) before you hand out a new grant or link.
+- **The Group's public key changes.** So does it after `rotateGroupKey` and
+  `replaceGroupMemberKeys`, so read `groupPubKey` again with `getGroup` (or let
+  `grantFor` do it) before you hand out a new grant or link.
 - **Containers repair themselves.** They list the Group in `staleGroups` until
   the next write re-keys them. Nothing to re-key by hand.
 - **Open sessions are not cut off.** A member who is still connected keeps
@@ -285,7 +317,7 @@ one call. Three things follow from a removal:
 
 Removal cost grows with the *logarithm* of the Group size, so Groups of a few
 thousand people are fine. For which key versions stay readable and for whom, see
-the [API reference](https://docs.privmx.dev/docs/latest/reference/webendpoint/api-reference/connection).
+the [API reference](https://docs.privmx.dev/docs/latest/reference/webendpoint/core/connection).
 
 **Roles, rules, and a member whose key changed.** A role is not a key, so
 changing one moves nothing anybody reads with:
@@ -542,12 +574,14 @@ Three properties come with it:
 A guest cannot send Group notifications, which need membership. Whatever
 transport carried the ciphertext carries the "something arrived" signal too.
 
-The key in a link ages. Every removal mints a new one, and a sender holding the
+The key in a link ages. Every removal, key rotation, or member key replacement mints a new one, and a sender holding the
 old key still gets through, so a published link does not break. Hand out a fresh
 one when you can: it is the key the Group is on now.
 
 [`example/secure-intake`](example/secure-intake) is a working version of this,
-built on GroupApi alone.
+built on `GroupClient`: the link carries the subject and the key from
+`publicKeyOf`, the visitor encrypts with `anonymousWriter`, and the team reads
+with `decryptAnonymous`.
 
 ### 6. Live notifications
 
@@ -597,15 +631,15 @@ Group is named by its **subject**, the path of the entity it belongs to, and
 its ID follows from that path.
 
 ```ts
-const client = await conn.groups(contextId);
+const client = await conn.createGroupClient(contextId);
 
-// A new chat: make its id at random, then the Group under it.
+// A new chat: the Group under its subject. Store who created it with the row.
 const chatId = crypto.randomUUID();
 const chat = await client.create(
     ["chat-app", "chat", id(chatId)],
     [{ user: me, role: "manager" }, { user: dana, role: "user" }],
 );
-await myDb.chats.insert({ chatId, createdBy: me.userId });
+await myDb.chats.insert({ chatId, createdBy: chat.createdBy });
 
 // Every value is bound to subject + place.
 const body = await chat.encrypt(["message", id(messageId), "body"], strToUint8("Hello"));
@@ -622,26 +656,17 @@ const message = await chat.decrypt(["message", id(messageId), "body"], body, {
 });
 ```
 
-`createdBy` is checked against the Group's first signed statement. If someone
-else made a Group under your chat's subject first, `open` fails with
-`GROUP_WRONG_CREATOR` instead of handing you their Group.
-
-When do you need `createdBy`? Whoever knows a subject before its Group exists
-can create that Group first. So it depends on where the identifier came from:
-
-- **You made it at random right before `create`** (as above): nobody knew it,
-  nobody could be first, and `open(subject)` is enough.
-- **It existed before, or someone else chose it** (your server numbered the
-  row, a slug, a user's name): always `open(subject, { createdBy })`.
-
-If in doubt, pass `createdBy`. It is never wrong, only sometimes unnecessary.
+`createdBy` is checked against the Group's signed history. Whoever knows a
+subject before its Group exists can create that Group first; `open` then fails
+with `GROUP_WRONG_CREATOR` instead of handing you their Group. `open` always
+checks something: `createdBy`, or `immutableMembers` for a fixed roster.
+`create` gives you the value to store (`chat.createdBy`).
 
 Pick the pair that fits the entity:
 
 | You have | Create | Open |
 |---|---|---|
-| An entity, id made at random just now | `create(subject, members)` | `open(subject)` |
-| An entity whose id was known earlier | `create(subject, members)` | `open(subject, { createdBy })` |
+| An entity (a chat, a case, a project) | `create(subject, members)` | `open(subject, { createdBy })` |
 | A 1:1 chat named by its two users | `createImmutable(subject, users)` | `open(subject, { immutableMembers: userIds })` |
 | No entity at all | `createUnbound(members)` | `openUnbound(groupId)` |
 
@@ -649,37 +674,82 @@ Never "open it, and create it if it is not there". That is how a Group someone
 else made under your subject gets used.
 
 A Group you are not in is named with its creator too, wherever something is
-wrapped for it or written to it:
+wrapped for it or written to it. Naming a Group by its subject reads its public
+key, which a non-member sees only when the Group was created with
+`{ visibleTo: "context" }` (the default, `"members"`, hides it), so create every
+Group that non-members name that way:
 
 ```ts
+// Billing, named by chat members who are not in it.
+const billing = await client.create(
+    ["chat-app", "billing"],
+    [{ user: me, role: "manager" }],
+    { visibleTo: "context" },
+);
+const billingOwnerId = billing.createdBy;
+
 // One note, also readable by billing.
 await chat.encrypt(["note", id(noteId)], strToUint8("Invoice sent"), {
     alsoFor: [{ subject: ["chat-app", "billing"], createdBy: billingOwnerId }],
 });
 
 // A writer that is not a member: it can write, and read nothing back.
-const outsider = await client.openForWriting({
+// The chat Group has to be visible to the Context for this, and for billing's read below.
+const outsider = await client.openAsOutsider({
     subject: ["chat-app", "chat", id(chatRow.chatId)],
     createdBy: chatRow.createdBy,
 });
 await outsider.encrypt(["lab", id(noteId)], strToUint8("CRP 3.1"));
 ```
 
+Billing reads the note it got through `alsoFor` with `decryptShared`, naming the
+author's Group with its creator, as everywhere else:
+
+```ts
+const shared = await client.decryptShared(
+    { subject: ["chat-app", "chat", id(chatRow.chatId)], createdBy: chatRow.createdBy },
+    ["note", id(noteId)],
+    sealedNote,
+    { expectedAuthor: row.authorId },
+);
+if (!shared.senderIsMember) throw new Error("the sender is not confirmed as a member");
+// false here: decryptShared refuses a Group you cannot see, so null comes only from a Group hidden meanwhile
+```
+
+Files go through the Group as streams, and members hear about new data through
+signals, which arrive only when they opened and verified:
+
+```ts
+const sealer = chat.encryptFile(["scan", id(scanId)]);    // a sealer at once
+await file.stream().pipeThrough(sealer).pipeTo(myBucket.upload(scanId));
+await myDb.scans.insert({ scanId, envelope: await sealer.envelope });
+
+const stop = await chat.onSignal("presence", (signal) => {
+    showPresence(signal.senderPubKey, signal.data);   // claimedUserId is the Bridge's word: map the key yourself
+});
+```
+
 #### One key for several Groups
 
 `alsoFor` wraps a value's key once per reader, for every value. When the same
 Groups read the same records all the time, a **Space** wraps one key for them
-once, and writing a value wraps nothing.
+once, and writing a value wraps nothing. Create each team with
+`{ visibleTo: "context" }`: whoever names a team by its subject without being
+in it (here, sales naming support) has to see its public key.
 
 ```ts
-const space = await client.createSpaceFor(["crm", "project", id(projectId)], [
-    { subject: ["crm", "team", id(salesId)], createdBy: me.userId, role: "manager" },
+const sales = await client.create(["crm", "team", id(salesId)], [{ user: me, role: "manager" }], {
+    visibleTo: "context",
+});
+// Support, created by its lead the same way, on the lead's device.
+const space = await client.createSpace(["crm", "project", id(projectId)], [
+    { subject: ["crm", "team", id(salesId)], createdBy: sales.createdBy, role: "manager" },
     { subject: ["crm", "team", id(supportId)], createdBy: supportLeadId, role: "user" },
 ]);
 const sealedNote = await space.encrypt(["note", id(noteId)], strToUint8("Call the client"));
 
 const opened = await space.decrypt(["note", id(noteId)], sealedNote, { expectedAuthor: row.authorId });
-if (opened.origin.authorAccess !== "yes") {
+if (!opened.origin.authorAccess) {   // false, or null when you cannot see the author's Group
     throw new Error("written by someone whose access is not confirmed");
 }
 ```
@@ -737,14 +807,7 @@ Every container takes the same optional last argument: a list of
 import { strToUint8 } from "@simplito/privmx-webendpoint";
 
 const threads = await connection.getThreadApi();
-const group   = await groups.getGroup(groupId);
-
-const grant = {
-    groupId,
-    role: "user",                                    // or "manager" of this container
-    groupPubKey: group.groupPubKey,
-    groupEpoch: group.keyVersion,
-};
+const grant   = await groups.grantFor(groupId, "user");   // or "manager" of this container; refuses an unverified Group
 
 const threadId = await threads.createThread(
     contextId, [alice], [alice], publicMeta, privateMeta, undefined, [grant],
@@ -976,7 +1039,7 @@ runs on `npm run dev`.
 | --- | --- |
 | [`example/vite`](example/vite) | The smallest complete app. Connect, make a Thread, send a message. |
 | [`example/group-chat`](example/group-chat) | A chat for two, with one Group given to a Thread and a Search Index, and membership changes you can watch. |
-| [`example/secure-intake`](example/secure-intake) | Anonymous submissions to a team, on GroupApi alone. Sealed files, ranged reads, and a store that reads nothing. |
+| [`example/secure-intake`](example/secure-intake) | Anonymous submissions to a team, on GroupClient: subject, published key, anonymous writer. Sealed files, ranged reads, and a store that reads nothing. |
 
 ---
 
@@ -1056,7 +1119,7 @@ all, see [senders with no account](#5-senders-with-no-account).
 code use the methods on `StoreApi`, `InboxApi` and `GroupApi`. Those stream,
 take an `AbortSignal`, and close their own handles.
 
-See the [API reference](https://docs.privmx.dev/docs/latest/reference/webendpoint/api-reference/connection)
+See the [API reference](https://docs.privmx.dev/docs/latest/reference/webendpoint/core/connection)
 for the full surface; every method carries inline docs (hover in your IDE).
 
 ---
@@ -1081,13 +1144,15 @@ for await (const event of queue) {         // ends when queue.emitBreakEvent() f
 }
 ```
 
-(`queue.waitEvent()` is still there if you'd rather drive the loop yourself.)
+(`queue.waitEvent()` is still there if you would rather drive the loop yourself.)
 
 For a higher-level option, every connection exposes a **single event manager**
 (`connection.getEventManager()`) that runs the loop and dispatches to **typed**
 callbacks for you. Subscribe to events from any container: Threads, Stores, Inboxes,
-KVDBs, custom events, user/Context membership and connection-state - through the
-one `subscribe()` call, mixing containers freely:
+KVDBs, Streams, Groups, custom events, user/Context membership and connection-state - through the
+one `subscribe()` call, mixing containers freely. Use only one of the two: a
+`GroupClient` (`onChange`, `onSignal`) runs the event manager, and a second reader
+of the raw queue loses events to it.
 
 ```ts
 import {
@@ -1119,7 +1184,7 @@ await events.unsubscribe(ids);
 
 Build each entry with the typed `create*Subscription` helper for the container you
 want (`createThreadSubscription`, `createStoreSubscription`,
-`createInboxSubscription`, `createKvdbSubscription`, `createGroupSubscription`,
+`createInboxSubscription`, `createKvdbSubscription`, `createStreamSubscription`, `createGroupSubscription`,
 `createGroupCustomEventSubscription`, `createEventSubscription`,
 `createUserEventSubscription`, `createConnectionSubscription`). `PrivmxClient`
 exposes the same single `getEventManager()` - see the [example](example/vite) and
@@ -1149,6 +1214,29 @@ try {
 `ConnectionErrorCode`, `ThreadErrorCode`, `StoreErrorCode`, `InboxErrorCode`,
 `KvdbErrorCode`, `LockErrorCode`, `SearchErrorCode`, `GroupErrorCode`, 
 `EventErrorCode`, `StreamRoomErrorCode`.
+
+The checks `GroupClient` makes itself (who created a Group, its exact members,
+whether its history verified) reject with `GroupClientError`, which is a
+`NativeError` too, with a `GroupErrorCode`. So one branch covers both:
+
+```ts
+import { NativeError, GroupErrorCode, id } from "@simplito/privmx-webendpoint";
+
+try {
+  await client.open(["chat-app", "chat", id(chatRow.chatId)], { createdBy: chatRow.createdBy });
+} catch (e) {
+  if (!(e instanceof NativeError)) throw e;
+  switch (e.code) {
+    case GroupErrorCode.GROUP_DOES_NOT_EXIST:   // nobody created it yet
+      break;
+    case GroupErrorCode.GROUP_WRONG_CREATOR:    // someone else took the subject: an attack, never retry
+    case GroupErrorCode.GROUP_HISTORY_FORK:     // PrivMX Bridge served another history: an attack
+      break;
+    default:
+      throw e;
+  }
+}
+```
 
 ---
 
@@ -1189,8 +1277,10 @@ on an API after disconnect throws.
   than buffering whole files in memory on top of it.
 - **Compression:** the `.wasm` is ~6.7 MB; serve it gzip/brotli (brotli ≈ −70%).
 - **Errors:** treat `NativeError` as your typed failure channel (see above).
-- **Groups:** call `connection.setPinStore(new IndexedDbPinStore())` right after
-  connecting, so what was verified survives a reload.
+- **Groups:** right after connecting, call `connection.setPinStore(new IndexedDbPinStore())`,
+  so what was verified survives a reload, and `connection.setUserVerifier(...)` (or
+  `useKeyContinuity()`), so user IDs in Group checks are bound to the right keys.
+  See [Before you start](#before-you-start).
 
 ---
 

@@ -9,7 +9,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-import { GroupClient } from "./GroupClient.js";
+import { GroupClient } from "./groups/GroupClient.js";
 import { BaseApi } from "./BaseApi.js";
 import { ConnectionNative } from "../native/ConnectionNative.js";
 import {
@@ -392,16 +392,19 @@ export class Connection extends BaseApi {
      * they serve instead of by an ID read from a server. Built on
      * {@link getGroupApi}; see {@link GroupClient}.
      *
+     * Each call makes a new client object for the Context; it sends nothing to
+     * PrivMX Bridge and creates no Group. Keep one per Context and reuse it.
+     *
      * @param {string} contextId the Context the Groups live in
      * @returns {Promise<GroupClient>} a client for that Context
      */
-    async groups(contextId: string): Promise<GroupClient> {
+    async createGroupClient(contextId: string): Promise<GroupClient> {
         return new GroupClient(await this.getGroupApi(), contextId, () => this.getEventManager());
     }
 
     /**
      * Returns the single {@link EventManager} for this connection. Subscribe to
-     * events of any module (Threads, Stores, Inboxes, KVDBs, custom events, user
+     * events of any module (Threads, Stores, Inboxes, KVDBs, Streams, Groups, custom events, user
      * and connection-state) through it - build entries with the typed
      * `create*Subscription` helpers and mix modules freely in one `subscribe()`.
      *
@@ -428,6 +431,8 @@ export class Connection extends BaseApi {
                             return this.getKvdbApi();
                         case "group":
                             return this.getGroupApi();
+                        case "stream":
+                            return this.getStreamApi();
                         case "groupCustom":
                             // Same GroupApi, but the query is built from a channel name
                             // instead of a GroupEventType - hence its own module.
@@ -528,7 +533,7 @@ export class Connection extends BaseApi {
      * has already verified about Groups and Spaces - see {@link PinStore}.
      * Without it a reload forgets, and a Bridge may serve an older history.
      *
-     * Call it right after connecting, before `getGroupApi()`, `groups()` or any
+     * Call it right after connecting, before `getGroupApi()`, `createGroupClient()` or any
      * other API of this connection: each reads the store when it is created.
      *
      * @param {PinStore} store e.g. `new IndexedDbPinStore()`
@@ -537,7 +542,9 @@ export class Connection extends BaseApi {
      */
     async setPinStore(store: PinStore): Promise<void> {
         if (this.hasApi("groups")) {
-            throw new Error("setPinStore after the GroupApi was made: call it right after connecting");
+            throw new Error(
+                "setPinStore after the GroupApi was made: call it right after connecting",
+            );
         }
         return this.native.setPinStore(this.servicePtr, store);
     }

@@ -296,9 +296,9 @@ describe("GroupApi: writers and readers outside the Group", () => {
         for (const [core, expected] of [
             ["member", true],
             ["notMember", false],
-            ["unknown", "unknown"],
-            ["", "unknown"],
-            ["MEMBER", "unknown"],
+            ["unknown", null],
+            ["", null],
+            ["MEMBER", null],
         ] as const) {
             const { api } = setup({
                 decryptShared: { ...shared, senderMembership: core },
@@ -342,10 +342,18 @@ describe("GroupApi: Groups", () => {
             "members",
         ]);
         const seed = utf8("contact/chat/42");
-        await api.createGroup("ctx", users, users, pub, priv, { addMembers: "members" }, {
-            idSeed: seed,
-            visibleTo: "context",
-        });
+        await api.createGroup(
+            "ctx",
+            users,
+            users,
+            pub,
+            priv,
+            { addMembers: "members" },
+            {
+                idSeed: seed,
+                visibleTo: "context",
+            },
+        );
         expect(native.createGroup).toHaveBeenLastCalledWith(PTR, [
             "ctx",
             users,

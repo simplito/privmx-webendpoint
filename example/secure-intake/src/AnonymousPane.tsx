@@ -38,7 +38,7 @@ export function AnonymousPane({ anon }: { anon: Anonymous }) {
 
             {anon.link && (
                 <div className="meta">
-                    group {anon.link.groupId.slice(0, 12)}… · key {anon.link.groupPubKey.slice(0, 14)}…
+                    group {anon.link.key.groupId.slice(0, 12)}… · key {anon.link.key.pubKey.slice(0, 14)}…
                 </div>
             )}
 

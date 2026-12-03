@@ -14,7 +14,8 @@ import { groupGrant } from "./service/groupGrant.js";
 import { progressStream, takeStream } from "./service/fileStreams.js";
 import { deserializeObject, serializeObject, strToUint8, uint8ToStr } from "./extra/utils.js";
 import { ANY_AUTHOR, NO_LOCATION, id } from "./service/groupPaths.js";
-import { GroupClient, GroupClientError } from "./service/GroupClient.js";
+import { GroupClient } from "./service/groups/GroupClient.js";
+import { GroupClientError } from "./service/groups/GroupClientError.js";
 import { GroupErrorCode } from "./native/NativeErrorCodes.js";
 import { IndexedDbPinStore } from "./service/PinStore.js";
 
