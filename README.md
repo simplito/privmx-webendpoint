@@ -17,6 +17,8 @@ package wraps it in a typed TypeScript API.
 **[API Reference](https://docs.privmx.dev/docs/latest/reference/webendpoint/core/connection)** ·
 **[Examples](#examples)**
 
+<img src="docs/diagrams/concepts.svg" alt="A Solution in PrivMX Bridge holds a Context with users. Users are members of a Group, which gets access to containers and encrypts envelopes, files, and sequences kept in your storage. A Space shares one key between Groups." width="100%">
+
 ## Contents
 
 - [Requirements](#requirements)
@@ -140,6 +142,8 @@ A Group is a list of users with a key of its own. You use it in two ways:
 encrypt data for it directly, as above, or give it access to a
 [Ready-to-Use Module](#ready-to-use-modules).
 
+<img src="docs/diagrams/groups.svg" alt="Four members share one Group, and the Group is granted to containers. The Group key sits at the top of a key tree, and each member opens one path to it." width="100%">
+
 | Topic | What you get | Docs |
 | --- | --- | --- |
 | Subjects and places | A Group named by the entity it serves, and every value bound to its place in your data | [Subjects and Places](https://docs.privmx.dev/docs/latest/start/subjects-and-places) |
@@ -209,6 +213,12 @@ const fileId = await store.uploadFile({
     signal,                                  // cancelling deletes the partial upload
 });
 ```
+
+A Search Index keeps its index encrypted in PrivMX Bridge, and the search engine
+runs on the user's device. PrivMX Bridge never sees documents, search terms, or
+results.
+
+<img src="docs/diagrams/search.svg" alt="The search engine runs on the user's device. It fetches only the encrypted index fragments a query needs from PrivMX Bridge and uploads only the changed fragments on commit." width="100%">
 
 ## Events
 

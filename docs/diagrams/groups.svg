@@ -1,80 +1,101 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 872 292" width="872" height="292" role="img" aria-label="Members belong to one Group. The Group is granted to a Thread, a Store, a Search Index and a Stream Room, so you edit membership in one place. A removal gives the Group a new key version and the next write to a container picks it up.">
-  <style>
-    .paper  { fill: #fbfbfb; }
-    .chip   { fill: #f2f2f2; stroke: #b4b4b4; stroke-width: 1; }
-    .store  { fill: #ffffff; stroke: #8a8a8a; stroke-width: 1; }
-    .focal  { fill: #f0f0f0; stroke: #333333; stroke-width: 1.6; }
-    .name   { fill: #1f1f1f; font: 600 12px Arial, Helvetica, sans-serif; }
-    .sub    { fill: #6b6b6b; font: 400 9px Consolas, "Liberation Mono", Menlo, monospace; }
-    .eyebrow{ fill: #9a9a9a; font: 400 7px Consolas, "Liberation Mono", Menlo, monospace; letter-spacing: 0.16em; }
-    .arrow  { fill: none; stroke: #8a8a8a; stroke-width: 1.2; }
-    .alabel { fill: #4a4a4a; font: 400 8px Consolas, "Liberation Mono", Menlo, monospace; letter-spacing: 0.06em; }
-    .note   { fill: #4a4a4a; font: 400 11px Arial, Helvetica, sans-serif; }
-    .head   { fill: #8a8a8a; }
-    @media (prefers-color-scheme: dark) {
-      .paper { fill: #161616; }
-      .chip  { fill: #232323; stroke: #575757; }
-      .store { fill: #202020; stroke: #6f6f6f; }
-      .focal { fill: #2c2c2c; stroke: #d6d6d6; }
-      .name  { fill: #ededed; }
-      .sub   { fill: #a6a6a6; }
-      .eyebrow { fill: #7d7d7d; }
-      .arrow { stroke: #8f8f8f; }
-      .alabel, .note { fill: #bdbdbd; }
-      .head  { fill: #8f8f8f; }
-    }
-  </style>
+<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" viewBox="0 0 1600 940" role="img" aria-labelledby="t d">
+  <title id="t">PrivMX Groups</title>
+  <desc id="d">Alice, Bob, Carol and Dan are members of a Group, which has one key for all of them. Containers are granted to the Group. The Group key sits at the top of a key tree, and each member opens one path from their private key up to it. PrivMX Bridge stores the tree encrypted.</desc>
   <defs>
-    <marker id="a" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto">
-      <path class="head" d="M0,0 L8,4 L0,8 z"/>
-    </marker>
+    <style>
+      text { font-family: Manrope, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif; fill: #ffffff; }
+      .h { font-size: 30px; font-weight: 700; }
+      .s { font-size: 20px; fill: #afc7d5; }
+      .m { font-size: 22px; font-weight: 600; }
+      .mono { font-family: 'JetBrains Mono', ui-monospace, Menlo, monospace; font-size: 18px; fill: #afc7d5; }
+      .tag { font-size: 16px; font-weight: 700; }
+    </style>
+    <marker id="ag" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0L10 5L0 10z" fill="#00e069"/></marker>
+    <marker id="ab" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0L10 5L0 10z" fill="#0094e0"/></marker>
+    <marker id="aa" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0L10 5L0 10z" fill="#f59e0b"/></marker>
   </defs>
+  <rect width="1600" height="940" fill="#00182e"/>
 
-  <rect class="paper" x="0" y="0" width="872" height="292" rx="8"/>
+  <!-- Members -->
+  <text x="60" y="80" class="h">Members</text>
+  <text x="60" y="112" class="s">Each holds a private key</text>
+  <g>
+    <rect x="60" y="140" width="340" height="76" rx="12" fill="#00e069" fill-opacity="0.08" stroke="#00e069" stroke-width="2"/>
+    <text x="84" y="186" class="m">Alice</text>
+  </g>
+  <g>
+    <rect x="60" y="236" width="340" height="76" rx="12" fill="#00e069" fill-opacity="0.08" stroke="#00e069" stroke-width="2"/>
+    <text x="84" y="282" class="m">Bob</text>
+  </g>
+  <g>
+    <rect x="60" y="332" width="340" height="76" rx="12" fill="#00e069" fill-opacity="0.08" stroke="#00e069" stroke-width="2"/>
+    <text x="84" y="378" class="m">Carol</text>
+  </g>
+  <g>
+    <rect x="60" y="428" width="340" height="76" rx="12" fill="#00e069" fill-opacity="0.08" stroke="#00e069" stroke-width="2"/>
+    <text x="84" y="474" class="m">Dan</text>
+  </g>
 
-  <text class="eyebrow" x="32" y="40">PEOPLE</text>
-  <text class="eyebrow" x="240" y="40">ONE LIST TO EDIT</text>
-  <text class="eyebrow" x="636" y="40">WHAT THEY CAN OPEN</text>
+  <!-- arrows members -> group -->
+  <path d="M400 178 H470 V466" fill="none" stroke="#00e069" stroke-width="2"/>
+  <path d="M470 322 H512" fill="none" stroke="#00e069" stroke-width="2" marker-end="url(#ag)"/>
+  <path d="M400 274 H470" fill="none" stroke="#00e069" stroke-width="2"/>
+  <path d="M400 370 H470" fill="none" stroke="#00e069" stroke-width="2"/>
+  <path d="M400 466 H470" fill="none" stroke="#00e069" stroke-width="2"/>
 
-  <path class="arrow" d="M176,76 H200 Q208,76 208,84 V124 Q208,132 216,132"/>
-  <path class="arrow" d="M176,132 H208"/>
-  <path class="arrow" d="M176,188 H200 Q208,188 208,180 V140 Q208,132 216,132"/>
-  <line class="arrow" x1="208" y1="132" x2="236" y2="132" marker-end="url(#a)"/>
+  <!-- Group -->
+  <rect x="520" y="252" width="460" height="140" rx="16" fill="#f59e0b" fill-opacity="0.08" stroke="#f59e0b" stroke-width="2"/>
+  <text x="750" y="312" class="h" text-anchor="middle">Group</text>
+  <text x="750" y="348" class="s" text-anchor="middle">One key for all members</text>
 
-  <path class="arrow" d="M400,132 H436 Q444,132 444,124 V72 Q444,64 452,64 H632" marker-end="url(#a)"/>
-  <path class="arrow" d="M400,132 H436 Q444,132 444,124 V116 Q444,108 452,108 H632" marker-end="url(#a)"/>
-  <path class="arrow" d="M400,132 H436 Q444,132 444,140 V148 Q444,156 452,156 H632" marker-end="url(#a)"/>
-  <path class="arrow" d="M400,132 H436 Q444,132 444,140 V192 Q444,200 452,200 H632" marker-end="url(#a)"/>
-  <rect class="paper" x="498" y="120" width="68" height="12" rx="2"/>
-  <text class="alabel" x="532" y="129" text-anchor="middle">ONE GRANT</text>
+  <!-- arrow group -> containers -->
+  <path d="M980 322 H1060" fill="none" stroke="#f59e0b" stroke-width="2.5" marker-end="url(#aa)"/>
+  <text x="1020" y="306" class="tag" text-anchor="middle" style="fill:#f59e0b">grant</text>
 
-  <rect class="chip" x="32" y="60" width="144" height="32" rx="6"/>
-  <text class="name" x="104" y="80" text-anchor="middle">Alice</text>
-  <rect class="chip" x="32" y="116" width="144" height="32" rx="6"/>
-  <text class="name" x="104" y="136" text-anchor="middle">Bob</text>
-  <rect class="chip" x="32" y="172" width="144" height="32" rx="6"/>
-  <text class="name" x="104" y="192" text-anchor="middle">Dana</text>
+  <!-- Containers -->
+  <rect x="1070" y="140" width="470" height="364" rx="16" fill="#0094e0" fill-opacity="0.06" stroke="#0094e0" stroke-width="2"/>
+  <text x="1100" y="192" class="h">Containers</text>
+  <text x="1100" y="224" class="s">Key wrapped to the Group key</text>
+  <g>
+    <rect x="1100" y="252" width="200" height="100" rx="12" fill="#00182e" stroke="#0094e0" stroke-width="1.5"/>
+    <text x="1200" y="310" class="m" text-anchor="middle">Thread</text>
+    <rect x="1310" y="252" width="200" height="100" rx="12" fill="#00182e" stroke="#0094e0" stroke-width="1.5"/>
+    <text x="1410" y="310" class="m" text-anchor="middle">Store</text>
+    <rect x="1100" y="372" width="200" height="100" rx="12" fill="#00182e" stroke="#0094e0" stroke-width="1.5"/>
+    <text x="1200" y="430" class="m" text-anchor="middle">KVDB</text>
+    <rect x="1310" y="372" width="200" height="100" rx="12" fill="#00182e" stroke="#0094e0" stroke-width="1.5"/>
+    <text x="1410" y="430" class="m" text-anchor="middle">Search Index</text>
+  </g>
 
-  <rect class="focal" x="240" y="96" width="160" height="72" rx="8"/>
-  <text class="name" x="320" y="126" text-anchor="middle">Group</text>
-  <text class="sub"  x="320" y="144" text-anchor="middle">one key, one roster</text>
+  <!-- Bridge -->
+  <rect x="60" y="560" width="1480" height="96" rx="16" fill="#063e56" fill-opacity="0.35" stroke="#063e56" stroke-width="2"/>
+  <text x="800" y="604" class="m" text-anchor="middle">PrivMX Bridge</text>
+  <text x="800" y="636" class="s" text-anchor="middle">Stores encrypted keys, the signed Group history and the containers. Never sees a private key.</text>
 
-  <rect class="store" x="632" y="48" width="208" height="32" rx="6"/>
-  <text class="name" x="648" y="68">Thread</text>
-  <text class="sub"  x="824" y="68" text-anchor="end">messages</text>
-
-  <rect class="store" x="632" y="92" width="208" height="32" rx="6"/>
-  <text class="name" x="648" y="112">Store</text>
-  <text class="sub"  x="824" y="112" text-anchor="end">files</text>
-
-  <rect class="store" x="632" y="140" width="208" height="32" rx="6"/>
-  <text class="name" x="648" y="160">Search Index</text>
-  <text class="sub"  x="824" y="160" text-anchor="end">full-text</text>
-
-  <rect class="store" x="632" y="184" width="208" height="32" rx="6"/>
-  <text class="name" x="648" y="204">Stream Room</text>
-  <text class="sub"  x="824" y="204" text-anchor="end">audio / video</text>
-
-  <text class="note" x="32" y="248">Add or remove somebody in the Group. Every box on the right follows.</text>
-  <text class="sub"  x="32" y="268">A removal gives the Group a new key version. The next write to a container picks it up on its own.</text>
+  <!-- Key tree -->
+  <rect x="60" y="700" width="1480" height="200" rx="16" fill="#f59e0b" fill-opacity="0.06" stroke="#f59e0b" stroke-width="2"/>
+  <text x="90" y="748" class="m" style="fill:#f59e0b">Key tree</text>
+  <text x="90" y="788" class="s">The Group key sits at the top of a tree of keys.</text>
+  <text x="90" y="820" class="s">Each member opens one path, from their private key up to the Group key.</text>
+  <text x="90" y="852" class="s">PrivMX Bridge stores the tree encrypted and never opens it.</text>
+  <g font-size="16" transform="translate(-40 0)">
+    <path d="M1310 742 V762 M1190 774 V762 H1430 V774" fill="none" stroke="#5b7a8c" stroke-width="2"/>
+    <path d="M1130 836 V826 H1250 V836 M1370 836 V826 H1490 V836" fill="none" stroke="#5b7a8c" stroke-width="2"/>
+    <path d="M1190 806 V826" fill="none" stroke="#5b7a8c" stroke-width="2"/>
+    <path d="M1430 806 V826" fill="none" stroke="#5b7a8c" stroke-width="2"/>
+    <path d="M1130 836 V826 H1190 V762 H1310 V742" fill="none" stroke="#00e069" stroke-width="2.5"/>
+    <rect x="1250" y="712" width="120" height="30" rx="8" fill="#00182e" stroke="#f59e0b" stroke-width="1.5"/>
+    <text x="1310" y="733" text-anchor="middle" class="tag" style="fill:#f59e0b">Group key</text>
+    <rect x="1150" y="774" width="80" height="32" rx="8" fill="#00182e" stroke="#5b7a8c" stroke-width="1.5"/>
+    <rect x="1390" y="774" width="80" height="32" rx="8" fill="#00182e" stroke="#5b7a8c" stroke-width="1.5"/>
+    <rect x="1080" y="836" width="100" height="32" rx="8" fill="#00e069" fill-opacity="0.15" stroke="#00e069" stroke-width="1.5"/>
+    <rect x="1200" y="836" width="100" height="32" rx="8" fill="#00182e" stroke="#00e069" stroke-width="1.5"/>
+    <rect x="1320" y="836" width="100" height="32" rx="8" fill="#00182e" stroke="#00e069" stroke-width="1.5"/>
+    <rect x="1440" y="836" width="90" height="32" rx="8" fill="#00182e" stroke="#00e069" stroke-width="1.5"/>
+    <text x="1130" y="858" text-anchor="middle" class="tag">Alice</text>
+    <text x="1250" y="858" text-anchor="middle" class="tag">Bob</text>
+    <text x="1370" y="858" text-anchor="middle" class="tag">Carol</text>
+    <text x="1485" y="858" text-anchor="middle" class="tag">Dan</text>
+    <text x="1080" y="890" class="tag" style="fill:#00e069">Alice's path</text>
+  </g>
 </svg>

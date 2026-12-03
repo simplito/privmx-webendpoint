@@ -1,0 +1,103 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" viewBox="0 0 1600 800" role="img" aria-labelledby="t d">
+  <title id="t">PrivMX Concepts</title>
+  <desc id="d">A Solution in PrivMX Bridge holds Contexts. A Context holds users, registered by user ID and public key. Users are members of Groups. A Space shares one key between several Groups. A Group encrypts envelopes, files, and sequences that you keep in your own storage. Optionally, a Group gets access to ready-to-use containers such as Threads and Stores.</desc>
+  <defs>
+    <style>
+      text { font-family: Manrope, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif; fill: #ffffff; }
+      .h { font-size: 30px; font-weight: 700; }
+      .s { font-size: 20px; fill: #afc7d5; }
+      .m { font-size: 22px; font-weight: 600; }
+      .mono { font-family: 'JetBrains Mono', ui-monospace, Menlo, monospace; font-size: 18px; fill: #afc7d5; }
+      .tag { font-size: 16px; font-weight: 700; }
+    </style>
+    <marker id="ag" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0L10 5L0 10z" fill="#00e069"/></marker>
+    <marker id="ab" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0L10 5L0 10z" fill="#0094e0"/></marker>
+    <marker id="aa" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0L10 5L0 10z" fill="#f59e0b"/></marker>
+  </defs>
+  <rect width="1600" height="800" fill="#00182e"/>
+
+  <!-- Solution -->
+  <rect x="40" y="40" width="1080" height="720" rx="16" fill="#0094e0" fill-opacity="0.05" stroke="#0094e0" stroke-width="2"/>
+  <text x="70" y="88" class="h">PrivMX Bridge · Solution</text>
+  <text x="70" y="118" class="s">One isolated environment for your app</text>
+
+  <!-- Context -->
+  <rect x="70" y="146" width="1020" height="584" rx="14" fill="#00182e" stroke="#afc7d5" stroke-width="1.5" stroke-dasharray="8 6"/>
+  <text x="100" y="192" class="h">Context</text>
+  <text x="100" y="222" class="s">Users and the data they share</text>
+
+  <!-- Users -->
+  <text x="100" y="276" class="m">Users</text>
+  <text x="100" y="302" class="s">user ID + public key</text>
+  <g>
+    <rect x="100" y="322" width="260" height="70" rx="12" fill="#00e069" fill-opacity="0.08" stroke="#00e069" stroke-width="2"/>
+    <text x="124" y="364" class="m">user_1</text>
+  </g>
+  <g>
+    <rect x="100" y="408" width="260" height="70" rx="12" fill="#00e069" fill-opacity="0.08" stroke="#00e069" stroke-width="2"/>
+    <text x="124" y="450" class="m">user_2</text>
+  </g>
+  <g>
+    <rect x="100" y="494" width="260" height="70" rx="12" fill="#00e069" fill-opacity="0.08" stroke="#00e069" stroke-width="2"/>
+    <text x="124" y="536" class="m">user_3</text>
+  </g>
+  <text x="100" y="610" class="s">Private keys stay</text>
+  <text x="100" y="636" class="s">on the user's device</text>
+
+  <!-- users -> group -->
+  <path d="M360 357 H410 V529" fill="none" stroke="#00e069" stroke-width="2"/>
+  <path d="M360 443 H410" fill="none" stroke="#00e069" stroke-width="2"/>
+  <path d="M360 529 H410" fill="none" stroke="#00e069" stroke-width="2"/>
+  <path d="M410 443 H452" fill="none" stroke="#00e069" stroke-width="2" marker-end="url(#ag)"/>
+  <text x="372" y="314" class="tag" style="fill:#00e069">members</text>
+
+  <!-- Group -->
+  <rect x="460" y="322" width="300" height="242" rx="16" fill="#f59e0b" fill-opacity="0.08" stroke="#f59e0b" stroke-width="2"/>
+  <text x="610" y="434" class="h" text-anchor="middle">Group</text>
+  <text x="610" y="468" class="s" text-anchor="middle">One key for all members</text>
+
+  <!-- Space -->
+  <rect x="460" y="610" width="330" height="96" rx="12" fill="#f59e0b" fill-opacity="0.04" stroke="#f59e0b" stroke-width="1.5" stroke-dasharray="6 5"/>
+  <text x="488" y="650" class="m" style="fill:#f59e0b">Space</text>
+  <text x="488" y="682" class="s">One key for several Groups</text>
+  <path d="M610 564 V602" fill="none" stroke="#f59e0b" stroke-width="2" marker-end="url(#aa)"/>
+
+  <!-- Containers -->
+  <text x="830" y="276" class="m">Containers</text>
+  <text x="830" y="302" class="s">Optional, ready to use</text>
+  <rect x="830" y="322" width="230" height="384" rx="12" fill="#0094e0" fill-opacity="0.06" stroke="#0094e0" stroke-width="1.5" stroke-dasharray="6 5"/>
+  <text x="856" y="366" class="m">Thread</text>
+  <text x="856" y="414" class="m">Store</text>
+  <text x="856" y="462" class="m">Inbox</text>
+  <text x="856" y="510" class="m">KVDB</text>
+  <text x="856" y="558" class="m">Search Index</text>
+  <text x="856" y="606" class="m">Stream Room</text>
+  <path d="M760 400 H822" fill="none" stroke="#0094e0" stroke-width="2" stroke-dasharray="6 5" marker-end="url(#ab)"/>
+  <text x="764" y="388" class="tag" style="fill:#0094e0">access</text>
+
+  <!-- Your storage -->
+  <rect x="1160" y="40" width="400" height="720" rx="16" fill="#00e069" fill-opacity="0.04" stroke="#00e069" stroke-width="2"/>
+  <text x="1190" y="88" class="h">Your storage</text>
+  <text x="1190" y="118" class="s">Database, bucket, or file</text>
+  <g>
+    <rect x="1190" y="322" width="340" height="86" rx="12" fill="#00182e" stroke="#00e069" stroke-width="1.5"/>
+    <text x="1214" y="358" class="m">Envelope</text>
+    <text x="1214" y="388" class="s">One encrypted value</text>
+  </g>
+  <g>
+    <rect x="1190" y="424" width="340" height="86" rx="12" fill="#00182e" stroke="#00e069" stroke-width="1.5"/>
+    <text x="1214" y="460" class="m">File</text>
+    <text x="1214" y="490" class="s">Large data + small envelope</text>
+  </g>
+  <g>
+    <rect x="1190" y="526" width="340" height="86" rx="12" fill="#00182e" stroke="#00e069" stroke-width="1.5"/>
+    <text x="1214" y="562" class="m">Sequence</text>
+    <text x="1214" y="592" class="s">Many small items in order</text>
+  </g>
+  <text x="1190" y="660" class="s">Bound to a subject and a place</text>
+  <text x="1190" y="690" class="s">PrivMX Bridge never sees it</text>
+
+  <!-- group -> storage -->
+  <path d="M700 322 V245 H1360 V314" fill="none" stroke="#f59e0b" stroke-width="2" marker-end="url(#aa)"/>
+  <text x="1200" y="235" class="tag" style="fill:#f59e0b">encrypts</text>
+</svg>
