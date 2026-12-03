@@ -11,6 +11,8 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 const COMPOSE_NETWORK = "tests_default";
 const COMPOSE_PROJECT = "tests";
+// E2E_MONGO_PORT: for a machine where 27017 is taken by another MongoDB (publish test_mongodb there instead).
+const MONGO_HOST_PORT = Number(process.env.E2E_MONGO_PORT ?? 27017);
 
 // --- Types ---
 
@@ -156,7 +158,7 @@ export const test = base.extend<
             const dbName = `privmx_e2e_db_${id}`;
 
             const internalMongoUrl = `mongodb://test_mongodb:27017/${dbName}`;
-            const localMongoUrl = `mongodb://localhost:27017/${dbName}?directConnection=true`;
+            const localMongoUrl = `mongodb://localhost:${MONGO_HOST_PORT}/${dbName}?directConnection=true`;
 
             const envVars = [
                 `PRIVMX_PORT=3000`,
@@ -230,7 +232,7 @@ export const test = base.extend<
 
     backend: async ({ workerBackend }, use) => {
         const { db, containerName, hostPort } = workerBackend;
-        const localMongoUrl = `mongodb://localhost:27017/${workerBackend.db.databaseName}?directConnection=true`;
+        const localMongoUrl = `mongodb://localhost:${MONGO_HOST_PORT}/${workerBackend.db.databaseName}?directConnection=true`;
 
         try {
             try {

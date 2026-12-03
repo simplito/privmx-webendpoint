@@ -33,6 +33,9 @@ import { setGlobalEmCrypto } from "../crypto/index.js";
 import { ExtKey } from "./ExtKey.js";
 import { EventLoop } from "../events/EventLoop.js";
 import type { ChunkCache } from "./ChunkCache.js";
+import type { DeviceStore, DeviceStoreKind } from "./DeviceStore.js";
+import type { PinStore } from "./PinStore.js";
+import { resolveCacheOptions, type CacheOptions } from "./cacheOptions.js";
 
 /**
  * //doc-gen:ignore
@@ -90,9 +93,19 @@ export interface EndpointSetupOptions {
      */
     workerCount?: number;
     /**
+     * Where the library keeps data on this device between sessions, for
+     * example an {@link IndexedDbDeviceStore}. `cache` says what goes there; by
+     * default the pins do, and every {@link connect} gets them as its pin store
+     * (no {@link Connection.setPinStore} call needed).
+     */
+    deviceStore?: DeviceStore;
+    /** What is kept where - see {@link CacheOptions}. */
+    cache?: CacheOptions;
+    /**
      * Persistent cache of encrypted Store and Search Index chunks, for example
      * an {@link IndexedDbChunkCache}. A page reload then reads chunks it already
      * downloaded from the device. Default: none (chunks are cached in memory only).
+     * With a `deviceStore`, use `cache: { chunks: "device" }` instead.
      */
     chunkCache?: ChunkCache;
     /**
@@ -124,6 +137,8 @@ export interface EndpointSetupOptions {
 export class EndpointFactory {
     private static readonly WORKER_COUNT_MIN = 2;
     private static readonly MEMORY_CACHE_BYTES_DEFAULT = 32 * 1024 * 1024;
+    private static deviceStore?: DeviceStore;
+    private static devicePins?: PinStore;
 
     private static globalContainer: GlobalContainer;
     private static assets: ResolvedAssetUrls;
@@ -226,6 +241,8 @@ export class EndpointFactory {
                 ? options
                 : { assetsBasePath: options as string | undefined };
         const { assetsBasePath, wasmModuleUrl, wasmUrl, workerCount } = resolved;
+        // Checked before anything loads, so a wrong combination fails at once.
+        const cache = resolveCacheOptions(resolved);
 
         const basePath = this.resolveAssetsBasePath(assetsBasePath);
         this.assets = {
@@ -254,7 +271,24 @@ export class EndpointFactory {
               })
             : await endpointWasmModule();
         EndpointFactory.init(lib);
-        await EndpointFactory.setChunkCache(resolved.chunkCache, resolved.memoryCacheBytes);
+        await EndpointFactory.setChunkCache(cache.chunkCache, cache.memoryCacheBytes);
+        this.deviceStore = resolved.deviceStore;
+        this.devicePins = cache.pins;
+    }
+
+    /**
+     * Removes from this device what the library kept there: by default the
+     * cached chunks, which show which files the user read. Call it when the
+     * user logs out of a shared device.
+     *
+     * The pins stay unless named: without them the next session trusts the
+     * first state and the first keys PrivMX Bridge serves again.
+     *
+     * @param {DeviceStoreKind[]} [kinds] what to remove (default `["chunks"]`)
+     */
+    static async clearCache(kinds: DeviceStoreKind[] = ["chunks"]): Promise<void> {
+        await this.ensureSetup();
+        await this.deviceStore?.clear(kinds);
     }
 
     /** Configures the runtime-wide chunk cache; the core freezes it at the first connection. */
@@ -474,7 +508,11 @@ export class EndpointFactory {
             verificationOptions || this.generateDefaultPKIVerificationOptions(),
         ]);
 
-        return new Connection(nativeApi, ptr, this.connectionServices);
+        const connection = new Connection(nativeApi, ptr, this.connectionServices);
+        if (this.devicePins) {
+            await connection.setPinStore(this.devicePins);
+        }
+        return connection;
     }
 
     /**

@@ -24,6 +24,16 @@
                 },
             };
         }
+        // ?deviceStore=<db name>: an IndexedDbDeviceStore, so every connect gets its pins; ?chunks=device keeps the
+        // chunks there too.
+        if (params.has("deviceStore")) {
+            window.deviceStore = new lib.IndexedDbDeviceStore(params.get("deviceStore"));
+            setupOptions = {
+                assetsBasePath: "../pkg/assets",
+                deviceStore: window.deviceStore,
+                cache: params.has("chunks") ? { chunks: params.get("chunks") } : undefined,
+            };
+        }
         window.Endpoint.setup(setupOptions).then(() => {
             console.log("SETUP OPTIONS", setupOptions)
             // Worker threads spawn asynchronously after setup() resolves; let them
