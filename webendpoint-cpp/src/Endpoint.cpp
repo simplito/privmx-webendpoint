@@ -51,7 +51,7 @@ namespace {
 // out of memory before the cache evicted anything. Runs at module load, before any connect().
 // The default; EndpointFactory.setup({ memoryCacheBytes, chunkCache }) overrides it (Endpoint_setChunkCache).
 const bool chunkCacheLimited = (store::GlobalCache::setChunksCacheMaxBytes(32 * 1024 * 1024), true);
-} // namespace
+}  // namespace
 
 using EventQueueVar = privmx::endpoint::core::EventQueueVarInterface;
 using ConnectionVar = privmx::endpoint::core::ConnectionVarInterface;

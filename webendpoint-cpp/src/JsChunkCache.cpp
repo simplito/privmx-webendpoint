@@ -11,9 +11,10 @@ limitations under the License.
 
 #include "JsChunkCache.hpp"
 
-#include <Pson/BinaryString.hpp>
 #include <emscripten.h>
 #include <emscripten/val.h>
+
+#include <Pson/BinaryString.hpp>
 #include <iostream>
 #include <stdexcept>
 
