@@ -18,6 +18,7 @@ import { GroupClient } from "./service/groups/GroupClient.js";
 import { GroupClientError } from "./service/groups/GroupClientError.js";
 import { GroupErrorCode } from "./native/NativeErrorCodes.js";
 import { IndexedDbPinStore } from "./service/PinStore.js";
+import { IndexedDbChunkCache } from "./service/ChunkCache.js";
 
 /**
  * Vite bundle entry point - what the `<script>`-tag build puts on
@@ -43,4 +44,5 @@ export {
     GroupClientError,
     GroupErrorCode,
     IndexedDbPinStore,
+    IndexedDbChunkCache,
 };

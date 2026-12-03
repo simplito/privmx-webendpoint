@@ -26,12 +26,14 @@ limitations under the License.
 #include <privmx/endpoint/kvdb/varinterface/KvdbApiVarInterface.hpp>
 #include <privmx/endpoint/lock/varinterface/LockApiVarInterface.hpp>
 #include <privmx/endpoint/search/varinterface/SearchApiVarInterface.hpp>
+#include <privmx/endpoint/store/cache/GlobalCache.hpp>
 #include <privmx/endpoint/store/varinterface/StoreApiVarInterface.hpp>
 #include <privmx/endpoint/thread/varinterface/ThreadApiVarInterface.hpp>
 
 #include "AsyncEngine.hpp"
 #include "CustomPinStoreInterface.hpp"
 #include "CustomUserVerifierInterface.hpp"
+#include "JsChunkCache.hpp"
 #include "Macros.hpp"
 #include "Mapper.hpp"
 #include "WebRtcInterfaceImpl.hpp"
@@ -42,6 +44,14 @@ limitations under the License.
 using namespace privmx::endpoint;
 using namespace privmx::webendpoint;
 using namespace privmx::webendpoint::api;
+
+namespace {
+// The WASM heap is fixed (-sINITIAL_MEMORY 248 MiB, no growth), and the core's default chunk cache
+// limit (512 MiB) is larger than all of it: reading enough Store or Search Index data ran the module
+// out of memory before the cache evicted anything. Runs at module load, before any connect().
+// The default; EndpointFactory.setup({ memoryCacheBytes, chunkCache }) overrides it (Endpoint_setChunkCache).
+const bool chunkCacheLimited = (store::GlobalCache::setChunksCacheMaxBytes(32 * 1024 * 1024), true);
+} // namespace
 
 using EventQueueVar = privmx::endpoint::core::EventQueueVarInterface;
 using ConnectionVar = privmx::endpoint::core::ConnectionVarInterface;
@@ -135,6 +145,22 @@ void Connection_setPinStore(int taskId, int connectionPtr, int interfaceBindId) 
         ((ConnectionVar*)connectionPtr)
             ->getApi()
             .setPinStore(std::make_shared<CustomPinStoreInterface>(interfaceBindId));
+    });
+}
+
+// The runtime-wide chunk cache. Takes effect only before the first connection (the core freezes it on
+// first use). interfaceBindId < 0: memory only; memoryBytes 0 turns the cache off.
+void Endpoint_setChunkCache(int taskId, int interfaceBindId, int memoryBytes) {
+    AsyncEngine::getInstance()->postWorkerTask(taskId, [interfaceBindId, memoryBytes] {
+        const auto bytes = static_cast<size_t>(memoryBytes);
+        if (interfaceBindId >= 0) {
+            store::GlobalCache::setChunksCache(std::make_shared<TieredChunkCache>(
+                store::GlobalCache::createMemoryCache(bytes), std::make_shared<JsChunkCache>(interfaceBindId)));
+        } else if (bytes == 0) {
+            store::GlobalCache::setChunksCacheEnabled(false);
+        } else {
+            store::GlobalCache::setChunksCacheMaxBytes(bytes);
+        }
     });
 }
 

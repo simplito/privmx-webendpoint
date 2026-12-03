@@ -8,9 +8,22 @@
         window.Endpoint = lib.Endpoint;
         const params = new URLSearchParams(location.search);
         const workerCount = params.has("workerCount") ? Number(params.get("workerCount")) : undefined;
-        const setupOptions = workerCount !== undefined
+        let setupOptions = workerCount !== undefined
             ? { assetsBasePath: "../pkg/assets", workerCount }
             : "../pkg/assets";
+        // ?chunkCache=<db name>: a persistent chunk cache, with call counts in window.chunkCacheStats.
+        if (params.has("chunkCache")) {
+            const cache = new lib.IndexedDbChunkCache({ dbName: params.get("chunkCache") });
+            const stats = (window.chunkCacheStats = { gets: 0, hits: 0, puts: 0 });
+            setupOptions = {
+                assetsBasePath: "../pkg/assets",
+                chunkCache: {
+                    get: async (key) => { stats.gets++; const v = await cache.get(key); if (v) stats.hits++; return v; },
+                    put: (key, data) => { stats.puts++; return cache.put(key, data); },
+                    del: (key) => cache.del(key),
+                },
+            };
+        }
         window.Endpoint.setup(setupOptions).then(() => {
             console.log("SETUP OPTIONS", setupOptions)
             // Worker threads spawn asynchronously after setup() resolves; let them
