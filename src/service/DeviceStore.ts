@@ -24,8 +24,6 @@ export type DeviceStoreKind = "pins" | "chunks";
 /**
  * One place on the device for everything the library keeps between sessions. Pass it to
  * {@link EndpointFactory.setup} (`deviceStore`); the `cache` option of `setup` says which kinds go there.
- *
- * @type {DeviceStore}
  */
 export interface DeviceStore {
     /** The pins, as a {@link PinStore}. */

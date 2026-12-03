@@ -5,10 +5,10 @@ import { EndpointFactory } from "../EndpointFactory.js";
 
 const factory = EndpointFactory as unknown as Record<string, unknown>;
 
-function installed(state: { deviceStore?: unknown; persistentChunks?: unknown }) {
+function installed(state: { deviceStore?: unknown; ownChunks?: unknown }) {
     factory.setupPromise = Promise.resolve();
     factory.deviceStore = state.deviceStore;
-    factory.persistentChunks = state.persistentChunks;
+    factory.ownChunks = state.ownChunks;
 }
 
 afterEach(() => installed({}));
@@ -24,13 +24,13 @@ describe("EndpointFactory.clearCache", () => {
 
     test("clears a chunkCache given on its own, too", async () => {
         const chunks = { get: vi.fn(), put: vi.fn(), del: vi.fn(), clear: vi.fn() };
-        installed({ persistentChunks: chunks });
+        installed({ ownChunks: chunks });
         await EndpointFactory.clearCache();
         expect(chunks.clear).toHaveBeenCalledOnce();
     });
 
     test("says so when it cannot remove what was asked", async () => {
-        installed({ persistentChunks: { get: vi.fn(), put: vi.fn(), del: vi.fn() } });
+        installed({ ownChunks: { get: vi.fn(), put: vi.fn(), del: vi.fn() } });
         await expect(EndpointFactory.clearCache()).rejects.toThrow(/clear\(\)/);
         installed({});
         await expect(EndpointFactory.clearCache(["pins"])).rejects.toThrow(/deviceStore/);

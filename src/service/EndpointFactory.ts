@@ -139,7 +139,7 @@ export class EndpointFactory {
     private static readonly MEMORY_CACHE_BYTES_DEFAULT = 32 * 1024 * 1024;
     private static deviceStore?: DeviceStore;
     private static devicePins?: PinStore;
-    private static persistentChunks?: ChunkCache;
+    private static ownChunks?: ChunkCache;
 
     private static globalContainer: GlobalContainer;
     private static assets: ResolvedAssetUrls;
@@ -242,7 +242,6 @@ export class EndpointFactory {
                 ? options
                 : { assetsBasePath: options as string | undefined };
         const { assetsBasePath, wasmModuleUrl, wasmUrl, workerCount } = resolved;
-        // Checked before anything loads, so a wrong combination fails at once.
         const cache = resolveCacheOptions(resolved);
 
         const basePath = this.resolveAssetsBasePath(assetsBasePath);
@@ -275,7 +274,7 @@ export class EndpointFactory {
         await EndpointFactory.setChunkCache(cache.chunkCache, cache.memoryCacheBytes);
         this.deviceStore = resolved.deviceStore;
         this.devicePins = cache.pins;
-        this.persistentChunks = cache.chunkCache;
+        this.ownChunks = resolved.chunkCache;
     }
 
     /**
@@ -292,26 +291,21 @@ export class EndpointFactory {
      */
     static async clearCache(kinds: DeviceStoreKind[] = ["chunks"]): Promise<void> {
         await this.ensureSetup();
-        if (this.deviceStore) {
-            await this.deviceStore.clear(kinds);
-        }
-        // A chunk cache passed as `chunkCache` (not from the device store) is cleared too, or the call says it can't.
-        const ownChunks = this.persistentChunks;
-        const fromDevice = this.deviceStore && ownChunks === this.deviceStore.chunks();
-        if (kinds.includes("chunks") && ownChunks && !fromDevice) {
-            const clearable = ownChunks as ChunkCache & { clear?: () => Promise<void> };
-            if (typeof clearable.clear !== "function") {
-                throw new Error(
-                    "clearCache: the chunkCache passed to setup() has no clear(); clear it yourself",
-                );
-            }
-            await clearable.clear();
-        }
         if (kinds.includes("pins") && !this.deviceStore) {
             throw new Error(
                 "clearCache: pins are kept only in a deviceStore; a store from setPinStore is yours to clear",
             );
         }
+        const ownChunks = kinds.includes("chunks")
+            ? (this.ownChunks as (ChunkCache & { clear?: () => Promise<void> }) | undefined)
+            : undefined;
+        if (ownChunks && typeof ownChunks.clear !== "function") {
+            throw new Error(
+                "clearCache: the chunkCache passed to setup() has no clear(); clear it yourself",
+            );
+        }
+        await this.deviceStore?.clear(kinds);
+        await ownChunks?.clear?.();
     }
 
     /** Configures the runtime-wide chunk cache; the core freezes it at the first connection. */
