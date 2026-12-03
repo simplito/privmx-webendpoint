@@ -139,6 +139,7 @@ export class EndpointFactory {
     private static readonly MEMORY_CACHE_BYTES_DEFAULT = 32 * 1024 * 1024;
     private static deviceStore?: DeviceStore;
     private static devicePins?: PinStore;
+    private static persistentChunks?: ChunkCache;
 
     private static globalContainer: GlobalContainer;
     private static assets: ResolvedAssetUrls;
@@ -274,6 +275,7 @@ export class EndpointFactory {
         await EndpointFactory.setChunkCache(cache.chunkCache, cache.memoryCacheBytes);
         this.deviceStore = resolved.deviceStore;
         this.devicePins = cache.pins;
+        this.persistentChunks = cache.chunkCache;
     }
 
     /**
@@ -285,10 +287,31 @@ export class EndpointFactory {
      * first state and the first keys PrivMX Bridge serves again.
      *
      * @param {DeviceStoreKind[]} [kinds] what to remove (default `["chunks"]`)
+     * @throws {Error} when something of `kinds` is kept where the library cannot remove it: a `chunkCache` with no
+     *   `clear()`, or pins given with {@link Connection.setPinStore} and no `deviceStore`
      */
     static async clearCache(kinds: DeviceStoreKind[] = ["chunks"]): Promise<void> {
         await this.ensureSetup();
-        await this.deviceStore?.clear(kinds);
+        if (this.deviceStore) {
+            await this.deviceStore.clear(kinds);
+        }
+        // A chunk cache passed as `chunkCache` (not from the device store) is cleared too, or the call says it can't.
+        const ownChunks = this.persistentChunks;
+        const fromDevice = this.deviceStore && ownChunks === this.deviceStore.chunks();
+        if (kinds.includes("chunks") && ownChunks && !fromDevice) {
+            const clearable = ownChunks as ChunkCache & { clear?: () => Promise<void> };
+            if (typeof clearable.clear !== "function") {
+                throw new Error(
+                    "clearCache: the chunkCache passed to setup() has no clear(); clear it yourself",
+                );
+            }
+            await clearable.clear();
+        }
+        if (kinds.includes("pins") && !this.deviceStore) {
+            throw new Error(
+                "clearCache: pins are kept only in a deviceStore; a store from setPinStore is yours to clear",
+            );
+        }
     }
 
     /** Configures the runtime-wide chunk cache; the core freezes it at the first connection. */
