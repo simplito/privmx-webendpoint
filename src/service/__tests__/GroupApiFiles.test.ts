@@ -176,7 +176,9 @@ describe("GroupApi files", () => {
             ["unknown", null],
             ["member", null],
         ] as const) {
-            const { api } = setup({ finishFileDecryption: { ...inSpace, senderMembership: access } });
+            const { api } = setup({
+                finishFileDecryption: { ...inSpace, senderMembership: access },
+            });
             const info = await api.finishFileDecryption(4);
             expect(info.authorAccess).toBe(expected);
             expect(info.via).toBe("sales");

@@ -13,6 +13,7 @@ limitations under the License.
 import {
     type GroupChangedEventData,
     type GroupDeletedEventData,
+    // oxlint-disable-next-line no-unused-vars -- referenced by {@link} in JSDoc
     type GroupRules,
     type GroupRulesUpdate,
     type UserWithPubKey,

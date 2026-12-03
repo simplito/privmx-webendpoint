@@ -10,6 +10,7 @@ limitations under the License.
 */
 
 import type { LocationOrNone } from "../groupPaths.js";
+// oxlint-disable-next-line no-unused-vars -- GroupApi is referenced by {@link} in JSDoc
 import type { GroupApi, DecryptOptions } from "../GroupApi.js";
 import {
     createGroupCustomEventSubscription,

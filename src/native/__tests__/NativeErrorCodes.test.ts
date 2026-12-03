@@ -36,11 +36,18 @@ describe("NativeErrorCodes", () => {
             ["SPACE_LAST_MANAGER", 0x6229],
             ["SPACE_STATEMENT_INVALID", 0x622a],
         ];
-        for (const [name, code] of bridge) expect(GroupErrorCode[name]).toBe(0xf000 * 0x10000 + code);
+        for (const [name, code] of bridge)
+            expect(GroupErrorCode[name]).toBe(0xf000 * 0x10000 + code);
     });
 
     it("a NativeError's message has no trailing newline from the core", () => {
-        const e = new NativeError({ code: 1, name: "X", scope: "Core", description: "went wrong\n", full: "full\n" });
+        const e = new NativeError({
+            code: 1,
+            name: "X",
+            scope: "Core",
+            description: "went wrong\n",
+            full: "full\n",
+        });
         expect(e.message).toBe("went wrong");
     });
 });

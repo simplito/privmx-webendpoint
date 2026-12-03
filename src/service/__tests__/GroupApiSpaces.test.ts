@@ -186,7 +186,11 @@ describe("GroupApi spaces", () => {
                 },
             ],
         });
-        const item = { location: LOCATION, envelope: ENVELOPE, options: { expectedAuthor: "alice" } };
+        const item = {
+            location: LOCATION,
+            envelope: ENVELOPE,
+            options: { expectedAuthor: "alice" },
+        };
         const [ok, failed] = await api.decryptManyInSpace("s1", [item, item]);
         expect(ok.ok && ok.origin.authorAccess).toBe(true);
         expect(failed).toEqual({ ok: false, code: 0xd0016, details: { envelopeKind: "member" } });
@@ -195,10 +199,18 @@ describe("GroupApi spaces", () => {
     it("files and sequences in a Space forward the Space, the location and the author", async () => {
         const { api, native } = setup({
             beginFileEncryptionInSpace: 3,
-            getSpaceSequenceOrigin: { author: ALICE, via: "sales", authorAccess: "no", keyVersion: 2 },
+            getSpaceSequenceOrigin: {
+                author: ALICE,
+                via: "sales",
+                authorAccess: "no",
+                keyVersion: 2,
+            },
         });
         await expect(api.beginFileEncryptionInSpace("s1", LOCATION)).resolves.toBe(3);
-        expect(native.beginFileEncryptionInSpace).toHaveBeenCalledWith(PTR, ["s1", NATIVE_LOCATION]);
+        expect(native.beginFileEncryptionInSpace).toHaveBeenCalledWith(PTR, [
+            "s1",
+            NATIVE_LOCATION,
+        ]);
         await api.beginFileDecryptionInSpace("s1", LOCATION, ENVELOPE, { expectedAuthor: "alice" });
         expect(native.beginFileDecryptionInSpace).toHaveBeenCalledWith(PTR, [
             "s1",
@@ -248,13 +260,22 @@ describe("GroupApi spaces", () => {
             removedGroups: [] as string[],
             removedUsers: [] as string[],
         };
-        const rotate = { ...create, seq: 2, kind: "rotate", keyVersion: 2, addedGroups: [] as string[] };
+        const rotate = {
+            ...create,
+            seq: 2,
+            kind: "rotate",
+            keyVersion: 2,
+            addedGroups: [] as string[],
+        };
         const { api, native } = setup({
             getSpaceLog: {
                 totalAvailable: 2,
                 readItems: [
                     { ...create, refreshedGroups: [] },
-                    { ...rotate, refreshedGroups: [{ groupId: "sales", role: "manager", keyVersion: 4 }] },
+                    {
+                        ...rotate,
+                        refreshedGroups: [{ groupId: "sales", role: "manager", keyVersion: 4 }],
+                    },
                 ],
             },
         });
