@@ -1,93 +1,71 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 872 424" width="872" height="424" role="img" aria-label="Sequence: open the index, begin a transaction, add documents, commit to write the changed fragments back to the Bridge, then search on the device. The client reads only the fragments a query needs.">
-  <style>
-    .paper  { fill: #fbfbfb; }
-    .actor  { fill: #ffffff; stroke: #8a8a8a; stroke-width: 1; }
-    .focal  { fill: #f0f0f0; stroke: #333333; stroke-width: 1.6; }
-    .life   { stroke: #c8c8c8; stroke-width: 1; stroke-dasharray: 3 4; }
-    .bar    { fill: #eeeeee; stroke: #9a9a9a; stroke-width: 0.8; }
-    .frame  { fill: none; stroke: #c8c8c8; stroke-width: 1; }
-    .name   { fill: #1f1f1f; font: 600 12px Arial, Helvetica, sans-serif; }
-    .sub    { fill: #6b6b6b; font: 400 9px Consolas, "Liberation Mono", Menlo, monospace; }
-    .eyebrow{ fill: #9a9a9a; font: 400 7px Consolas, "Liberation Mono", Menlo, monospace; letter-spacing: 0.16em; }
-    .msg    { fill: none; stroke: #7a7a7a; stroke-width: 1.2; }
-    .ret    { fill: none; stroke: #7a7a7a; stroke-width: 1; stroke-dasharray: 4 3; }
-    .mlabel { fill: #2b2b2b; font: 400 10px Consolas, "Liberation Mono", Menlo, monospace; }
-    .note   { fill: #6b6b6b; font: 400 10px Arial, Helvetica, sans-serif; }
-    .head   { fill: #7a7a7a; }
-    @media (prefers-color-scheme: dark) {
-      .paper { fill: #161616; }
-      .actor { fill: #202020; stroke: #6f6f6f; }
-      .focal { fill: #2c2c2c; stroke: #d6d6d6; }
-      .life  { stroke: #4f4f4f; }
-      .bar   { fill: #2a2a2a; stroke: #6f6f6f; }
-      .frame { stroke: #4f4f4f; }
-      .name  { fill: #ededed; }
-      .sub, .note { fill: #a6a6a6; }
-      .eyebrow { fill: #7d7d7d; }
-      .msg, .ret { stroke: #9a9a9a; }
-      .mlabel { fill: #dcdcdc; }
-      .head  { fill: #9a9a9a; }
-    }
-  </style>
+<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" viewBox="0 0 1600 860" role="img" aria-labelledby="t d">
+  <title id="t">PrivMX Search</title>
+  <desc id="d">The search engine runs inside PrivMX Endpoint on the user's device. It reads and writes the Search Index in small encrypted fragments, which PrivMX Bridge stores in a Store and a KVDB. Queries and results never leave the device in plain text.</desc>
   <defs>
-    <marker id="a" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto">
-      <path class="head" d="M0,0 L8,4 L0,8 z"/>
-    </marker>
+    <style>
+      text { font-family: Manrope, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif; fill: #ffffff; }
+      .h { font-size: 30px; font-weight: 700; }
+      .s { font-size: 20px; fill: #afc7d5; }
+      .m { font-size: 22px; font-weight: 600; }
+      .mono { font-family: 'JetBrains Mono', ui-monospace, Menlo, monospace; font-size: 18px; fill: #afc7d5; }
+      .tag { font-size: 17px; font-weight: 700; }
+    </style>
+    <marker id="ag" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0L10 5L0 10z" fill="#00e069"/></marker><marker id="ab" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0L10 5L0 10z" fill="#0094e0"/></marker><marker id="aa" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0L10 5L0 10z" fill="#f59e0b"/></marker><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0L10 5L0 10z" fill="#f90800"/></marker><marker id="an" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0L10 5L0 10z" fill="#afc7d5"/></marker>
   </defs>
+  <rect width="1600" height="860" fill="#00182e"/>
 
-  <rect class="paper" x="0" y="0" width="872" height="424" rx="8"/>
+  <!-- Device -->
+  <rect x="60" y="60" width="600" height="620" rx="16" fill="#00e069" fill-opacity="0.05" stroke="#00e069" stroke-width="2"/>
+  <text x="90" y="112" class="h">User's device</text>
+  <text x="90" y="144" class="s">Plain text exists only here</text>
 
-  <!-- actors -->
-  <rect class="actor" x="48" y="28" width="168" height="44" rx="6"/>
-  <text class="name" x="132" y="47" text-anchor="middle">Your app</text>
-  <text class="sub"  x="132" y="62" text-anchor="middle">SearchApi</text>
+  <rect x="90" y="176" width="540" height="96" rx="12" fill="#00182e" stroke="#063e56" stroke-width="1.5"/>
+  <text x="114" y="216" class="m">Your app</text>
+  <text x="114" y="250" class="mono">addDocument() · searchDocuments()</text>
 
-  <rect class="focal" x="352" y="28" width="168" height="44" rx="6"/>
-  <text class="name" x="436" y="47" text-anchor="middle">Open index</text>
-  <text class="sub"  x="436" y="62" text-anchor="middle">open in the browser</text>
+  <path d="M360 272 V312" fill="none" stroke="#00e069" stroke-width="2" marker-end="url(#ag)"/>
 
-  <rect class="actor" x="672" y="28" width="152" height="44" rx="6"/>
-  <text class="name" x="748" y="47" text-anchor="middle">PrivMX Bridge</text>
-  <text class="sub"  x="748" y="62" text-anchor="middle">holds the index, sealed</text>
+  <rect x="90" y="320" width="540" height="330" rx="12" fill="#00182e" stroke="#00e069" stroke-width="1.5"/>
+  <text x="114" y="360" class="m" style="fill:#00e069">PrivMX Endpoint</text>
+  <rect x="114" y="384" width="492" height="110" rx="10" fill="#00e069" fill-opacity="0.08" stroke="#00e069" stroke-width="1"/>
+  <text x="138" y="424" class="m">Full-text search engine</text>
+  <text x="138" y="458" class="s">Runs the query and builds the results</text>
+  <rect x="114" y="514" width="492" height="110" rx="10" fill="#f59e0b" fill-opacity="0.08" stroke="#f59e0b" stroke-width="1"/>
+  <text x="138" y="554" class="m" style="fill:#f59e0b">Encryption layer</text>
+  <text x="138" y="588" class="s">Encrypts and decrypts index fragments</text>
 
-  <!-- lifelines -->
-  <line class="life" x1="132" y1="72" x2="132" y2="384"/>
-  <line class="life" x1="436" y1="72" x2="436" y2="384"/>
-  <line class="life" x1="748" y1="72" x2="748" y2="384"/>
+  <!-- arrows -->
+  <path d="M630 520 H932" fill="none" stroke="#0094e0" stroke-width="2.5" marker-end="url(#ab)"/>
+  <text x="785" y="504" class="tag" text-anchor="middle" style="fill:#0094e0">commit</text>
+  <text x="785" y="546" class="s" text-anchor="middle">changed fragments</text>
+  <path d="M940 610 H638" fill="none" stroke="#00e069" stroke-width="2.5" marker-end="url(#ag)"/>
+  <text x="785" y="594" class="tag" text-anchor="middle" style="fill:#00e069">search</text>
+  <text x="785" y="636" class="s" text-anchor="middle">only needed fragments</text>
 
-  <!-- activation bar on the index -->
-  <rect class="bar" x="432" y="104" width="8" height="244" rx="2"/>
+  <!-- Bridge -->
+  <rect x="940" y="60" width="600" height="620" rx="16" fill="#063e56" fill-opacity="0.35" stroke="#063e56" stroke-width="2"/>
+  <text x="970" y="112" class="h">PrivMX Bridge</text>
+  <text x="970" y="144" class="s">Sees only encrypted data</text>
 
-  <!-- open -->
-  <line class="msg" x1="132" y1="104" x2="428" y2="104" marker-end="url(#a)"/>
-  <text class="mlabel" x="140" y="99">openSearchIndex(indexId)</text>
-  <line class="msg" x1="444" y1="128" x2="744" y2="128" marker-end="url(#a)"/>
-  <text class="mlabel" x="452" y="123">read the fragments it needs</text>
-  <line class="ret" x1="744" y1="152" x2="444" y2="152" marker-end="url(#a)"/>
-  <text class="mlabel" x="452" y="147">those bytes, still sealed</text>
+  <rect x="970" y="176" width="540" height="160" rx="12" fill="#00182e" stroke="#0094e0" stroke-width="1.5"/>
+  <text x="994" y="218" class="m">Search Index</text>
+  <text x="994" y="252" class="s">Access: users, managers and Groups</text>
+  <text x="994" y="284" class="s">Same permissions and keys as other</text>
+  <text x="994" y="310" class="s">containers</text>
 
-  <!-- open a transaction, then write into it -->
-  <line class="msg" x1="132" y1="180" x2="428" y2="180" marker-end="url(#a)"/>
-  <text class="mlabel" x="140" y="175">beginTransaction(handle)</text>
+  <rect x="970" y="370" width="260" height="140" rx="12" fill="#00182e" stroke="#0094e0" stroke-width="1.5"/>
+  <text x="1100" y="430" class="m" text-anchor="middle">Store</text>
+  <text x="1100" y="464" class="s" text-anchor="middle">encrypted fragments</text>
+  <rect x="1250" y="370" width="260" height="140" rx="12" fill="#00182e" stroke="#0094e0" stroke-width="1.5"/>
+  <text x="1380" y="430" class="m" text-anchor="middle">KVDB</text>
+  <text x="1380" y="464" class="s" text-anchor="middle">index metadata</text>
 
-  <rect class="frame" x="96" y="200" width="376" height="56" rx="4"/>
-  <rect class="paper" x="104" y="194" width="76" height="12" rx="2"/>
-  <text class="eyebrow" x="108" y="203">FOR EACH DOC</text>
-  <line class="msg" x1="132" y1="232" x2="428" y2="232" marker-end="url(#a)"/>
-  <text class="mlabel" x="140" y="227">addDocument(handle, name, text)</text>
-  <text class="note" x="140" y="248">changes stay in the browser</text>
+  <rect x="970" y="540" width="540" height="110" rx="12" fill="#00182e" stroke="#063e56" stroke-width="1.5"/>
+  <text x="994" y="584" class="m">Lock</text>
+  <text x="994" y="618" class="s">Keeps concurrent writers from clashing</text>
 
-  <!-- commit -->
-  <line class="msg" x1="132" y1="280" x2="428" y2="280" marker-end="url(#a)"/>
-  <text class="mlabel" x="140" y="275">commit(handle)</text>
-  <line class="msg" x1="444" y1="304" x2="744" y2="304" marker-end="url(#a)"/>
-  <text class="mlabel" x="452" y="299">write back only what changed</text>
-
-  <!-- search -->
-  <line class="msg" x1="132" y1="336" x2="428" y2="336" marker-end="url(#a)"/>
-  <text class="mlabel" x="140" y="331">searchDocuments(handle, "invoice")</text>
-  <line class="ret" x1="428" y1="360" x2="136" y2="360" marker-end="url(#a)"/>
-  <text class="mlabel" x="140" y="355">hits, without asking the server</text>
-
-  <text class="note" x="48" y="400">Without a transaction each write commits on its own. Opening an index downloads nothing whole: your app reads the parts a query touches.</text>
+  <!-- footer -->
+  <rect x="60" y="720" width="1480" height="96" rx="16" fill="#f90800" fill-opacity="0.05" stroke="#f90800" stroke-width="2"/>
+  <text x="800" y="764" class="m" text-anchor="middle">The Bridge never sees documents, search terms or results.</text>
+  <text x="800" y="798" class="s" text-anchor="middle">Opening an Index does not download it: the engine fetches fragments when a query needs them.</text>
 </svg>
