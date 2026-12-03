@@ -144,3 +144,5 @@ jobs:
         run: npx playwright test --config tests/playwright.config.ts --project=chromium --reporter=list
         env:
           CI: true
+          # Bridge dev with group roles, rules and Spaces (not in 3.1.0); back to :latest after the release
+          BRIDGE_IMAGE: simplito/privmx-bridge:a7a6d19e
