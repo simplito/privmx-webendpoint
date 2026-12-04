@@ -1,4 +1,4 @@
-import { RemoteStreamListener } from "../Types.js";
+import { EndpointError, RemoteStreamListener } from "../Types.js";
 import { Logger } from "./Logger.js";
 import { StreamRoomId } from "./types/ApiTypes.js";
 
@@ -57,14 +57,14 @@ export class RemoteStreamListenerRegistry {
      * Dispatches a decrypted data channel payload to all listeners registered
      * for `roomId` whose `streamId` matches `remoteStreamId`, or is `undefined`.
      *
-     * @param statusCode  native `StreamApiLow::decryptDataChannelMessage` status -
-     *                    `0` on success, non-zero indicating why decryption failed.
+     * @param error  native `StreamApiLow::decryptDataChannelMessage` failure -
+     *               `null` on success, otherwise why decryption failed.
      */
     dispatchData(
         roomId: StreamRoomId,
         remoteStreamId: number,
         data: Uint8Array,
-        statusCode: number,
+        error: EndpointError | null,
     ): void {
         const roomListeners = this.listeners.get(roomId);
         if (!roomListeners || roomListeners.length === 0) return;
@@ -75,7 +75,7 @@ export class RemoteStreamListenerRegistry {
         for (const listener of filtered) {
             if (listener.onRemoteData) {
                 try {
-                    listener.onRemoteData(data, statusCode);
+                    listener.onRemoteData(data, error);
                 } catch (e) {
                     this.logger.error("onRemoteData listener threw:", e);
                 }

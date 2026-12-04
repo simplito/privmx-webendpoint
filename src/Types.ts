@@ -14,6 +14,27 @@ import { ExtKey } from "./service/ExtKey.js";
 export type SortOrder = "desc" | "asc";
 
 /**
+ * A failure reported through a returned struct instead of a thrown error. Carries the same
+ * information a caught Endpoint error would, so a partially decrypted result can still be inspected.
+ *
+ * @type {EndpointError}
+ */
+export interface EndpointError {
+    /** Error name, e.g. `"GroupDataIntegrityException"`. */
+    name: string;
+    /** Part of the Endpoint the error was produced in, e.g. `"Group"`. */
+    scope: string;
+    /** Unique code representing the error; the same codes `NativeError.code` carries. */
+    code: number;
+    /** Simple message explaining what happened. */
+    message: string;
+    /** Extra information, for when the one line message is not enough. */
+    description: string;
+    /** The message, the description and any cause, joined into one line. */
+    what: string;
+}
+
+/**
  * Holds Event details
  *
  * @type {Event}
@@ -172,14 +193,14 @@ export interface ContextUsersStatusChangedEventData {
  * @param {string} contextId ID of the Context where the event originated
  * @param {string} userId ID of the user who emitted the event
  * @param {Uint8Array} payload Raw payload of the custom event
- * @param {number} statusCode Status code of payload decryption
+ * @param {EndpointError | null} error set when payload decryption failed, null otherwise
  * @param {number} schemaVersion Version describing payload encoding/encryption
  */
 export interface ContextCustomEventData {
     contextId: string;
     userId: string;
     payload: Uint8Array;
-    statusCode: number;
+    error: EndpointError | null;
     schemaVersion: number;
 }
 
@@ -202,7 +223,7 @@ export interface ContextCustomEventData {
  * @param {Uint8Array} privateMeta Thread's private metadata
  * @param {ContainerPolicy} policy Thread's policies
  * @param {number} messagesCount total number of messages in the Thread
- * @param {number} statusCode status code of retrieval and decryption of the Thread
+ * @param {EndpointError | null} error set when retrieval and decryption of the Thread failed, null otherwise
  *
  */
 export interface Thread {
@@ -220,7 +241,7 @@ export interface Thread {
     privateMeta: Uint8Array;
     policy: ContainerPolicy;
     messagesCount: number;
-    statusCode: number;
+    error: EndpointError | null;
     groups: GroupGrant[];
     staleGroups: string[];
 }
@@ -235,7 +256,7 @@ export interface Thread {
  * @param {Uint8Array} privateMeta message's private metadata
  * @param {Uint8Array} data message's data
  * @param {string} authorPubKey public key of an author of the message
- * @param {number} statusCode status code of retrieval and decryption of the message
+ * @param {EndpointError | null} error set when retrieval and decryption of the message failed, null otherwise
  *
  */
 export interface Message {
@@ -244,7 +265,7 @@ export interface Message {
     privateMeta: Uint8Array;
     data: Uint8Array;
     authorPubKey: string;
-    statusCode: number;
+    error: EndpointError | null;
 }
 
 /**
@@ -284,7 +305,7 @@ export interface ServerMessageInfo {
  * @param {Uint8Array} privateMeta Store's private metadata
  * @param {ContainerPolicy} policy Store's policies
  * @param {number} filesCount total number of files in the Store
- * @param {number} statusCode status code of retrieval and decryption of the Store
+ * @param {EndpointError | null} error set when retrieval and decryption of the Store failed, null otherwise
  *
  */
 export interface Store {
@@ -302,7 +323,7 @@ export interface Store {
     privateMeta: Uint8Array;
     policy: ContainerPolicy;
     filesCount: number;
-    statusCode: number;
+    error: EndpointError | null;
     groups: GroupGrant[];
     staleGroups: string[];
 }
@@ -326,7 +347,7 @@ export interface File {
     privateMeta: Uint8Array;
     size: number;
     authorPubKey: string;
-    statusCode: number;
+    error: EndpointError | null;
 }
 
 /**
@@ -365,7 +386,7 @@ export interface ServerFileInfo {
  * @param {Uint8Array} privateMeta Inbox' private metadata
  * @param {FilesConfig} filesConfig Inbox' files configuration
  * @param {ContainerWithoutItemPolicy} policy Inbox' policies
- * @param {number} statusCode status code of retrieval and decryption of the Inbox
+ * @param {EndpointError | null} error set when retrieval and decryption of the Inbox failed, null otherwise
  *
  */
 export interface Inbox {
@@ -382,7 +403,7 @@ export interface Inbox {
     privateMeta: Uint8Array;
     filesConfig?: FilesConfig;
     policy: ContainerWithoutItemPolicy;
-    statusCode: number;
+    error: EndpointError | null;
     groups: GroupGrant[];
     staleGroups: string[];
 }
@@ -413,7 +434,7 @@ export interface InboxPublicView {
  * @param {File[]} files list of files attached to the entry
  * @param {string} authorPubKey public key of the author of an entry
  * @param {number} createDate Inbox entry creation timestamp
- * @param {number} statusCode status code of retrieval and decryption of the Inbox entry
+ * @param {EndpointError | null} error set when retrieval and decryption of the Inbox entry failed, null otherwise
  */
 export interface InboxEntry {
     entryId: string;
@@ -422,7 +443,7 @@ export interface InboxEntry {
     files: File[];
     authorPubKey: string;
     createDate: number;
-    statusCode: number;
+    error: EndpointError | null;
 }
 
 /**
@@ -462,7 +483,7 @@ export interface FilesConfig {
  * @param {Uint8Array} privateMeta KVDB's private mata data
  * @param {ContainerPolicy} policy KVDB's policies
  * @param {number} entries total number of entries in the KVDB
- * @param {number} statusCode status code of retrival and decryption of the KVDB
+ * @param {EndpointError | null} error set when retrival and decryption of the KVDB failed, null otherwise
  * @param {number} schemaVersion Version of the KVDB data structure and how it is encoded/encrypted
  */
 export interface Kvdb {
@@ -480,7 +501,7 @@ export interface Kvdb {
     privateMeta: Uint8Array;
     policy: ContainerPolicy;
     entries: number;
-    statusCode: number;
+    error: EndpointError | null;
     schemaVersion: number;
     groups: GroupGrant[];
     staleGroups: string[];
@@ -497,7 +518,7 @@ export interface Kvdb {
  * @param {Uint8Array} data KVDB entry's data
  * @param {string} authorPubKey public key of an author of the KVDB entry
  * @param {number} version version of the KVDB entry
- * @param {number} statusCode status code of retrival and decryption of the KVDB entry
+ * @param {EndpointError | null} error set when retrival and decryption of the KVDB entry failed, null otherwise
  * @param {number} schemaVersion Version of the KVDB entry data structure and how it is encoded/encrypted
  */
 export interface KvdbEntry {
@@ -507,7 +528,7 @@ export interface KvdbEntry {
     data: Uint8Array;
     authorPubKey: string;
     version: number;
-    statusCode: number;
+    error: EndpointError | null;
     schemaVersion: number;
 }
 
@@ -594,7 +615,7 @@ export interface GroupGrantWithKey {
  * @param {number} rosterVersion roster version; moves only on `addGroupMembers`/`removeGroupMembers`
  * @param {Uint8Array} publicMeta Group's public metadata
  * @param {Uint8Array} privateMeta Group's private metadata
- * @param {number} statusCode status code of retrieval and verification of the Group
+ * @param {EndpointError | null} error set when retrieval and verification of the Group failed, null otherwise
  * @param {number} schemaVersion version of the Group data structure
  * @param {number} keyVersion epoch counter of the Group identity keypair, incremented by every removal,
  *   key rotation and member-key replacement (and when a removal abandons the history)
@@ -615,7 +636,7 @@ export interface Group {
     rosterVersion: number;
     publicMeta: Uint8Array;
     privateMeta: Uint8Array;
-    statusCode: number;
+    error: EndpointError | null;
     schemaVersion: number;
     keyVersion: number;
     /** Who beside the members may read the Group's identity key, roster and statements. The Bridge's own setting. */
@@ -1040,7 +1061,7 @@ export interface SequenceMarkInfo {
 /**
  * What a Group listing serves: identity, version counters, epoch and rules. A
  * page deliberately carries no roster (`users`/`managers`), no
- * `publicMeta`/`privateMeta`, `schemaVersion` or `statusCode` - nothing was
+ * `publicMeta`/`privateMeta`, `schemaVersion` or `error` - nothing was
  * decrypted or verified. Call `getGroup` for those.
  *
  * @type {GroupSummary}
@@ -1118,9 +1139,9 @@ export type GroupChangeKind =
  * @param {string} userId ID of the sender as the Bridge reported it - NOT authenticated,
  *   see `authorPubKey`
  * @param {string} authorPubKey verified sender public key (base58-DER encoded); EMPTY when
- *   `statusCode` is non-zero
- * @param {Uint8Array} payload decrypted payload; EMPTY when `statusCode` is non-zero
- * @param {number} statusCode `0` when the payload was opened, otherwise the error that
+ *   `error` is set
+ * @param {Uint8Array} payload decrypted payload; EMPTY when `error` is set
+ * @param {EndpointError | null} error `null` when the payload was opened, otherwise the error that
  *   stopped it (key could not be resolved, or the payload did not verify)
  */
 export interface GroupCustomEventData {
@@ -1129,7 +1150,7 @@ export interface GroupCustomEventData {
     userId: string;
     authorPubKey: string;
     payload: Uint8Array;
-    statusCode: number;
+    error: EndpointError | null;
 }
 
 /**
@@ -1286,7 +1307,7 @@ export interface StreamRoom {
     publicMeta: Uint8Array;
     privateMeta: Uint8Array;
     policy: ContainerPolicy;
-    statusCode: number;
+    error: EndpointError | null;
     state: StreamRoomState;
     emptyRoomTtl: number;
     groups: GroupGrant[];
@@ -1336,7 +1357,7 @@ export interface StreamPublishResult {
  * would otherwise silently interpret a shifted value as a different mode.
  */
 export enum IndexMode {
-    /** IndexMode is UNKNOWN or the data is unreadable (check statusCode) */
+    /** IndexMode is UNKNOWN or the data is unreadable (check error) */
     UNKNOWN = 0,
     WITH_CONTENT = 1,
     WITHOUT_CONTENT = 2,
@@ -1360,7 +1381,7 @@ export enum IndexMode {
  * @param {Uint8Array} privateMeta Thread's privateMeta metadata
  * @param {ContainerPolicy} policy Thread's policies
  * @param {IndexMode} mode The operating mode of the Index, defining how document content is handled.
- * @param {number} statusCode status code of retrieval and decryption of the Thread
+ * @param {EndpointError | null} error set when retrieval and decryption of the Thread failed, null otherwise
  * @param {number} schemaVersion Version of the Search Index data structure and how it is encoded/encrypted
  */
 export interface SearchIndex {
@@ -1377,7 +1398,7 @@ export interface SearchIndex {
     privateMeta: Uint8Array;
     policy: ContainerPolicy;
     mode: IndexMode;
-    statusCode: number;
+    error: EndpointError | null;
     schemaVersion: number;
     groups: GroupGrant[];
     staleGroups: string[];
@@ -1491,10 +1512,10 @@ export interface RemoteStreamListener {
     streamId?: number;
     onRemoteStreamTrack?: (event: RTCTrackEvent) => void;
     /**
-     * @param data decrypted data channel payload; empty when `statusCode` is non-zero
-     * @param statusCode native `StreamApiLow::decryptDataChannelMessage` status - `0` on success
+     * @param data decrypted data channel payload; empty when `error` is set
+     * @param error native `StreamApiLow::decryptDataChannelMessage` failure - `null` on success
      */
-    onRemoteData?: (data: Uint8Array, statusCode: number) => void;
+    onRemoteData?: (data: Uint8Array, error: EndpointError | null) => void;
 }
 
 /**

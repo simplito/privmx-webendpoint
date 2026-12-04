@@ -26,6 +26,7 @@ import {
     GroupRoleChange,
     GroupRulesUpdate,
     GroupLogKind,
+    EndpointError,
 } from "../Types.js";
 import { BaseNative } from "./BaseNative.js";
 import type { NativeSegment } from "../service/groupPaths.js";
@@ -55,7 +56,7 @@ export interface NativeDecryptedEnvelope {
     sharedWith: NativeAudience;
 }
 export interface NativeDecryptResult {
-    statusCode: number;
+    error: EndpointError | null;
     envelope: NativeDecryptedEnvelope;
     details: { userId: string; pubKey: string; envelopeKind: string };
 }
@@ -147,7 +148,7 @@ export interface NativeSpaceEnvelope {
     encryptedAt: number;
 }
 export interface NativeSpaceDecryptResult {
-    statusCode: number;
+    error: EndpointError | null;
     envelope: NativeSpaceEnvelope;
     details: { userId: string; pubKey: string; envelopeKind: string };
 }
@@ -245,8 +246,8 @@ export class GroupApiNative extends BaseNative {
     async getGroups(
         ptr: number,
         args: [string[]],
-    ): Promise<Array<{ statusCode: number; group: Group }>> {
-        return this.runAsync<Array<{ statusCode: number; group: Group }>>((taskId) =>
+    ): Promise<Array<{ error: EndpointError | null; group: Group }>> {
+        return this.runAsync<Array<{ error: EndpointError | null; group: Group }>>((taskId) =>
             this.api.lib.GroupApi_getGroups(taskId, ptr, args),
         );
     }

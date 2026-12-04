@@ -311,7 +311,7 @@ export class Group<P = Place> {
     }
     /**
      * Calls back for every signal on `channel` whose payload opened and verified. A signal that did not
-     * (`statusCode !== 0`) goes to `opts.onError`, never to `callback`.
+     * (`error` is set) goes to `opts.onError`, never to `callback`.
      *
      * @returns a function that ends the subscription
      */
@@ -325,7 +325,7 @@ export class Group<P = Place> {
         const events = await this.core.eventManager();
         const deliver = (event: GenericEvent<GroupCustomEventData>) => {
             const e = event.data;
-            if (e.statusCode !== 0) return opts.onError?.(event);
+            if (e.error) return opts.onError?.(event);
             callback({
                 channel: e.channelName,
                 data: e.payload,

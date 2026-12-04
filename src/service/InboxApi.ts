@@ -422,7 +422,7 @@ export class InboxApi extends BaseApi {
      *
      * Fetches one page of ciphertext entries from the Bridge and decrypts each
      * locally with the member's keys; per-entry decryption problems are
-     * reported in `InboxEntry.statusCode` rather than rejecting the whole page.
+     * reported in `InboxEntry.error` rather than rejecting the whole page.
      *
      * Requires an authenticated Inbox-member connection - this is the read
      * side of the workflow, paired with {@link readEntry} for single entries

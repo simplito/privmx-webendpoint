@@ -33,9 +33,9 @@ import type {
 
 /** Throws when the core could not verify the Group: its roster and rules would be the Bridge's word alone. */
 export function verified(state: GroupState): GroupState {
-    if (state.statusCode !== 0) {
+    if (state.error) {
         throw new GroupClientError(
-            state.statusCode,
+            state.error.code,
             "the Group did not verify; its roster and rules are not shown",
         );
     }

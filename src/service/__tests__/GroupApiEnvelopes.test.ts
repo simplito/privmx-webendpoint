@@ -10,6 +10,7 @@ import { GroupApi } from "../GroupApi.js";
 import { ANY_AUTHOR, id, NO_LOCATION } from "../groupPaths.js";
 import { GroupErrorCode } from "../../native/NativeErrorCodes.js";
 import type { GroupApiNative } from "../../native/GroupApiNative.js";
+import { endpointError } from "./endpointError.js";
 
 const PTR = 7;
 const utf8 = (text: string) => new TextEncoder().encode(text);
@@ -167,17 +168,17 @@ describe("GroupApi.decryptMany", () => {
         const { api, native } = setup({
             decryptMany: [
                 {
-                    statusCode: 0,
+                    error: null,
                     envelope: nativeEnvelope,
                     details: { userId: "", pubKey: "", envelopeKind: "" },
                 },
                 {
-                    statusCode: GroupErrorCode.ENVELOPE_WRONG_AUTHOR,
+                    error: endpointError(GroupErrorCode.ENVELOPE_WRONG_AUTHOR),
                     envelope: {},
                     details: { userId: "bob", pubKey: "PKB", envelopeKind: "" },
                 },
                 {
-                    statusCode: GroupErrorCode.ENVELOPE_WRONG_KIND,
+                    error: endpointError(GroupErrorCode.ENVELOPE_WRONG_KIND),
                     envelope: {},
                     details: { userId: "", pubKey: "", envelopeKind: "anonymous" },
                 },
@@ -377,8 +378,8 @@ describe("GroupApi: Groups", () => {
         const group = { groupId: "g1" };
         const { api } = setup({
             getGroups: [
-                { statusCode: 0, group },
-                { statusCode: 123, group: {} },
+                { error: null, group },
+                { error: endpointError(123), group: {} },
             ],
         });
         expect(await api.getGroups(["g1", "gone"])).toEqual([

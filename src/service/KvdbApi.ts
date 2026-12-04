@@ -359,7 +359,7 @@ export class KvdbApi extends BaseApi {
      * Fetches one page of ciphertext entries from the Bridge and decrypts each
      * value and `privateMeta` locally with the KVDB's container key, verifying
      * the authors' signatures; per-entry problems are reported in
-     * `KvdbEntry.statusCode` rather than rejecting the whole page.
+     * `KvdbEntry.error` rather than rejecting the whole page.
      *
      * Use it to read many values at once; for key names only, the lighter
      * {@link listEntriesKeys} avoids downloading the values.

@@ -83,9 +83,9 @@ test.describe("SearchUsingGroupsTest", () => {
 
                 return {
                     groupId: group1.groupId,
-                    groupStatusCode: group1.statusCode,
+                    groupError: group1.error,
                     indexId,
-                    statusCode: index.statusCode,
+                    error: index.error,
                     publicMeta: gk.dec(index.publicMeta),
                     groups: index.groups,
                 };
@@ -93,9 +93,9 @@ test.describe("SearchUsingGroupsTest", () => {
             argsFor(backend, users),
         );
 
-        expect(result.groupStatusCode).toEqual(0);
+        expect(result.groupError).toBeNull();
         expect(result.indexId).toBeTruthy();
-        expect(result.statusCode).toEqual(0);
+        expect(result.error).toBeNull();
         expect(result.publicMeta).toEqual("group_index_public");
         expect(result.groups).toEqual([{ groupId: result.groupId, role: "manager" }]);
     });
@@ -140,14 +140,14 @@ test.describe("SearchUsingGroupsTest", () => {
                 return {
                     group1: group1.groupId,
                     group2: group2.groupId,
-                    statusCode: index.statusCode,
+                    error: index.error,
                     groups: index.groups,
                 };
             },
             argsFor(backend, users),
         );
 
-        expect(result.statusCode).toEqual(0);
+        expect(result.error).toBeNull();
         expect(result.groups).toHaveLength(2);
         expect(result.groups).toEqual(
             expect.arrayContaining([
@@ -180,13 +180,13 @@ test.describe("SearchUsingGroupsTest", () => {
                     indexMode.WITH_CONTENT,
                 );
                 const index = await searchApi.getSearchIndex(indexId);
-                return { indexId, statusCode: index.statusCode, groups: index.groups };
+                return { indexId, error: index.error, groups: index.groups };
             },
             argsFor(backend, users),
         );
 
         expect(result.indexId).toBeTruthy();
-        expect(result.statusCode).toEqual(0);
+        expect(result.error).toBeNull();
         expect(result.groups).toEqual([]);
     });
 
@@ -275,7 +275,7 @@ test.describe("SearchUsingGroupsTest", () => {
                 return {
                     groupId: group2.groupId,
                     found: listed !== undefined,
-                    statusCode: listed?.statusCode,
+                    error: listed?.error,
                     groups: listed?.groups,
                 };
             },
@@ -283,7 +283,7 @@ test.describe("SearchUsingGroupsTest", () => {
         );
 
         expect(result.found).toBe(true);
-        expect(result.statusCode).toEqual(0);
+        expect(result.error).toBeNull();
         expect(result.groups).toEqual([{ groupId: result.groupId, role: "user" }]);
     });
 
@@ -332,7 +332,7 @@ test.describe("SearchUsingGroupsTest", () => {
                 return {
                     groupId: group1.groupId,
                     beforeGroups: before.groups,
-                    statusCode: after.statusCode,
+                    error: after.error,
                     publicMeta: gk.dec(after.publicMeta),
                     groups: after.groups,
                 };
@@ -341,7 +341,7 @@ test.describe("SearchUsingGroupsTest", () => {
         );
 
         expect(result.beforeGroups).toEqual([]);
-        expect(result.statusCode).toEqual(0);
+        expect(result.error).toBeNull();
         expect(result.publicMeta).toEqual("add_group_public_2");
         expect(result.groups).toEqual([{ groupId: result.groupId, role: "user" }]);
     });
@@ -408,7 +408,7 @@ test.describe("SearchUsingGroupsTest", () => {
 
                 return {
                     grantedGroups: granted.groups.length,
-                    revoked: { statusCode: revoked.statusCode, groups: revoked.groups },
+                    revoked: { error: revoked.error, groups: revoked.groups },
                     readRejected,
                 };
             },
@@ -416,7 +416,7 @@ test.describe("SearchUsingGroupsTest", () => {
         );
 
         expect(result.grantedGroups).toEqual(1);
-        expect(result.revoked.statusCode).toEqual(0);
+        expect(result.revoked.error).toBeNull();
         expect(result.revoked.groups).toEqual([]);
         expect(result.readRejected).toBe(true);
     });
@@ -471,7 +471,7 @@ test.describe("SearchUsingGroupsTest", () => {
 
                 return {
                     indexId,
-                    statusCode: index.statusCode,
+                    error: index.error,
                     readIndexId: index.indexId,
                     publicMeta: gk.dec(index.publicMeta),
                     privateMeta: gk.dec(index.privateMeta),
@@ -481,7 +481,7 @@ test.describe("SearchUsingGroupsTest", () => {
             argsFor(backend, users),
         );
 
-        expect(result.statusCode).toEqual(0);
+        expect(result.error).toBeNull();
         expect(result.readIndexId).toEqual(result.indexId);
         expect(result.publicMeta).toEqual("group_index_public");
         expect(result.privateMeta).toEqual("group_index_private");
@@ -786,9 +786,9 @@ test.describe("SearchUsingGroupsTest", () => {
                     groupId: group.groupId,
                     groupKeyVersion: group.keyVersion,
                     rotatedKeyVersion: rotatedGroup.keyVersion,
-                    stale: { statusCode: stale.statusCode, staleGroups: stale.staleGroups },
+                    stale: { error: stale.error, staleGroups: stale.staleGroups },
                     fresh: {
-                        statusCode: fresh.statusCode,
+                        error: fresh.error,
                         staleGroups: fresh.staleGroups,
                         groups: fresh.groups.length,
                     },
@@ -800,9 +800,9 @@ test.describe("SearchUsingGroupsTest", () => {
 
         expect(result.groupKeyVersion).toEqual(1);
         expect(result.rotatedKeyVersion).toEqual(2);
-        expect(result.stale.statusCode).toEqual(0);
+        expect(result.stale.error).toBeNull();
         expect(result.stale.staleGroups).toEqual([result.groupId]);
-        expect(result.fresh.statusCode).toEqual(0);
+        expect(result.fresh.error).toBeNull();
         expect(result.fresh.staleGroups).toEqual([]);
         expect(result.fresh.groups).toEqual(1);
         expect(result.matches).toEqual(1);

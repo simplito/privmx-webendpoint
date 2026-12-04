@@ -199,7 +199,7 @@ export class GroupClient {
             );
         }
         if (state.creator !== item.createdBy) {
-            // statusCode is 0 (checked above), so `creator` is held to the latest signed statement: the rules every
+            // `error` is null (checked above), so `creator` is held to the latest signed statement: the rules every
             // statement signs name the creator, and the Bridge cannot change it without breaking the chain.
             throw new GroupClientError(
                 GroupErrorCode.GROUP_WRONG_CREATOR,

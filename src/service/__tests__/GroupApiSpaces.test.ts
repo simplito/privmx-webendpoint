@@ -8,6 +8,7 @@ import { describe, expect, it, vi, type Mock } from "vitest";
 import { GroupApi } from "../GroupApi.js";
 import { NO_LOCATION, id, toNativePath } from "../groupPaths.js";
 import type { GroupApiNative } from "../../native/GroupApiNative.js";
+import { endpointError } from "./endpointError.js";
 
 const PTR = 7;
 const LOCATION = ["crm", "note", id("n1")] as const;
@@ -171,7 +172,7 @@ describe("GroupApi spaces", () => {
         const { api } = setup({
             decryptManyInSpace: [
                 {
-                    statusCode: 0,
+                    error: null,
                     envelope: {
                         data: new Uint8Array([1]),
                         origin: { author: ALICE, via: "user", authorAccess: "yes", keyVersion: 1 },
@@ -180,7 +181,7 @@ describe("GroupApi spaces", () => {
                     details: { userId: "", pubKey: "", envelopeKind: "" },
                 },
                 {
-                    statusCode: 0xd0016,
+                    error: endpointError(0xd0016),
                     envelope: {},
                     details: { userId: "", pubKey: "", envelopeKind: "member" },
                 },

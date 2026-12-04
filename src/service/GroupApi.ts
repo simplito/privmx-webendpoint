@@ -567,14 +567,14 @@ export class GroupApi extends BaseApi {
      * `Group.keyVersion` are the `groupPubKey` / `groupEpoch` of a
      * `GroupGrantWithKey`.
      *
-     * Check `statusCode` before you use the result. When the Group's history
-     * does not verify, this does not throw: it returns `statusCode !== 0`, an
+     * Check `error` before you use the result. When the Group's history
+     * does not verify, this does not throw: it returns a set `error`, an
      * empty `groupPubKey` and empty metadata, and a roster and rules that are
      * only PrivMX Bridge's word. `GroupClient` (`connection.createGroupClient()`) checks
      * this for you and throws.
      *
      * @param {string} groupId ID of the Group to fetch
-     * @returns {Group} the Group; verified only when `statusCode` is 0
+     * @returns {Group} the Group; verified only when `error` is `null`
      * @throws {NativeError} when the Group does not exist or the user is not a
      *   member of it
      */
@@ -598,7 +598,7 @@ export class GroupApi extends BaseApi {
      * @returns {GroupGrantWithKey} the grant to pass in a container's `groups`
      *   list
      * @throws {NativeError} when the Group does not exist, the user cannot
-     *   read it, or it did not verify (`code` is its `statusCode`)
+     *   read it, or it did not verify (it carries the Group's own `error`)
      * @example
      * const grant = await groups.grantFor(groupId);
      * const threadId = await threads.createThread(
@@ -607,14 +607,14 @@ export class GroupApi extends BaseApi {
      */
     async grantFor(groupId: string, role: "user" | "manager" = "user"): Promise<GroupGrantWithKey> {
         const group = await this.getGroup(groupId);
-        if (group.statusCode !== 0) {
+        if (group.error) {
             const message = "the Group did not verify: no grant is built from an unverified key";
             throw new NativeError({
-                code: group.statusCode,
-                name: "GroupNotVerified",
-                scope: "Group",
+                code: group.error.code,
+                name: group.error.name,
+                scope: group.error.scope,
                 description: message,
-                full: message,
+                full: `${message} (${group.error.what})`,
             });
         }
         return groupGrant(group, role);
@@ -735,11 +735,11 @@ export class GroupApi extends BaseApi {
             })),
         ]);
         return results.map((result) =>
-            result.statusCode === 0
+            result.error === null
                 ? { ok: true as const, ...fromNativeEnvelope(result.envelope) }
                 : {
                       ok: false as const,
-                      code: result.statusCode,
+                      code: result.error.code,
                       details: fromNativeDetails(result.details),
                   },
         );
@@ -921,9 +921,9 @@ export class GroupApi extends BaseApi {
     async getGroups(groupIds: string[]): Promise<GroupOutcome[]> {
         const results = await this.native.getGroups(this.servicePtr, [groupIds]);
         return results.map((result) =>
-            result.statusCode === 0
+            result.error === null
                 ? { ok: true as const, group: result.group }
-                : { ok: false as const, code: result.statusCode },
+                : { ok: false as const, code: result.error.code },
         );
     }
 
@@ -1406,7 +1406,7 @@ export class GroupApi extends BaseApi {
      *         id: groupId,
      *         callbacks: [
      *             (e) => {
-     *                 if (e.data.statusCode !== 0) return;   // could not be opened
+     *                 if (e.data.error) return;             // could not be opened
      *                 const { typing } = JSON.parse(dec(e.data.payload));
      *                 showTyping(e.data.authorPubKey, typing); // verified sender
      *             },
@@ -1761,11 +1761,11 @@ export class GroupApi extends BaseApi {
             })),
         ]);
         return results.map((result) =>
-            result.statusCode === 0
+            result.error === null
                 ? { ok: true as const, ...fromNativeSpaceEnvelope(result.envelope) }
                 : {
                       ok: false as const,
-                      code: result.statusCode,
+                      code: result.error.code,
                       details: fromNativeDetails(result.details),
                   },
         );

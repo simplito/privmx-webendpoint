@@ -1431,7 +1431,7 @@ test.describe("ThreadTest", () => {
             return { msg };
         }, args);
 
-        expect(result.msg.statusCode).toEqual(0);
+        expect(result.msg.error).toBeNull();
     });
 
     test("Checking if cache can detect old keys (updateMessage)", async ({
@@ -1489,7 +1489,7 @@ test.describe("ThreadTest", () => {
             return { msg };
         }, args);
 
-        expect(result.msg.statusCode).toEqual(0);
+        expect(result.msg.error).toBeNull();
     });
 
     test("Using api with UserVerifier that always return false", async ({ page, backend, cli }) => {
@@ -1543,10 +1543,13 @@ test.describe("ThreadTest", () => {
                     await api.sendMessage(tId, enc.encode("p"), enc.encode("p"), enc.encode("d")),
             );
 
-            return { threadStatus: thread.statusCode, msgStatus: msgList.readItems[0].statusCode };
+            return {
+                threadError: thread.error?.code ?? null,
+                msgError: msgList.readItems[0].error?.code ?? null,
+            };
         }, args);
 
-        expect(result.threadStatus).toEqual(65550); // Verification Failed Code
-        expect(result.msgStatus).toEqual(65550);
+        expect(result.threadError).toEqual(65550); // Verification Failed Code
+        expect(result.msgError).toEqual(65550);
     });
 });
