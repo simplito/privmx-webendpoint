@@ -29,11 +29,11 @@ This README walks through both, in that order.
 ### Quick look
 
 ```ts
-import { Endpoint, IndexedDbPinStore, id, setupAuto } from "@simplito/privmx-webendpoint";
+import { Endpoint, IndexedDbDeviceStore, id, setupAuto } from "@simplito/privmx-webendpoint";
 
-await setupAuto();                                   // load the WASM core
-const conn = await Endpoint.connect(privateKey, solutionId, bridgeUrl);
-await conn.setPinStore(new IndexedDbPinStore());     // before any Group API
+// Load the WASM core. The device store keeps what was verified across reloads.
+await setupAuto({ deviceStore: new IndexedDbDeviceStore() });
+const conn = await Endpoint.connect(privateKey, solutionId, bridgeUrl);   // gets the pin store
 
 // A Group is named by the thing it serves: here, one note of your app.
 const groups = await conn.createGroupClient(contextId);
@@ -219,23 +219,28 @@ const connection = await Endpoint.connect(privateKey, solutionId, bridgeUrl);
 > inside the page so the examples need no server process, and it says so at the
 > top of the file.
 
-**4. Right after connecting, before any Group API.** Set the pin store, and
-decide who vouches for your users' keys: your server (`setUserVerifier`) or the
+**4. A pin store, and who vouches for keys.** Pass a `deviceStore` to `setupAuto`
+(or `Endpoint.setup`): every connection then gets it as its pin store. Right after
+connecting, before any Group API, decide who vouches for your users' keys: your server (`setUserVerifier`) or the
 user on first contact (`useKeyContinuity`). Every Group check that names a user
 (`createdBy`, `expectedAuthor`, `immutableMembers`) trusts this answer; without
 one, PrivMX Bridge decides which key belongs to which user.
 
 ```ts
-import { IndexedDbPinStore } from "@simplito/privmx-webendpoint";
+import { IndexedDbDeviceStore, setupAuto } from "@simplito/privmx-webendpoint";
 
-await connection.setPinStore(new IndexedDbPinStore());
+await setupAuto({ deviceStore: new IndexedDbDeviceStore() });
+// ... connect ...
 await connection.setUserVerifier({
     verify: async (requests) => askYourServer(requests),   // one boolean per request
 });
 // or, with no server of your own: await connection.useKeyContinuity();
 ```
 
-`setPinStore` throws once a Group API exists, so keep this order.
+With key continuity, the pin store also keeps the key accepted for each user, so
+a key that changed while the app was closed is still refused. To keep the pins
+somewhere else, call `connection.setPinStore(store)` right after connecting
+instead: it throws once a Group API exists.
 
 The rest of this README assumes `connection` is that Connection and `me` is
 `{ userId, pubKey }`.
@@ -774,15 +779,16 @@ how far it got. In a browser that memory ends with the page unless you give it
 a place to live:
 
 ```ts
-import { IndexedDbPinStore } from "@simplito/privmx-webendpoint";
+import { IndexedDbDeviceStore, setupAuto } from "@simplito/privmx-webendpoint";
 
-await connection.setPinStore(new IndexedDbPinStore()); // right after connecting, before any other API
+await setupAuto({ deviceStore: new IndexedDbDeviceStore() });   // every connection gets its pins
 ```
 
 Without it every reload starts from first contact, and a Bridge that serves an
-older history after a reload is not caught. Any object with `load(key)` and
-`save(key, blob, expected)` works (`PinStore`); `save` must be a
-compare-and-swap.
+older history or swaps a key after a reload is not caught. Your own store works
+too: any object with `load(key)` and `save(key, blob, expected)` (`PinStore`),
+where `save` is a compare-and-swap, passed to `connection.setPinStore` right
+after connecting.
 
 ## What's included
 
@@ -917,21 +923,24 @@ a Thread and an Index, including the batching above.
 
 An index lives in Store files, and the library caches their encrypted chunks in
 memory (32 MiB by default, `setup({ memoryCacheBytes })`). A page reload empties
-that cache, so the first search downloads the index again. Pass a persistent
-cache to `setup()` to read those chunks from the device instead:
+that cache, so the first search downloads the index again. Keep the chunks in
+the device store to read them from the device instead:
 
 ```ts
-import { Endpoint, IndexedDbChunkCache } from "@simplito/privmx-webendpoint";
+import { IndexedDbDeviceStore, setupAuto } from "@simplito/privmx-webendpoint";
 
-const chunkCache = new IndexedDbChunkCache({ maxBytes: 256 * 1024 * 1024 });
-await Endpoint.setup({ assetsBasePath: "/privmx-assets", chunkCache });
+await setupAuto({
+    deviceStore: new IndexedDbDeviceStore(),
+    cache: { chunks: "device", chunksDeviceBytes: 256 * 1024 * 1024 },
+});
 ```
 
 It covers every Store file too. The cache holds ciphertext only, and the library
 checks each chunk against the file's hash, so a changed entry is downloaded again.
 It does reveal which files the user read, also after logout: on a shared device,
-call `chunkCache.clear()` when the user logs out. Set it in `setup()`, before the
-first connection; the library fixes the cache at the first connection.
+call `Endpoint.clearCache()` when the user logs out (it keeps the pins). Set it in
+`setup()`, before the first connection; the library fixes the cache at the first
+connection. `cache.chunks: "off"` turns caching off.
 
 ---
 
@@ -1296,13 +1305,13 @@ on an API after disconnect throws.
 - **Memory:** the WASM heap is fixed at 260 MB - stream large files in chunks rather
   than buffering whole files in memory on top of it.
 - **Chunk cache:** the in-memory chunk cache defaults to 32 MiB of that heap
-  (`setup({ memoryCacheBytes })`); add `setup({ chunkCache: new IndexedDbChunkCache() })`
-  to keep downloaded chunks across reloads (see
+  (`setup({ memoryCacheBytes })`); add `cache: { chunks: "device" }` beside a
+  `deviceStore` to keep downloaded chunks across reloads (see
   [Keep downloaded chunks across reloads](#keep-downloaded-chunks-across-reloads)).
 - **Compression:** the `.wasm` is ~6.7 MB; serve it gzip/brotli (brotli ≈ −70%).
 - **Errors:** treat `NativeError` as your typed failure channel (see above).
-- **Groups:** right after connecting, call `connection.setPinStore(new IndexedDbPinStore())`,
-  so what was verified survives a reload, and `connection.setUserVerifier(...)` (or
+- **Groups:** pass `deviceStore: new IndexedDbDeviceStore()` to `setup`, so what was
+  verified survives a reload, and right after connecting call `connection.setUserVerifier(...)` (or
   `useKeyContinuity()`), so user IDs in Group checks are bound to the right keys.
   See [Before you start](#before-you-start).
 

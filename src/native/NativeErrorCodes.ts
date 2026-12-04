@@ -96,6 +96,12 @@ export const CoreErrorCode = {
     UNRESOLVED_GROUP_GRANTEE: 0x10029,
     /** Container's key is stale, re-key it (rotate*Keys) before modifying its items */
     STALE_KEY_REKEY_REQUIRED: 0x1002a,
+    /** Cannot resolve the public key of a container's member */
+    UNRESOLVED_CONTAINER_MEMBER: 0x1002b,
+    /** A stored local-state blob (a pin store slot) failed its integrity check: someone changed it */
+    LOCAL_STATE_INTEGRITY: 0x1002e,
+    /** The server answered with another container than the one asked for */
+    CONTAINER_MISMATCH: 0x10030,
 } as const;
 
 /**

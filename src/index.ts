@@ -96,6 +96,9 @@ export type { Id, PathSegment, Location, LocationOrNone } from "./service/groupP
 export type { DecryptOptions, SharedDecryptOptions } from "./service/GroupApi.js";
 export { IndexedDbPinStore } from "./service/PinStore.js";
 export { IndexedDbChunkCache } from "./service/ChunkCache.js";
+export { IndexedDbDeviceStore } from "./service/DeviceStore.js";
+export type { DeviceStore, DeviceStoreKind } from "./service/DeviceStore.js";
+export type { CacheOptions } from "./service/cacheOptions.js";
 export type { ChunkCache, IndexedDbChunkCacheOptions } from "./service/ChunkCache.js";
 export type { EndpointSetupOptions } from "./service/EndpointFactory.js";
 export type { PinStore } from "./service/PinStore.js";
