@@ -65,7 +65,10 @@ export type StoreCallbackPayload = {
         filesCount: number;
     };
     [Types.StoreEventType.FILE_CREATE]: Types.File;
-    [Types.StoreEventType.FILE_UPDATE]: Types.File;
+    [Types.StoreEventType.FILE_UPDATE]: {
+        file: Types.File;
+        changes: Types.FileChange[];
+    };
     [Types.StoreEventType.FILE_DELETE]: {
         contextId: string;
         storeId: string;
@@ -83,7 +86,6 @@ export type InboxCallbackPayload = {
     [Types.InboxEventType.INBOX_DELETE]: { inboxId: string };
     [Types.InboxEventType.ENTRY_CREATE]: Types.InboxEntry;
     [Types.InboxEventType.ENTRY_DELETE]: {
-        contextId: string;
         inboxId: string;
         entryId: string;
     };
@@ -95,9 +97,9 @@ export type InboxCallbackPayload = {
  */
 export type KvdbCallbackPayload = {
     [Types.KvdbEventType.KVDB_STATS]: {
-        lastEntryDate: number;
-        entryCount: number;
         kvdbId: string;
+        lastEntryDate: number;
+        entries: number;
     };
     [Types.KvdbEventType.KVDB_CREATE]: Types.Kvdb;
     [Types.KvdbEventType.KVDB_UPDATE]: Types.Kvdb;
@@ -105,9 +107,8 @@ export type KvdbCallbackPayload = {
     [Types.KvdbEventType.ENTRY_UPDATE]: Types.KvdbEntry;
     [Types.KvdbEventType.ENTRY_CREATE]: Types.KvdbEntry;
     [Types.KvdbEventType.ENTRY_DELETE]: {
-        contextId: string;
         kvdbId: string;
-        entryId: string;
+        kvdbEntryKey: string;
     };
     [Types.KvdbEventType.COLLECTION_CHANGE]: Types.CollectionChangedEventData;
 };
