@@ -335,6 +335,21 @@ function fromNativeDetails(native: NativeDecryptResult["details"]): GroupErrorDe
  * lifecycle events (created / updated / deleted) come from
  * {@link buildSubscriptionQuery} the same way.
  *
+ * ## Trust model
+ *
+ * Who is a member of a Group, its keys and their history are signed by the
+ * members and verified by this client. The members' roles (`user` or
+ * `manager`) and the Group's rules ({@link GroupRules}) are not: they grant no
+ * key material, so the Bridge keeps and enforces them, and this client takes
+ * them on the Bridge's word (as Signal and Matrix do for admin rights).
+ * Confidentiality is unchanged, since a member already holds the Group's key
+ * and could pass on the data; what a member colluding with the Bridge gains is
+ * control over membership (add, remove, reseat, metadata edits) regardless of
+ * the rules, and every such change is still signed by that member and
+ * attributable in the group log ({@link getGroupLog}), while the Bridge alone
+ * cannot add, remove or reseat anyone. The creator is signed (it signs the
+ * Group's first statement) and verified.
+ *
  * ## Cost, in one line
  *
  * Adding members is a single delta over their shared key-tree paths, and
@@ -375,8 +390,8 @@ export class GroupApi extends BaseApi {
      *   never place secrets here
      * @param {Uint8Array} privateMeta metadata encrypted client-side; only Group
      *   members can decrypt it
-     * @param {GroupRulesUpdate} [rules] who may do what in the Group, signed
-     *   into its state with the creator; a rule left out takes its default
+     * @param {GroupRulesUpdate} [rules] who may do what in the Group, kept
+     *   and enforced by the Bridge (not signed); a rule left out takes its default
      *   (`"managers"`). The creator must hold
      *   `editPublicMeta` and `editPrivateMeta` under them, or it could not
      *   write the Group's metadata.
@@ -476,8 +491,8 @@ export class GroupApi extends BaseApi {
      * A caller that has lost the Group's current key (its own leaf does not
      * open) still gets the call through, but abandons the Group's history for
      * every member. That needs, beside the call's own rule, `changeRules`,
-     * `editPublicMeta` and `editPrivateMeta`; without them it is refused
-     * before anything is sent
+     * `editPublicMeta` and `editPrivateMeta`; without them (as the Bridge
+     * serves the rules) it is refused before anything is sent
      * (`GroupErrorCode.GROUP_UNAUTHORIZED_SIGNER`). Recover the key first
      * ({@link Connection.renewIdentity} when your identity key changed and the
      * previous one is at hand), or leave the call to a member who still holds
@@ -973,8 +988,8 @@ export class GroupApi extends BaseApi {
      * A caller that has lost the Group's current key (its own leaf does not
      * open) still gets the call through, but abandons the Group's history for
      * every member. That needs, beside the call's own rule, `changeRules`,
-     * `editPublicMeta` and `editPrivateMeta`; without them it is refused
-     * before anything is sent
+     * `editPublicMeta` and `editPrivateMeta`; without them (as the Bridge
+     * serves the rules) it is refused before anything is sent
      * (`GroupErrorCode.GROUP_UNAUTHORIZED_SIGNER`). Recover the key first
      * ({@link Connection.renewIdentity} when your identity key changed and the
      * previous one is at hand), or leave the call to a member who still holds
@@ -989,12 +1004,13 @@ export class GroupApi extends BaseApi {
     }
 
     /**
-     * Changes the role of members already in the Group. No key moves: a role
-     * decides what the Bridge and the other members accept from somebody, not
-     * what they can read.
+     * Changes the role of members already in the Group. No key moves and
+     * nothing is signed: a role decides what the Bridge accepts from somebody,
+     * not what they can read. Roles are the Bridge's state, enforced by it and
+     * not verified by the client.
      *
-     * Allowed by the `changeRoles` rule. Refused when it would leave a Group
-     * that has managers with none.
+     * Allowed by the `changeRoles` rule (enforced by the Bridge). Refused when
+     * it would leave a Group that has managers with none.
      *
      * @param {string} groupId ID of the Group
      * @param {GroupRoleChange[]} changes the members and the role each takes
@@ -1004,13 +1020,15 @@ export class GroupApi extends BaseApi {
     }
 
     /**
-     * Changes the Group's rules ({@link GroupRules}), as a signed commit by a
-     * member the current rules allow `changeRules`. No key, epoch, roster or
-     * metadata version moves.
+     * Changes the Group's rules ({@link GroupRules}), by a member the current
+     * rules allow `changeRules`. The rules are the Bridge's state, enforced by
+     * it and not verified by the client: nothing is signed. The call is
+     * refused for non-members, and by the Bridge for a member without
+     * `changeRules`. No key, epoch, roster or metadata version moves.
      *
      * Narrowing `editPublicMeta` or `editPrivateMeta` refuses a plane whose
      * author loses the rule: this call carries it forward under the caller's
-     * name, and is refused before signing when the caller would lose that rule
+     * name, and is refused before sending when the caller would lose that rule
      * itself while such a plane exists.
      *
      * @param {string} groupId ID of the Group
@@ -1022,7 +1040,10 @@ export class GroupApi extends BaseApi {
 
     /**
      * The Group's history: every signed statement since its creation, verified
-     * from the first to the one the Group is at now. Reads the whole chain on
+     * from the first to the one the Group is at now (the chain, what each kind
+     * of statement may change, that whoever signed it was a member). Role and
+     * rules changes are not statements: they are the Bridge's state and not in
+     * the log. Reads the whole chain on
      * every call, so its cost grows with the Group's age, not with `limit`.
      *
      * @param {string} groupId ID of the Group

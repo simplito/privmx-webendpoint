@@ -641,7 +641,7 @@ export interface Group {
     keyVersion: number;
     /** Who beside the members may read the Group's identity key, roster and statements. The Bridge's own setting. */
     visibleTo: "members" | "context";
-    /** The Group's signed rules. Empty strings when the rules served do not parse. */
+    /** The Group's rules, as the Bridge serves them: enforced by the Bridge, not verified by the client. Empty strings when the rules served do not parse. */
     rules: GroupRules;
     type?: string;
 }
@@ -650,7 +650,8 @@ export interface Group {
 export type Who = "managers" | "members" | "nobody";
 
 /**
- * Who may do what in a Group, as the Group's signed statements bind it. Every
+ * Who may do what in a Group. Kept and enforced by the Bridge, not signed: the
+ * client takes them, and the members' roles, on the Bridge's word. Every
  * rule defaults to `"managers"`. An operation needs every rule it touches: adding a manager needs
  * `addMembers` and `changeRoles`, removing one `removeMembers` and
  * `changeRoles`.
@@ -688,16 +689,16 @@ export interface GroupRoleChange {
     role: "user" | "manager";
 }
 
-/** What a statement of a Group's history did. */
+/**
+ * What a statement of a Group's history did. Role and rule changes are not in
+ * the log: they are the Bridge's state, not signed statements.
+ */
 export type GroupLogKind =
     | "create"
     | "add"
     | "remove"
     | "reseat"
-    | "roles"
     | "rotate"
-    /** A change of the Group's rules. */
-    | "policy"
     | "selfUpdate";
 
 /**
@@ -716,9 +717,8 @@ export interface GroupLogEntry {
     /** The Group's key epoch and roster version after it. */
     epoch: number;
     rosterVersion: number;
-    /** "add": who joined as a user or as a manager. "roles": who became one. */
-    addedUsers: string[];
-    addedManagers: string[];
+    /** "add": who joined (in whichever role: roles are not signed). */
+    added: string[];
     /** "remove": who left. "reseat": whose key was replaced ({@link GroupApi.replaceGroupMemberKeys}). */
     removed: string[];
 }
@@ -843,7 +843,7 @@ export interface GroupPublicKey {
     groupId: string;
     epoch: number;
     pubKey: string;
-    /** Who created the Group. Held to the Group's latest signed statement: its rules name the creator. */
+    /** Who created the Group: the member who signed its first statement, held to it (and pinned). It holds no privilege of its own; check it before trusting a Group found under a derived ID. */
     creator: string;
 }
 
@@ -1078,7 +1078,7 @@ export interface GroupSummary {
     publicMetaVersion: number;
     privateMetaVersion: number;
     rosterVersion: number;
-    /** The rules as the listing serves them, unverified (a listing carries no signed statement). Empty strings when they do not parse. */
+    /** The rules as the listing serves them: the Bridge's, never signed (see {@link GroupRules}). Empty strings when they do not parse. */
     rules: GroupRules;
     keyVersion: number;
     visibleTo: "members" | "context";

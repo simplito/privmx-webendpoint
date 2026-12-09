@@ -40,8 +40,7 @@ export interface NativeGroupLogEntry {
     date: number;
     keyVersion: number;
     rosterVersion: number;
-    addedUsers: string[];
-    addedManagers: string[];
+    added: string[];
     removed: string[];
 }
 export interface NativeAudience {

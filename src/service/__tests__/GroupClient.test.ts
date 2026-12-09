@@ -456,7 +456,7 @@ describe("Group: values at subject + place", () => {
         expect(api.decrypt).not.toHaveBeenCalled();
     });
 
-    it("a further reader named by subject is named with its creator, and the Group's signed rules must agree", async () => {
+    it("a further reader named by subject is named with its creator, and the Group's verified creator must agree", async () => {
         const key = (creator: string) => ({ groupId: "b", epoch: 1, pubKey: "PUB", creator });
         const { group, api } = await chat({ getGroupPublicKey: key("bob") });
         await group.encrypt(["discharge", id("d1")], DATA, {

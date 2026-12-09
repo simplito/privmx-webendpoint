@@ -75,7 +75,7 @@ export type OpenOptions =
     | {
           /**
            * The user who created the Group: `group.createdBy` from {@link GroupClient.create}, stored with your
-           * record. Every signed statement of the Group names who created it (the verified `creator`); someone
+           * record. The Group's first statement is signed by who created it (the verified `creator`); someone
            * else's fails with `GROUP_WRONG_CREATOR`.
            */
           createdBy: string;

@@ -153,7 +153,7 @@ test.describe("GroupApiV2", () => {
             );
             await api1.setGroupRoles(groupId, [{ userId: users.u2.id, role: "manager" }]);
 
-            // A session of the second user that has seen nothing before: it verifies the change itself.
+            // A session of the second user that has seen nothing before: the role is the Bridge's to serve and enforce.
             const api2 = await connect(users.u2);
             const seen = await api2.getGroup(groupId);
             // A manager now: adding a member is theirs to do.
@@ -164,19 +164,19 @@ test.describe("GroupApiV2", () => {
                 managers: [...seen.managers].sort(),
                 users: seen.users,
                 epoch,
-                log: log.readItems.map((e: any) => [e.seq, e.kind, e.author, e.epoch]),
-                ids: [users.u1.id, users.u2.id],
+                log: log.readItems.map((e: any) => [e.seq, e.kind, e.author, e.epoch, e.added]),
+                ids: [users.u1.id, users.u2.id, users.u3.id],
             };
         }, args);
 
-        expect(r.managers).toEqual([...r.ids].sort());
+        expect(r.managers).toEqual([r.ids[0], r.ids[1]].sort());
         expect(r.users).toEqual([]);
         expect(r.epoch).toEqual(2);
         expect(r.log).toEqual([
-            [1, "create", r.ids[0], 1],
-            [2, "roles", r.ids[0], 1],
-            [3, "add", r.ids[1], 1],
-            [4, "remove", r.ids[1], 2],
+            // The role change is not a signed statement: it is not in the log.
+            [1, "create", r.ids[0], 1, []],
+            [2, "add", r.ids[1], 1, [r.ids[2]]],
+            [3, "remove", r.ids[1], 2, []],
         ]);
     });
 

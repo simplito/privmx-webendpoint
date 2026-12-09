@@ -135,7 +135,7 @@ export class Core {
         return this.events();
     }
 
-    /** The ID of the Group of `subject`, once its signed rules say `createdBy` made it. */
+    /** The ID of the Group of `subject`, once its verified creator (the signer of its first statement) is `createdBy`. */
     async groupOfSubject(named: GroupBySubject): Promise<string> {
         if (typeof named.createdBy !== "string" || named.createdBy.length === 0) {
             throw new TypeError(

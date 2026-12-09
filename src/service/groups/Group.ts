@@ -247,14 +247,14 @@ export class Group<P = Place> {
     updatePrivateMeta(meta: Uint8Array, version: number): Promise<void> {
         return this.core.api.updateGroupPrivateMeta(this.groupId, meta, version);
     }
-    /** @returns {Promise<GroupRules>} the Group's signed rules, as of now */
+    /** @returns {Promise<GroupRules>} the Group's rules as the Bridge serves them now (enforced by the Bridge, not signed) */
     async rules(): Promise<GroupRules> {
         return (await this.state()).rules;
     }
     /**
      * Changes the rules named; the others stay. Needs `changeRules`.
      * @param {GroupRulesUpdate} rules the rules to change
-     * @returns {Promise<void>} resolves once the signed change has landed
+     * @returns {Promise<void>} resolves once the Bridge has taken the change
      */
     updateRules(rules: GroupRulesUpdate): Promise<void> {
         return this.core.api.updateGroupRules(this.groupId, rules);

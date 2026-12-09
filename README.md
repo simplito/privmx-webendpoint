@@ -334,8 +334,10 @@ await groups.setGroupRoles(groupId, [{ userId: "dana", role: "manager" }]);
 await groups.updateGroupRules(groupId, { addMembers: "members" });
 ```
 
-There are eight rules. Each is `"managers"`, `"members"` or `"nobody"`, signed into the Group's
-history. Pass them to `createGroup` too (`GroupClient.create` also takes the
+There are eight rules. Each is `"managers"`, `"members"` or `"nobody"`. Rules and roles are
+kept and enforced by the Bridge, not signed: the client takes them on the Bridge's word. A Bridge
+that lies about them can let somebody do what the rules forbid, but never read what the members'
+keys protect. Pass them to `createGroup` too (`GroupClient.create` also takes the
 presets `"team"`, all defaults, and `"open"`, where members add members):
 
 | Rule | Allows | Default |
@@ -361,8 +363,9 @@ abandons the Group's history for everyone and needs `changeRules`,
 `changeRoles` too, when the one removed is a manager). Without them the
 call is refused: recover the key (`renewIdentity`) or leave it to another member.
 
-Every change above is a signed statement, and `getGroupLog` returns them all,
-verified from the Group's creation:
+Every membership and key change above is a signed statement, and `getGroupLog`
+returns them all, verified from the Group's creation. Role and rule changes are
+not in it: they are the Bridge's state.
 
 ```ts
 const { readItems } = await groups.getGroupLog(groupId, { skip: 0, limit: 20, sortOrder: "desc" });

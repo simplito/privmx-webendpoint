@@ -335,7 +335,7 @@ export const GroupErrorCode = {
     GROUP_DATA_INTEGRITY: 0xd000a,
     /** Reserved: no longer thrown (was "Group version chain link broken"). Kept so the code is never reused. */
     GROUP_CHAIN_BROKEN: 0xd000b,
-    /** Group version signer was not an authorized manager (G2) */
+    /** A Space statement by somebody its rules do not allow, or a Group call refused before sending because the caller lacks a rule as the Bridge serves it */
     GROUP_UNAUTHORIZED_SIGNER: 0xd000c,
     /** Group membership in signed data does not match bridge-served fields */
     GROUP_MEMBERSHIP_MISMATCH: 0xd000d,
