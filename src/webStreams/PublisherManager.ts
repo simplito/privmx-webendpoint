@@ -2,6 +2,7 @@ import { StreamHandle, StreamRoomId, StreamTrack } from "./types/ApiTypes.js";
 import { PeerConnectionManager, SessionId } from "./PeerConnectionManager.js";
 import { AudioManager } from "./AudioManager.js";
 import { E2eeTransformManager } from "./E2eeTransformManager.js";
+import { logger } from "./Logger.js";
 
 /**
  * Manages the publisher-side peer connection for a single stream room:
@@ -39,6 +40,7 @@ export class PublisherManager {
                     this.audioManager.watchLocalSender(sender);
                 }
                 await this.e2eeTransformManager.setupSenderTransform(
+                    streamRoomId,
                     sender,
                     track.kind as "audio" | "video",
                 );
@@ -81,6 +83,7 @@ export class PublisherManager {
                 this.audioManager.watchLocalSender(sender);
             }
             await this.e2eeTransformManager.setupSenderTransform(
+                streamRoomId,
                 sender,
                 track.kind as "audio" | "video",
             );
@@ -139,9 +142,15 @@ export class PublisherManager {
 
     /**
      * Closes the publisher peer connection for `roomId` and removes it from
-     * the connection map.
+     * the connection map. When no subscriber connection is left either, the
+     * room has been left: its E2EE key store is released on the worker.
      */
     close(roomId: StreamRoomId): void {
-        this.pcm.closePeerConnectionBySessionIfExists(roomId, "publisher");
+        const roomLeft = this.pcm.closePeerConnectionBySessionIfExists(roomId, "publisher");
+        if (roomLeft) {
+            this.e2eeTransformManager.releaseRoom(roomId).catch((e) => {
+                logger.warn("Failed to release E2EE keys for room", roomId, e);
+            });
+        }
     }
 }

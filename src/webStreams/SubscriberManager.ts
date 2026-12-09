@@ -77,7 +77,7 @@ export class SubscriberManager {
         await this.waitUntilConnected(pc);
 
         this.logger.debug("setupReceiverTransform...");
-        await this.e2eeTransformManager.setupReceiverTransform(receiver);
+        await this.e2eeTransformManager.setupReceiverTransform(roomId, receiver);
         if (event.track.kind === "audio") {
             this.audioManager.watchRemoteReceiver(publisherId, receiver);
         }
@@ -103,12 +103,19 @@ export class SubscriberManager {
 
     /**
      * Closes the subscriber peer connection for `roomId`, removes the cached
-     * SDP answer, and closes all bootstrap data channels for that room.
+     * SDP answer, and closes all bootstrap data channels for that room. When no
+     * publisher connection is left either, the room has been left: its E2EE key
+     * store is released on the worker.
      */
     close(roomId: StreamRoomId): void {
-        this.pcm.closePeerConnectionBySessionIfExists(roomId, "subscriber");
+        const roomLeft = this.pcm.closePeerConnectionBySessionIfExists(roomId, "subscriber");
         delete this.lastProcessedAnswer[roomId];
         this.closeBootstrapChannels(roomId);
+        if (roomLeft) {
+            this.e2eeTransformManager.releaseRoom(roomId).catch((e) => {
+                this.logger.warn("Failed to release E2EE keys for room", roomId, e);
+            });
+        }
     }
 
     private closeBootstrapChannels(roomId: StreamRoomId): void {

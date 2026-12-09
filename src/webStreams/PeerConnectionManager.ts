@@ -141,14 +141,23 @@ export class PeerConnectionManager {
      * Closes the peer connection for `room` / `connectionType` (if one exists)
      * and removes it from the map. If both publisher and subscriber entries for
      * the room are now absent the outer room entry is also removed.
+     *
+     * @returns `true` when the room holds no peer connection any more - the
+     *   caller may then release room-scoped resources such as the E2EE key
+     *   store. Also `true` when the room was already absent, so the release
+     *   stays idempotent.
      */
-    closePeerConnectionBySessionIfExists(room: StreamRoomId, connectionType: ConnectionType): void {
+    closePeerConnectionBySessionIfExists(
+        room: StreamRoomId,
+        connectionType: ConnectionType,
+    ): boolean {
         if (this.hasConnection(room, connectionType)) {
             this.connections[room][connectionType]?.pc.close();
             delete this.connections[room][connectionType];
-            if (!this.connections[room]?.publisher && !this.connections[room]?.subscriber) {
-                delete this.connections[room];
-            }
         }
+        if (!this.connections[room]?.publisher && !this.connections[room]?.subscriber) {
+            delete this.connections[room];
+        }
+        return !this.connections[room];
     }
 }

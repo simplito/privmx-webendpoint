@@ -6,7 +6,9 @@ const AES_GCM_KEY_LENGTH_BYTES = 32;
 const textEncoder = new TextEncoder();
 
 /**
- * Owns the set of AES-256-GCM keys for a single WebRTC session.
+ * Owns the set of AES-256-GCM keys for a single stream room within one WebRTC
+ * session. A connection joined to several rooms holds one store per room; the
+ * session-scoped key prefix keeps their registry entries apart.
  *
  * Keys are registered in the global CryptoFacade registry under a
  * session-scoped internal ID (`<sessionPrefix>:<externalKeyId>`) to
@@ -185,5 +187,21 @@ export class KeyStore {
      */
     resolveInternalKeyIdsByEpoch(epoch: number): string[] {
         return this.epochToInternalIds.get(epoch) ?? [];
+    }
+
+    /**
+     * Unregisters every key this store holds and empties it. Called when the
+     * room the store belongs to is left, so its key material does not outlive
+     * the room in the global `CryptoFacade` registry. Idempotent.
+     */
+    dispose(): void {
+        for (const internalId of new Set(this.externalToInternal.values())) {
+            CryptoFacade.unregisterKey(internalId);
+        }
+        this.externalToInternal = new Map();
+        this.epochToInternalIds = new Map();
+        this.encryptionInternalKeyId = undefined;
+        this.encryptionExternalKeyId = undefined;
+        this.encryptionEpoch = undefined;
     }
 }
