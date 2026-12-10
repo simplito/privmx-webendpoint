@@ -49,6 +49,9 @@ import {
     SequenceMarkInfo,
     SpaceRecipient,
     SpaceRecipientRef,
+    SpaceRoleChange,
+    SpaceRules,
+    SpaceRulesUpdate,
     SpaceState,
     SpaceOrigin,
     DecryptedSpaceEnvelope,
@@ -157,6 +160,7 @@ function fromNativeSpaceState(native: NativeSpaceState): SpaceState {
         privateMeta: native.privateMeta,
         publicMetaVersion: native.publicMetaVersion,
         privateMetaVersion: native.privateMetaVersion,
+        rules: native.rules,
     };
 }
 
@@ -1532,6 +1536,13 @@ export class GroupApi extends BaseApi {
     // Group's key moved to a later epoch) and a hash of the whole roster after
     // it, so its size does not grow with the number of recipients.
     //
+    // The recipients' roles and the Space's rules ({@link SpaceRules}) are not
+    // in the statements: they grant no key, so the Bridge keeps and enforces
+    // them and this client takes them on its word, as for a Group. Any
+    // recipient colluding with the Bridge can so change the recipients or the
+    // key whatever the rules say; each such change is still signed by that
+    // recipient and in the Space's log ({@link getSpaceLog}).
+    //
     // Earlier keys. Only the current key version is wrapped for the recipients.
     // Each new version also seals the earlier ones it skips to (a key ladder:
     // about two 60-byte rungs a version, whatever the number of recipients), so
@@ -1564,6 +1575,8 @@ export class GroupApi extends BaseApi {
      *   among them as a manager, themselves or through a Group
      * @param {Uint8Array} [idSeed] when set, the Space's ID is `deriveSpaceId(contextId, idSeed)` instead of
      *   random. The ID of a deleted Space is never free again: creating it fails with `DUPLICATE_RESOURCE_ID`
+     * @param {SpaceRulesUpdate} [rules] the Space's rules ({@link SpaceRules}); a rule left out takes its
+     *   default. Kept and enforced by the Bridge, not signed.
      * @returns {string} the Space's ID
      */
     async createSpace(
@@ -1572,6 +1585,7 @@ export class GroupApi extends BaseApi {
         publicMeta: Uint8Array,
         privateMeta: Uint8Array,
         idSeed?: Uint8Array,
+        rules?: SpaceRulesUpdate,
     ): Promise<string> {
         return this.native.createSpace(this.servicePtr, [
             contextId,
@@ -1579,6 +1593,7 @@ export class GroupApi extends BaseApi {
             publicMeta,
             privateMeta,
             idSeed,
+            rules,
         ]);
     }
 
@@ -1592,7 +1607,8 @@ export class GroupApi extends BaseApi {
 
     /**
      * Reads the Space from PrivMX Bridge, always fresh, and verifies it against its signed history from the
-     * creation: recipients, key version and `createdBy` come from that history, not from the Bridge.
+     * creation: recipients, key version and `createdBy` come from that history, not from the Bridge. The
+     * recipients' roles and the `rules` are the Bridge's word (not signed).
      * @throws {NativeError} `GroupErrorCode.SPACE_DOES_NOT_EXIST` when there is no such Space (or it was deleted),
      *   and an integrity error when its history does not verify
      */
@@ -1684,9 +1700,41 @@ export class GroupApi extends BaseApi {
     }
 
     /**
+     * Changes the roles of recipients already in the Space. No new key and
+     * nothing signed: roles are the Bridge's state, enforced by the Bridge (the
+     * `changeRoles` rule; a Space keeps a manager) and not verified by the
+     * client.
+     *
+     * @param {string} spaceId the Space
+     * @param {SpaceRoleChange[]} changes each recipient at most once, by `group` or `userId`, with its new role
+     * @returns {Promise<void>} resolves once the Bridge has taken the change
+     */
+    async setSpaceRoles(spaceId: string, changes: SpaceRoleChange[]): Promise<void> {
+        return this.native.setSpaceRoles(this.servicePtr, [
+            spaceId,
+            changes.map((c) =>
+                "group" in c ? { groupId: c.group, role: c.role } : { userId: c.userId, role: c.role },
+            ),
+        ]);
+    }
+
+    /**
+     * Replaces the Space's rules, all seven. No new key and nothing signed: the
+     * rules are the Bridge's state, enforced by the Bridge (the `changeRules`
+     * rule) and not verified by the client.
+     *
+     * @param {string} spaceId the Space
+     * @param {SpaceRules} rules the new rules, every one of them
+     * @returns {Promise<void>} resolves once the Bridge has taken the change
+     */
+    async updateSpaceRules(spaceId: string, rules: SpaceRules): Promise<void> {
+        return this.native.updateSpaceRules(this.servicePtr, [spaceId, rules]);
+    }
+
+    /**
      * Public metadata is the Bridge's word: it is neither encrypted nor
      * signed, so a reader cannot tell who wrote it.
-     * Only managers of the Space change it.
+     * Allowed by the `editPublicMeta` rule (enforced by the Bridge).
      *
      * A compare-and-swap on `version`: when the Space moved, it fails with
      * `GroupErrorCode.SPACE_VERSION_MISMATCH`; read the Space again and retry.
@@ -1701,7 +1749,7 @@ export class GroupApi extends BaseApi {
     }
 
     /**
-     * Only managers of the Space change it (PrivMX Bridge refuses anyone
+     * Allowed by the `editPrivateMeta` rule (PrivMX Bridge refuses anyone
      * else); it is sealed under the Space's key and signed by its writer.
      *
      * A compare-and-swap on `version`: when the Space moved, it fails with

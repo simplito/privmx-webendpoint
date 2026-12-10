@@ -12,7 +12,7 @@ import { NO_LOCATION, id, toNativePath, type Location } from "../groupPaths.js";
 import { GroupErrorCode } from "../../native/NativeErrorCodes.js";
 import { NativeError } from "../../native/NativeError.js";
 import type { GroupApi } from "../GroupApi.js";
-import type { EndpointError } from "../../Types.js";
+import { GroupEventType, type EndpointError } from "../../Types.js";
 import { endpointError } from "./endpointError.js";
 
 const CTX = "ctx";
@@ -942,6 +942,56 @@ describe("GroupClient: Spaces", () => {
         await expect(space.encrypt(NO_LOCATION as never, DATA)).rejects.toThrow(TypeError);
     });
 
+    it("createSpace passes its rules; roles name a recipient Group by its subject; rules are replaced whole", async () => {
+        const rules = { rotateKey: "managers" as const };
+        const { groups, api } = setup({ createSpace: "made", getSpace: state("alice") });
+        await groups.createSpace(PROJECT, [{ user: BOB, role: "manager" }], { rules });
+        expect(api.createSpace.mock.lastCall![5]).toBe(rules);
+        await groups.createUnboundSpace([{ user: BOB, role: "manager" }], { rules });
+        expect(api.createSpace.mock.lastCall!.slice(4)).toEqual([undefined, rules]);
+
+        const space = await groups.openSpace(PROJECT, { createdBy: "alice" });
+        await space.setRoles([
+            { subject: SALES, role: "manager" },
+            { userId: "bob", role: "user" },
+        ]);
+        expect(api.setSpaceRoles).toHaveBeenCalledWith(space.spaceId, [
+            { group: idOf("group", SALES), role: "manager" },
+            { userId: "bob", role: "user" },
+        ]);
+        const all = {
+            addRecipients: "managers",
+            removeRecipients: "managers",
+            changeRoles: "managers",
+            changeRules: "managers",
+            rotateKey: "members",
+            editPublicMeta: "managers",
+            editPrivateMeta: "managers",
+        } as const;
+        await space.updateRules(all);
+        expect(api.updateSpaceRules).toHaveBeenCalledWith(space.spaceId, all);
+    });
+
+    it('a Space\'s onChange takes one event type per subscription, and reports a deletion as "deleted"', async () => {
+        const { groups, events } = setup({ getSpace: state("alice") });
+        const space = await groups.openSpace(PROJECT, { createdBy: "alice" });
+        const seen: unknown[] = [];
+        const off = await space.onChange((event) => seen.push(event.data.changeKind));
+        const [update, del] = events.subscribe.mock.lastCall![0];
+        expect([update.type, del.type]).toEqual([GroupEventType.SPACE_UPDATE, GroupEventType.SPACE_DELETE]);
+        update.callbacks[0]({
+            type: "spaceUpdated",
+            data: { spaceId: space.spaceId, changeKind: "rolesChanged" },
+        });
+        del.callbacks[0]({
+            type: "spaceDeleted",
+            data: { spaceId: space.spaceId, contextId: CTX },
+        });
+        expect(seen).toEqual(["rolesChanged", "deleted"]);
+        await off();
+        expect(events.unsubscribe).toHaveBeenCalled();
+    });
+
     it("a recipient Group leaves by its subject; a sequence read from a Space says who wrote it", async () => {
         const origin = { author: ALICE, via: "sales", authorAccess: "unknown", keyVersion: 1 };
         const { groups, api } = setup({
@@ -1001,7 +1051,8 @@ describe("GroupClient: Spaces", () => {
     it("an unbound Space takes a full location, or none", async () => {
         const { groups, api } = setup({ createSpace: "u", getSpace: state("alice") });
         const space = await groups.createUnboundSpace([{ user: ALICE, role: "manager" }]);
-        expect(api.createSpace.mock.lastCall!.length).toBe(4);
+        // No seed: the ID is random.
+        expect(api.createSpace.mock.lastCall![4]).toBeUndefined();
         await space.encrypt(NO_LOCATION, DATA);
         expect(api.encryptInSpace).toHaveBeenCalledWith("u", NO_LOCATION, DATA);
         await expect(

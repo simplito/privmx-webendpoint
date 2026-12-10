@@ -40,6 +40,13 @@ describe("NativeErrorCodes", () => {
             expect(GroupErrorCode[name]).toBe(0xf000 * 0x10000 + code);
     });
 
+    it("one extract error per Space event, and the retired 0xd0024 is not reused", () => {
+        expect(GroupErrorCode.CANNOT_EXTRACT_SPACE_CREATED_EVENT).toBe(0xd0025);
+        expect(GroupErrorCode.CANNOT_EXTRACT_SPACE_UPDATED_EVENT).toBe(0xd0026);
+        expect(GroupErrorCode.CANNOT_EXTRACT_SPACE_DELETED_EVENT).toBe(0xd0027);
+        expect(Object.values(GroupErrorCode)).not.toContain(0xd0024);
+    });
+
     it("a NativeError's message has no trailing newline from the core", () => {
         const e = new NativeError({
             code: 1,

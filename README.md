@@ -772,8 +772,23 @@ right after the removal.
 
 `space.onChange(callback)` tells you when that happens, or anything else about
 the Space moves (`event.data.changeKind`: `keyStale`, `keyRotated`,
-`recipientsAdded`, `recipientsRemoved`, `metaUpdated`, `deleted`). The event is
-the Bridge's word; `space.state()` after it reads and verifies.
+`recipientsAdded`, `recipientsRemoved`, `metaUpdated`, `rolesChanged`,
+`rulesUpdated`, `deleted`). The event is the Bridge's word; `space.state()`
+after it reads and verifies. With the low-level API, each of `SPACE_CREATE`,
+`SPACE_UPDATE` and `SPACE_DELETE` delivers one event type (`spaceCreated`,
+`spaceUpdated`, `spaceDeleted`); a deletion carries only `spaceId` and
+`contextId`.
+
+A Space has seven rules, like a Group's: `addRecipients`, `removeRecipients`,
+`changeRoles`, `changeRules`, `rotateKey`, `editPublicMeta` and
+`editPrivateMeta`, each `"managers"`, `"members"` or `"nobody"` (`rotateKey` is
+never `"nobody"` and defaults to `"members"`; the others default to
+`"managers"`). Pass them to `createSpace` in `opts.rules`, change roles with
+`space.setRoles(...)` and the rules with `space.updateRules(...)`, which
+replaces all seven. As for a Group, roles and rules are kept and enforced by the
+Bridge, not signed: a recipient colluding with the Bridge can do what the rules
+forbid, but each change of recipients or key stays signed by that recipient and
+in the Space's log.
 
 #### Remember what was verified
 

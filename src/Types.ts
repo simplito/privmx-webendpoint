@@ -850,9 +850,10 @@ export interface GroupPublicKey {
 // ── Spaces: one key for several Groups ──────────────────────────────────────
 
 /**
- * Who a Space's key is wrapped for: a Group, by its ID, or one user. A
- * "manager" may change the recipients and the meta; everyone may write, read
- * and replace the key.
+ * Who a Space's key is wrapped for: a Group, by its ID, or one user. What a
+ * "manager" or a "user" may do is the Space's rules ({@link SpaceRules});
+ * everyone may write and read. The role is the Bridge's state, enforced by it
+ * and not signed.
  */
 export type SpaceRecipient =
     | { group: string; role: "user" | "manager" }
@@ -861,13 +862,50 @@ export type SpaceRecipient =
 /** A recipient to remove. */
 export type SpaceRecipientRef = { group: string } | { userId: string };
 
+/** A recipient's new role, for {@link GroupApi.setSpaceRoles}. */
+export type SpaceRoleChange =
+    | { group: string; role: "user" | "manager" }
+    | { userId: string; role: "user" | "manager" };
+
+/**
+ * Who of a Space's recipients may do what. Each rule is `"managers"` (a
+ * recipient whose role, its own or that of a recipient Group it acts through,
+ * is `"manager"`), `"members"` (any recipient) or `"nobody"`; `rotateKey` is
+ * never `"nobody"`, so a stale key stays replaceable. Adding or removing a
+ * manager also takes `changeRoles`; deleting the Space is the managers'.
+ *
+ * The Bridge's state, enforced by the Bridge and not verified by the client: a
+ * recipient colluding with the Bridge can do what the rules forbid, though each
+ * change of recipients or key stays signed by that recipient.
+ */
+export interface SpaceRules {
+    /** Who may add recipients. Default `"managers"`. */
+    addRecipients: Who;
+    /** Who may remove recipients. Default `"managers"`. */
+    removeRecipients: Who;
+    /** Who may change recipients' roles ({@link GroupApi.setSpaceRoles}). Default `"managers"`. */
+    changeRoles: Who;
+    /** Who may change these rules ({@link GroupApi.updateSpaceRules}). Default `"managers"`. */
+    changeRules: Who;
+    /** Who may move the Space to a new key without removing anybody. Default `"members"`. */
+    rotateKey: "managers" | "members";
+    /** Who may rewrite the public metadata. Default `"managers"`. */
+    editPublicMeta: Who;
+    /** Who may rewrite the private metadata. Default `"managers"`. */
+    editPrivateMeta: Who;
+}
+
+/** Rules for {@link GroupApi.createSpace}; one left out takes its default. */
+export type SpaceRulesUpdate = Partial<SpaceRules>;
+
 export interface SpaceState {
     spaceId: string;
     contextId: string;
     /** Who created the Space: the signer of its first statement. */
     createdBy: string;
-    /** `epoch`: the Group's epoch the current key is wrapped for. */
+    /** `epoch`: the Group's epoch the current key is wrapped for. `role`: the Bridge's word, not signed. */
     groups: Array<{ groupId: string; role: "user" | "manager"; epoch: number }>;
+    /** `role`: the Bridge's word, not signed. */
     users: Array<{ userId: string; pubKey: string; role: "user" | "manager" }>;
     keyVersion: number;
     /**
@@ -879,12 +917,15 @@ export interface SpaceState {
     publicMeta: Uint8Array;
     /**
      * Encrypted under the Space's key and signed by its writer, whom your
-     * UserVerifier vouches for. Only managers write it (PrivMX Bridge enforces
-     * this); the signature proves only that a holder of the Space's key wrote it.
+     * UserVerifier vouches for. Who may write it is the `editPrivateMeta` rule
+     * (PrivMX Bridge enforces it); the signature proves only that a holder of
+     * the Space's key wrote it.
      */
     privateMeta: Uint8Array;
     publicMetaVersion: number;
     privateMetaVersion: number;
+    /** The Space's rules, as the Bridge serves them (not signed). Empty strings for a Space that has none. */
+    rules: SpaceRules;
 }
 
 /** How the author of a value in a Space had access to it. */
@@ -1154,19 +1195,20 @@ export interface GroupCustomEventData {
 }
 
 /**
- * Payload of every Space event (created, changed, deleted). It is the Bridge's
- * word alone: treat it as a hint to read the Space again, which verifies its
- * signed history.
+ * Payload of a Space created or updated event (`SPACE_CREATE`, `SPACE_UPDATE`).
+ * It is the Bridge's word alone: treat it as a hint to read the Space again,
+ * which verifies its signed history.
  *
  * @type {SpaceChangedEventData}
  *
  * @param {string} spaceId ID of the Space
  * @param {string} contextId ID of the Context
- * @param {number} keyVersion version of the Space key after the change (0 when deleted)
+ * @param {number} keyVersion version of the Space key after the change
  * @param {number} publicMetaVersion version of the public metadata after the change
  * @param {number} privateMetaVersion version of the private metadata after the change
  * @param {string} changeKind "created", "recipientsAdded", "recipientsRemoved",
- *   "keyRotated", "keyStale", "metaUpdated" or "deleted"
+ *   "keyRotated", "keyStale", "metaUpdated", "rolesChanged"
+ *   ({@link GroupApi.setSpaceRoles}) or "rulesUpdated" ({@link GroupApi.updateSpaceRules})
  */
 export interface SpaceChangedEventData {
     spaceId: string;
@@ -1185,7 +1227,21 @@ export type SpaceChangeKind =
     | "keyRotated"
     | "keyStale"
     | "metaUpdated"
-    | "deleted";
+    | "rolesChanged"
+    | "rulesUpdated";
+
+/**
+ * Payload of a Space deleted event (`SPACE_DELETE`): which Space is gone.
+ *
+ * @type {SpaceDeletedEventData}
+ *
+ * @param {string} spaceId ID of the Space
+ * @param {string} contextId ID of the Context
+ */
+export interface SpaceDeletedEventData {
+    spaceId: string;
+    contextId: string;
+}
 
 /**
  * Payload of a Group deleted event.
@@ -1655,7 +1711,7 @@ export enum GroupEventType {
     GROUP_DELETE = 2,
     /** A Space the user can read was created. Selector: `CONTEXT_ID`. */
     SPACE_CREATE = 3,
-    /** A Space changed: recipients, key, stale key or metadata. Selector: `CONTEXT_ID` or `SPACE_ID`. */
+    /** A Space changed: recipients, key, stale key, metadata, roles or rules. Selector: `CONTEXT_ID` or `SPACE_ID`. */
     SPACE_UPDATE = 4,
     /** A Space was deleted. Selector: `CONTEXT_ID` or `SPACE_ID`. */
     SPACE_DELETE = 5,

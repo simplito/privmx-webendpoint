@@ -13,6 +13,8 @@ limitations under the License.
 import {
     type GroupChangedEventData,
     type GroupDeletedEventData,
+    type SpaceChangedEventData,
+    type SpaceDeletedEventData,
     // oxlint-disable-next-line no-unused-vars -- referenced by {@link} in JSDoc
     type GroupRules,
     type GroupRulesUpdate,
@@ -40,6 +42,14 @@ export interface GroupSignal {
 export type GroupChange =
     | GroupChangedEventData
     | (GroupDeletedEventData & { changeKind: "deleted" });
+
+/**
+ * What {@link Space.onChange} delivers: a change of the Space, or its deletion with `changeKind: "deleted"`,
+ * so one `switch (event.data.changeKind)` covers both, as for a Group.
+ */
+export type SpaceChange =
+    | SpaceChangedEventData
+    | (SpaceDeletedEventData & { changeKind: "deleted" });
 
 /** The path of the entity a Group or Space serves. */
 export type Subject = Location;

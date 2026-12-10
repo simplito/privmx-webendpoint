@@ -20,6 +20,7 @@ import {
     type GroupMemberToAdd,
     type GroupPublicKey,
     type GroupRulesUpdate,
+    type SpaceRulesUpdate,
     type UserWithPubKey,
 } from "../../Types.js";
 import { GroupClientError } from "./GroupClientError.js";
@@ -295,6 +296,7 @@ export class GroupClient {
 
     /**
      * Creates the Space of an entity. Call it once; store `space.createdBy` and open with it.
+     * `opts.rules` sets the Space's rules (a rule left out takes its default); the Bridge keeps and enforces them.
      *
      * A recipient Group named by its subject is looked up by its public key: you must be its member, or it
      * was created with `visibleTo: "context"` (the default is `"members"`); otherwise the call fails.
@@ -302,7 +304,7 @@ export class GroupClient {
     async createSpace(
         subject: Subject,
         recipients: ClientSpaceRecipient[],
-        opts: { publicMeta?: Uint8Array; privateMeta?: Uint8Array } = {},
+        opts: { publicMeta?: Uint8Array; privateMeta?: Uint8Array; rules?: SpaceRulesUpdate } = {},
     ): Promise<Space> {
         try {
             const spaceId = await this.core.api.createSpace(
@@ -311,6 +313,7 @@ export class GroupClient {
                 opts.publicMeta ?? EMPTY,
                 opts.privateMeta ?? EMPTY,
                 await this.core.api.encodePath(subject),
+                opts.rules,
             );
             return new Space(
                 this.core,
@@ -351,13 +354,15 @@ export class GroupClient {
     /** Creates a Space that belongs to no entity, under a random ID (`space.spaceId`) that your app stores. Prefer {@link createSpace} when the Space serves an entity. */
     async createUnboundSpace(
         recipients: ClientSpaceRecipient[],
-        opts: { publicMeta?: Uint8Array; privateMeta?: Uint8Array } = {},
+        opts: { publicMeta?: Uint8Array; privateMeta?: Uint8Array; rules?: SpaceRulesUpdate } = {},
     ): Promise<Space<LocationOrNone>> {
         const spaceId = await this.core.api.createSpace(
             this.core.contextId,
             await spaceRecipients(this.core, recipients),
             opts.publicMeta ?? EMPTY,
             opts.privateMeta ?? EMPTY,
+            undefined,
+            opts.rules,
         );
         return new Space<LocationOrNone>(
             this.core,

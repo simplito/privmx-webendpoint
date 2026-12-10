@@ -607,8 +607,12 @@ test.describe("GroupApiV2", () => {
             const stale = (await space.state()).keyIsStale;
             const version = await space.rotateKey();
             const after = await space.encrypt(["note", id("n2")], enc.encode("new terms"));
+            // Roles and rules are the Bridge's state: no new key, no statement in the log, one event each.
+            await space.setRoles([{ subject: support, role: "manager" }]);
+            const rules = { ...(await space.rules()), rotateKey: "managers" };
+            await space.updateRules(rules);
             const state = await space.state();
-            for (let i = 0; i < 50 && heard.length < 2; i++) await new Promise((r) => setTimeout(r, 100));
+            for (let i = 0; i < 50 && heard.length < 4; i++) await new Promise((r) => setTimeout(r, 100));
             await stopListening();
 
             return {
@@ -618,7 +622,13 @@ test.describe("GroupApiV2", () => {
                 wrongCreator,
                 stale,
                 version,
-                state: { createdBy: state.createdBy, keyVersion: state.keyVersion, keyIsStale: state.keyIsStale, groups: state.groups.length },
+                state: {
+                    createdBy: state.createdBy,
+                    keyVersion: state.keyVersion,
+                    keyIsStale: state.keyIsStale,
+                    roles: state.groups.map((g: any) => g.role).sort(),
+                    rotateKey: state.rules.rotateKey,
+                },
                 heard,
                 removedReads: await codeOf(g2.openSpace(project, { createdBy: users.u1.id })),
                 // Back in as a user: one wrap of the current key, and version 1 down the key ladder.
@@ -651,7 +661,13 @@ test.describe("GroupApiV2", () => {
         expect(r.wrongCreator).toEqual(r.codes.creator);
         expect(r.stale).toBe(true);
         expect(r.version).toEqual(2);
-        expect(r.state).toEqual({ createdBy: r.u1, keyVersion: 2, keyIsStale: false, groups: 2 });
+        expect(r.state).toEqual({
+            createdBy: r.u1,
+            keyVersion: 2,
+            keyIsStale: false,
+            roles: ["manager", "manager"],
+            rotateKey: "managers",
+        });
         expect(r.removedReads).not.toEqual(0);
         expect(r.newcomerReadsOld).toEqual(["call the client", 1]);
         // Each statement carries only what it changed; the rotation moved sales to its epoch after the removal.
@@ -660,7 +676,7 @@ test.describe("GroupApiV2", () => {
             { head: [2, "rotate", r.u1, true, 2], added: 0, removed: 0, refreshed: [[true, "manager", true]] },
             { head: [3, "add", r.u1, true, 2], added: 1, removed: 0, refreshed: [] },
         ]);
-        expect(r.heard).toEqual(["keyStale:1", "keyRotated:2"]);
+        expect(r.heard).toEqual(["keyStale:1", "keyRotated:2", "rolesChanged:2", "rulesUpdated:2"]);
         expect(r.supportReadsNew).toEqual("new terms");
     });
 

@@ -382,8 +382,13 @@ export const GroupErrorCode = {
     /** The Group or Space was created by someone other than the expected user */
     GROUP_WRONG_CREATOR: 0xd0022,
     // 0xd0023 is reserved: it was "this device knows the subject under another Group", removed with the subject pin.
-    /** Cannot extract SpaceChangedEvent */
-    CANNOT_EXTRACT_SPACE_CHANGED_EVENT: 0xd0024,
+    // 0xd0024 is reserved: it was "Cannot extract SpaceChangedEvent", one event for every Space change.
+    /** Cannot extract SpaceCreatedEvent */
+    CANNOT_EXTRACT_SPACE_CREATED_EVENT: 0xd0025,
+    /** Cannot extract SpaceUpdatedEvent */
+    CANNOT_EXTRACT_SPACE_UPDATED_EVENT: 0xd0026,
+    /** Cannot extract SpaceDeletedEvent */
+    CANNOT_EXTRACT_SPACE_DELETED_EVENT: 0xd0027,
     /**
      * The Bridge's error 0x622B: the Group predates group rules and must be recreated. Raised in the
      * `"Server"` scope (0xF000), so the full code is `0xF000622B`.
