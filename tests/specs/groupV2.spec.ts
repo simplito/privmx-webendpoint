@@ -640,7 +640,16 @@ test.describe("GroupApiV2", () => {
                     await conns.get(users.u2.privKey).disconnect();
                     const back = await (await connect(users.u2)).openSpace(project, { createdBy: users.u1.id });
                     const old = await back.decrypt(place, note, { expectedAuthor: users.u1.id });
-                    return { newcomerReadsOld: [dec.decode(old.data), old.origin.keyVersion] };
+                    // The rules hold: no Group may join, and a user-role recipient may no longer rotate.
+                    const extra = ["crm", "team", id("extra")];
+                    await g1.create(extra, [{ user: u(users.u1), role: "manager" }]);
+                    return {
+                        newcomerReadsOld: [dec.decode(old.data), old.origin.keyVersion],
+                        groupAddRefused: await codeOf(
+                            space.addRecipients([{ subject: extra, createdBy: users.u1.id, role: "user" }]),
+                        ),
+                        userRotationRefused: await codeOf(back.rotateKey()),
+                    };
                 })()),
                 log: (await space.log({ skip: 0, limit: 10, sortOrder: "asc" })).readItems.map((e: any) => ({
                     head: [e.seq, e.kind, e.author, e.via === salesGroup.groupId, e.keyVersion],
@@ -674,6 +683,8 @@ test.describe("GroupApiV2", () => {
         });
         expect(r.removedReads).not.toEqual(0);
         expect(r.newcomerReadsOld).toEqual(["call the client", 1]);
+        expect(r.groupAddRefused).not.toEqual(0);
+        expect(r.userRotationRefused).not.toEqual(0);
         // Each statement carries only what it changed; the rotation moved sales to its epoch after the removal.
         expect(r.log).toEqual([
             { head: [1, "create", r.u1, true, 1], added: 2, removed: 0, refreshed: [] },

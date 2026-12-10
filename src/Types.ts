@@ -642,7 +642,7 @@ export interface Group {
     keyVersion: number;
     /** Who beside the members may read the Group's identity key, roster and statements. The Bridge's own setting. */
     visibleTo: "members" | "context";
-    /** The Group's rules as the Bridge serves them. Empty strings when they do not parse. */
+    /** As the Bridge serves them. */
     rules: ServedRules<GroupRules>;
     type?: string;
 }
@@ -843,7 +843,7 @@ export interface GroupPublicKey {
     groupId: string;
     epoch: number;
     pubKey: string;
-    /** Who created the Group: the member who signed its first statement, held to it (and pinned). It holds no privilege of its own; check it before trusting a Group found under a derived ID. */
+    /** Who created the Group: the signer of its first statement. Check it before trusting a Group found under a derived ID. */
     creator: string;
 }
 
@@ -877,9 +877,9 @@ export type SpaceRoleChange =
  * Bridge (see {@link GroupApi}).
  */
 export interface SpaceRules {
-    /** Who may add recipient Groups (`"nobody"`: nobody adds a Group). Default `"managers"`. */
+    /** Who may add recipient Groups. Default `"managers"`. */
     addGroupRecipients: Who;
-    /** Who may add recipient users (`"nobody"`: nobody adds a user). Default `"managers"`. */
+    /** Who may add recipient users. Default `"managers"`. */
     addUserRecipients: Who;
     /** Who may remove recipients. Default `"managers"`. */
     removeRecipients: Who;
@@ -920,7 +920,7 @@ export interface SpaceState {
     privateMeta: Uint8Array;
     publicMetaVersion: number;
     privateMetaVersion: number;
-    /** The Space's rules as the Bridge serves them. Empty strings for a Space that has none. */
+    /** As the Bridge serves them. */
     rules: ServedRules<SpaceRules>;
 }
 
@@ -1119,7 +1119,7 @@ export interface GroupSummary {
     publicMetaVersion: number;
     privateMetaVersion: number;
     rosterVersion: number;
-    /** The rules as the listing serves them. Empty strings when they do not parse. */
+    /** As the Bridge serves them. */
     rules: ServedRules<GroupRules>;
     keyVersion: number;
     visibleTo: "members" | "context";

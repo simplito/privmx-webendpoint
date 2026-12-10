@@ -336,12 +336,9 @@ await groups.setGroupRoles(groupId, [{ userId: "dana", role: "manager" }]);
 await groups.updateGroupRules(groupId, { addMembers: "members" });
 ```
 
-There are eight rules. Each is `"managers"`, `"members"` or `"nobody"`. Roles and rules are
-kept and enforced by the Bridge, not signed, so a member colluding with the Bridge can act
-whatever the rules say (each such change is still signed by that member and in the log). The
-Bridge alone can never add anyone or read what the keys protect, and confidentiality is unchanged:
-a member could leak the data anyway. `setGroupRoles` and `updateGroupRules` are plain requests,
-safe to retry; an update changes only the rules it names. Pass them to `createGroup` too (`GroupClient.create` also takes the
+There are eight rules. Each is `"managers"`, `"members"` or `"nobody"`; roles and rules are
+kept and enforced by the Bridge, not signed (see the trust model in the `GroupApi` reference).
+Pass them to `createGroup` too (`GroupClient.create` also takes the
 presets `"team"`, all defaults, and `"open"`, where members add members):
 
 | Rule | Allows | Default |
@@ -780,10 +777,7 @@ right after the removal.
 the Space moves (`event.data.changeKind`: `keyStale`, `keyRotated`,
 `recipientsAdded`, `recipientsRemoved`, `metaUpdated`, `rolesChanged`,
 `rulesUpdated`, `deleted`). The event is the Bridge's word; `space.state()`
-after it reads and verifies. With the low-level API, each of `SPACE_CREATE`,
-`SPACE_UPDATE` and `SPACE_DELETE` delivers one event type (`spaceCreated`,
-`spaceUpdated`, `spaceDeleted`); a deletion carries only `spaceId` and
-`contextId`.
+after it reads and verifies.
 
 A Space has eight rules, kept and enforced by the Bridge as a Group's are. Each
 is `"managers"`, `"members"` or `"nobody"`:
@@ -824,7 +818,9 @@ after connecting.
 ### Breaking changes: roles and rules on the Bridge
 
 Roles and rules of Groups and Spaces are now kept and enforced by the Bridge, not
-signed. What changed for callers:
+signed. Groups and Spaces created with an earlier development build must be
+recreated, and the library needs the matching PrivMX Bridge. What changed for
+callers:
 
 - `GroupLogEntry` has `added` in place of `addedUsers` and `addedManagers`, and
   `GroupLogKind` no longer has `"roles"` or `"policy"`: role and rule changes are
@@ -833,10 +829,20 @@ signed. What changed for callers:
 - A Space `manager` no longer implies permissions: the Space's rules
   (`SpaceRules`) say what each role may do.
 - Reads return rules as `ServedRules<...>` (`Group.rules`, `GroupSummary.rules`,
-  `SpaceState.rules`): a rule may be `""` when the Bridge serves none that parses.
+  `SpaceState.rules`, `group.rules()`): a rule may be `""` when the Bridge serves
+  none that parses.
+- A rules object naming no rule (an update) or a key that is no rule throws
+  `InvalidParams`: `updateGroupRules`, `updateSpaceRules`, the rules of
+  `createGroup`, `GroupClient.create` and `createSpace`, and `updateRules` on a
+  Group or Space.
+- A Space recipient, reference or role change naming both a Group and a user,
+  or neither, throws `TypeError`.
 - `space.onChange` receives `SpaceChange`: a deletion carries only `spaceId`,
   `contextId` and `changeKind: "deleted"`. `SpaceChangeKind` no longer has
   `"deleted"`, and the `SPACE_DELETE` payload is `SpaceDeletedEventData`.
+- The low-level Space event `spaceChanged` is replaced by one type per
+  subscription: `spaceCreated` (`SPACE_CREATE`), `spaceUpdated` (`SPACE_UPDATE`)
+  and `spaceDeleted` (`SPACE_DELETE`).
 - `GroupErrorCode.CANNOT_EXTRACT_SPACE_CHANGED_EVENT` is removed (0xd0024 is not
   reused); the Space events have `CANNOT_EXTRACT_SPACE_{CREATED,UPDATED,DELETED}_EVENT`.
 

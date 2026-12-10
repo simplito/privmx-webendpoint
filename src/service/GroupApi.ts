@@ -136,18 +136,27 @@ function fromNativeEnvelope(native: NativeDecryptedEnvelope): DecryptedEnvelope 
 
 const asRole = (role: string): "user" | "manager" => (role === "manager" ? "manager" : "user");
 
-// A Space recipient or role change names a Group or a user: exactly one.
-function assertGroupOrUser(x: object): void {
-    if ("group" in x === ("userId" in x || "user" in x)) {
+type Named = { group?: string; userId?: string; user?: UserWithPubKey };
+
+// A Space recipient, reference or role change names a Group or a user: exactly one, by a defined value.
+function assertGroupOrUser(x: Named): void {
+    if ((x.group !== undefined) === (x.userId !== undefined || x.user !== undefined)) {
         throw new TypeError("name a recipient by `group` or by its user, not both or neither");
     }
 }
 
+function toNativeRef(ref: SpaceRecipientRef): { groupId?: string; userId?: string } {
+    const x = ref as Named;
+    assertGroupOrUser(x);
+    return x.group !== undefined ? { groupId: x.group } : { userId: x.userId };
+}
+
 function toNativeSpaceRecipient(recipient: SpaceRecipient): NativeSpaceRecipient {
-    assertGroupOrUser(recipient);
-    return "group" in recipient
-        ? { groupId: recipient.group, role: recipient.role }
-        : { user: recipient.user, role: recipient.role };
+    const x = recipient as Named;
+    assertGroupOrUser(x);
+    return x.group !== undefined
+        ? { groupId: x.group, role: recipient.role }
+        : { user: x.user, role: recipient.role };
 }
 
 function fromNativeSpaceState(native: NativeSpaceState): SpaceState {
@@ -353,8 +362,10 @@ function fromNativeDetails(native: NativeDecryptResult["details"]): GroupErrorDe
  * ({@link GroupRules}, {@link SpaceRules}) grant no key: the Bridge keeps and
  * enforces them, and this client takes them on its word, as Signal and Matrix
  * do for admin rights. {@link setGroupRoles}, {@link updateGroupRules},
- * {@link setSpaceRoles} and {@link updateSpaceRules} are plain requests:
- * nothing signed, safe to retry.
+ * {@link setSpaceRoles} and {@link updateSpaceRules} are plain requests that
+ * send no statement of their own, safe to retry. A narrowing or demotion may
+ * carry a metadata plane forward under the caller's name (retried on the next
+ * call if it fails).
  *
  * So a member colluding with the Bridge can add, remove or reseat members and
  * edit metadata whatever the rules say; each such change is still signed by
@@ -402,8 +413,8 @@ export class GroupApi extends BaseApi {
      *   never place secrets here
      * @param {Uint8Array} privateMeta metadata encrypted client-side; only Group
      *   members can decrypt it
-     * @param {GroupRulesUpdate} [rules] who may do what in the Group; a rule left out takes its default
-     *   (`"managers"`). The creator must hold
+     * @param {GroupRulesUpdate} [rules] who may do what in the Group; a rule
+     *   left out takes its default (`"managers"`). The creator must hold
      *   `editPublicMeta` and `editPrivateMeta` under them, or it could not
      *   write the Group's metadata.
      * @param {object} [options] `idSeed` derives the Group's ID from a seed;
@@ -502,8 +513,8 @@ export class GroupApi extends BaseApi {
      * A caller that has lost the Group's current key (its own leaf does not
      * open) still gets the call through, but abandons the Group's history for
      * every member. That needs, beside the call's own rule, `changeRules`,
-     * `editPublicMeta` and `editPrivateMeta`; without them (as the Bridge
-     * serves the rules) it is refused before anything is sent
+     * `editPublicMeta` and `editPrivateMeta`; without them it is refused
+     * before anything is sent
      * (`GroupErrorCode.GROUP_UNAUTHORIZED_SIGNER`). Recover the key first
      * ({@link Connection.renewIdentity} when your identity key changed and the
      * previous one is at hand), or leave the call to a member who still holds
@@ -652,9 +663,7 @@ export class GroupApi extends BaseApi {
      *
      * A page carries identity, version counters, epoch and rules only - no
      * roster, no `publicMeta`/`privateMeta` and no verification status. Call
-     * {@link getGroup} for those. Its `creator` is the Bridge's word, not
-     * verified: {@link getGroupPublicKey} or {@link getGroup} gives a verified
-     * one.
+     * {@link getGroup} for those.
      *
      * @param {string} contextId ID of the Context to enumerate
      * @param {PagingQuery} pagingQuery pagination and sorting; start with
@@ -1001,8 +1010,8 @@ export class GroupApi extends BaseApi {
      * A caller that has lost the Group's current key (its own leaf does not
      * open) still gets the call through, but abandons the Group's history for
      * every member. That needs, beside the call's own rule, `changeRules`,
-     * `editPublicMeta` and `editPrivateMeta`; without them (as the Bridge
-     * serves the rules) it is refused before anything is sent
+     * `editPublicMeta` and `editPrivateMeta`; without them it is refused
+     * before anything is sent
      * (`GroupErrorCode.GROUP_UNAUTHORIZED_SIGNER`). Recover the key first
      * ({@link Connection.renewIdentity} when your identity key changed and the
      * previous one is at hand), or leave the call to a member who still holds
@@ -1023,6 +1032,10 @@ export class GroupApi extends BaseApi {
      * that has managers with none. Naming members for the roles they already
      * have succeeds and changes nothing.
      *
+     * A demotion refuses a metadata plane written by an author who loses that
+     * plane's rule with it: carried forward under the caller's name as for
+     * {@link updateGroupRules}.
+     *
      * @param {string} groupId ID of the Group
      * @param {GroupRoleChange[]} changes the members and the role each takes
      */
@@ -1033,8 +1046,8 @@ export class GroupApi extends BaseApi {
     /**
      * Changes the Group's rules ({@link GroupRules}) it names; the others stay
      * as they are. Allowed by the `changeRules` rule; refused for non-members
-     * and for an update that names no rule (`InvalidParams`). No key, epoch,
-     * roster or metadata version moves.
+     * and for an update that names no rule or a key that is no rule
+     * (`InvalidParams`). No key, epoch, roster or metadata version moves.
      *
      * Narrowing `editPublicMeta` or `editPrivateMeta` refuses a plane whose
      * author loses the rule: this call carries it forward under the caller's
@@ -1648,8 +1661,7 @@ export class GroupApi extends BaseApi {
      * and not, or one that is there with another role or key.
      *
      * Allowed by the Space's `addGroupRecipients` rule for Groups and
-     * `addUserRecipients` for users (both for an addition of both kinds;
-     * `"nobody"` means nobody may add that kind of recipient), and
+     * `addUserRecipients` for users (both for an addition of both kinds), and
      * `changeRoles` too for a manager.
      */
     async addSpaceRecipients(spaceId: string, recipients: SpaceRecipient[]): Promise<void> {
@@ -1675,7 +1687,7 @@ export class GroupApi extends BaseApi {
     async removeSpaceRecipients(spaceId: string, recipients: SpaceRecipientRef[]): Promise<number> {
         return this.native.removeSpaceRecipients(this.servicePtr, [
             spaceId,
-            recipients.map((r) => ("group" in r ? { groupId: r.group } : { userId: r.userId })),
+            recipients.map(toNativeRef),
         ]);
     }
 
@@ -1713,19 +1725,15 @@ export class GroupApi extends BaseApi {
     async setSpaceRoles(spaceId: string, changes: SpaceRoleChange[]): Promise<void> {
         return this.native.setSpaceRoles(this.servicePtr, [
             spaceId,
-            changes.map((c) => {
-                assertGroupOrUser(c);
-                return "group" in c
-                    ? { groupId: c.group, role: c.role }
-                    : { userId: c.userId, role: c.role };
-            }),
+            changes.map((c) => ({ ...toNativeRef(c), role: c.role })),
         ]);
     }
 
     /**
      * Changes the Space's rules it names; rules not named stay as they are, and
-     * at least one must be named (`InvalidParams` otherwise, and for a value a
-     * rule does not take). No new key. Allowed by the `changeRules` rule.
+     * at least one must be named (`InvalidParams` otherwise, and for a key that
+     * is no rule or a value a rule does not take). No new key. Allowed by the
+     * `changeRules` rule.
      *
      * @param {string} spaceId the Space
      * @param {Partial<SpaceRules>} rules the rules to change

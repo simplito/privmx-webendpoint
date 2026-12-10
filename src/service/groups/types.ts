@@ -18,6 +18,7 @@ import {
     // oxlint-disable-next-line no-unused-vars -- referenced by {@link} in JSDoc
     type GroupRules,
     type GroupRulesUpdate,
+    type SpaceRules,
     type UserWithPubKey,
 } from "../../Types.js";
 import type { Location, PathSegment } from "../groupPaths.js";
@@ -119,4 +120,11 @@ export interface CreateOptions {
     /** A preset, or the rules to set; a rule left out takes its default (see {@link GroupRules}). */
     rules?: RulesPreset | GroupRulesUpdate;
     visibleTo?: "members" | "context";
+}
+
+/** Options of {@link GroupClient.createSpace} and {@link GroupClient.createUnboundSpace}; a rule left out takes its default. */
+export interface SpaceCreateOptions {
+    publicMeta?: Uint8Array;
+    privateMeta?: Uint8Array;
+    rules?: Partial<SpaceRules>;
 }

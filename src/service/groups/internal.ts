@@ -35,12 +35,12 @@ import type {
     CreateOptions,
 } from "./types.js";
 
-/** Throws when the core could not verify the Group: its roster and rules would be the Bridge's word alone. */
+/** Throws when the core could not verify the Group: its roster would be the Bridge's word alone. */
 export function verified(state: GroupState): GroupState {
     if (state.error) {
         throw new GroupClientError(
             state.error.code,
-            "the Group did not verify; its roster and rules are not shown",
+            "the Group did not verify; its roster is not shown",
         );
     }
     return state;

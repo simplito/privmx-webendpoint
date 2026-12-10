@@ -181,10 +181,7 @@ export class Space<P = Place> {
      * @returns {Promise<void>} resolves once the Bridge has taken the change
      */
     async setRoles(
-        changes: Array<
-            | SpaceRoleChange
-            | { subject: Subject; role: "user" | "manager" }
-        >,
+        changes: Array<SpaceRoleChange | { subject: Subject; role: "user" | "manager" }>,
     ): Promise<void> {
         return this.core.api.setSpaceRoles(
             this.spaceId,
@@ -196,8 +193,8 @@ export class Space<P = Place> {
         );
     }
     /**
-     * Changes the rules named; rules not named stay as they are, and at least one must be named. No new key.
-     * Needs `changeRules`.
+     * Changes the rules named; rules not named stay as they are. At least one, and only rule names
+     * (`InvalidParams` otherwise). No new key. Needs `changeRules`.
      * @param {Partial<SpaceRules>} rules the rules to change
      * @returns {Promise<void>} resolves once the Bridge has taken the change
      */

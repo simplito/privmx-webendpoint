@@ -9,6 +9,8 @@ import { GroupApi } from "../GroupApi.js";
 import { NO_LOCATION, id, toNativePath } from "../groupPaths.js";
 import type { GroupApiNative } from "../../native/GroupApiNative.js";
 import { endpointError } from "./endpointError.js";
+import { NativeError } from "../../native/NativeError.js";
+import { CoreErrorCode } from "../../native/NativeErrorCodes.js";
 
 const PTR = 7;
 const LOCATION = ["crm", "note", id("n1")] as const;
@@ -130,11 +132,29 @@ describe("GroupApi spaces", () => {
         ]);
         const both = { group: "legal", userId: "bob", role: "user" } as never;
         await expect(api.setSpaceRoles("s1", [both])).rejects.toThrow(TypeError);
+        await expect(api.removeSpaceRecipients("s1", [both])).rejects.toThrow(TypeError);
+        await expect(api.setSpaceRoles("s1", [{ group: undefined, userId: "bob", role: "user" } as never])).resolves.toBeUndefined();
         await expect(api.addSpaceRecipients("s1", [{ ...(both as object), user: ALICE } as never])).rejects.toThrow(
             TypeError,
         );
         await api.updateSpaceRules("s1", { rotateKey: "managers" });
         expect(native.updateSpaceRules).toHaveBeenCalledWith(PTR, ["s1", { rotateKey: "managers" }]);
+    });
+
+    it("a rules update the core refuses (none named, or a key that is no rule) rejects with its InvalidParams", async () => {
+        const { api, native } = setup();
+        const refused = new NativeError({
+            code: CoreErrorCode.INVALID_PARAMS,
+            name: "InvalidParamsException",
+            scope: "Core",
+            description: "",
+            full: "",
+        });
+        native.updateSpaceRules.mockRejectedValue(refused);
+        for (const rules of [{}, { rotateKey: undefined }, { rotateKeys: "members" } as never]) {
+            await expect(api.updateSpaceRules("s1", rules)).rejects.toBe(refused);
+            expect(native.updateSpaceRules).toHaveBeenLastCalledWith(PTR, ["s1", rules]);
+        }
     });
 
     it("the meta calls carry the version they replace", async () => {

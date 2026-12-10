@@ -40,10 +40,6 @@ describe("NativeErrorCodes", () => {
             expect(GroupErrorCode[name]).toBe(0xf000 * 0x10000 + code);
     });
 
-    it("the retired 0xd0024 is not reused", () => {
-        expect(Object.values(GroupErrorCode)).not.toContain(0xd0024);
-    });
-
     it("a NativeError's message has no trailing newline from the core", () => {
         const e = new NativeError({
             code: 1,

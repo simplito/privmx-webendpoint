@@ -20,7 +20,6 @@ import {
     type GroupMemberToAdd,
     type GroupPublicKey,
     type GroupRulesUpdate,
-    type SpaceRules,
     type UserWithPubKey,
 } from "../../Types.js";
 import { GroupClientError } from "./GroupClientError.js";
@@ -33,6 +32,7 @@ import type {
     OpenItem,
     OpenOutcome,
     CreateOptions,
+    SpaceCreateOptions,
 } from "./types.js";
 import {
     verified,
@@ -68,7 +68,7 @@ import { Space } from "./Space.js";
  *   Group someone else created (`GROUP_WRONG_CREATOR`), and `create` refuses a
  *   subject that already has one (`GROUP_ALREADY_EXISTS`).
  * - `createImmutable` + `open(subject, { immutableMembers })` - a subject you
- *   chose and a fixed roster; opening checks that the Group holds exactly the
+ *   chose and a roster checked at open time: the Group must hold exactly the
  *   users you expect.
  * - `createUnbound` + `openUnbound` - no entity at all. The ID is trusted.
  *
@@ -168,7 +168,7 @@ export class GroupClient {
     }
 
     private async check(item: OpenItem, state: GroupState): Promise<void> {
-        // The core hands back what the Bridge served when it does not verify: its roster and rules are nobody's word.
+        // The core hands back what the Bridge served when it does not verify: its roster is nobody's word.
         verified(state);
         if (item.immutableMembers && item.createdBy !== undefined) {
             throw new TypeError("immutableMembers stands alone: not with createdBy");
@@ -212,8 +212,8 @@ export class GroupClient {
      * Opens and verifies the Group of `subject`.
      *
      * A Group made by `createImmutable` opens only with `immutableMembers`, and then
-     * only when its verified roster is exactly those users, all managers, and the
-     * Bridge serves its rules as immutable; without the option it is refused
+     * only when its verified roster is exactly those users, served as managers, and
+     * the Bridge serves its rules as immutable; without the option it is refused
      * (`GROUP_MEMBERSHIP_MISMATCH`), so forgetting it cannot open someone
      * else's roster. That holds at open time: the rules are the Bridge's, so a
      * member colluding with it could later relax them and add someone. Such an
@@ -233,10 +233,7 @@ export class GroupClient {
      * Creates a Group under a subject you chose, with exactly `users` (all of
      * them managers: nobody is more than another) and rules that let nobody add
      * or remove members, change roles or change the rules. Members can still
-     * rotate the key. The roster is signed; the rules are kept and enforced by
-     * the Bridge, so a member colluding with it could still relax them and add
-     * someone (signed, and in the log). {@link open} with `immutableMembers`
-     * checks the roster each time.
+     * rotate the key. What stays guaranteed: see {@link open}.
      */
     async createImmutable(
         subject: Subject,
@@ -310,7 +307,7 @@ export class GroupClient {
     async createSpace(
         subject: Subject,
         recipients: ClientSpaceRecipient[],
-        opts: { publicMeta?: Uint8Array; privateMeta?: Uint8Array; rules?: Partial<SpaceRules> } = {},
+        opts: SpaceCreateOptions = {},
     ): Promise<Space> {
         try {
             const spaceId = await this.core.api.createSpace(
@@ -360,7 +357,7 @@ export class GroupClient {
     /** Creates a Space that belongs to no entity, under a random ID (`space.spaceId`) that your app stores. Prefer {@link createSpace} when the Space serves an entity. */
     async createUnboundSpace(
         recipients: ClientSpaceRecipient[],
-        opts: { publicMeta?: Uint8Array; privateMeta?: Uint8Array; rules?: Partial<SpaceRules> } = {},
+        opts: SpaceCreateOptions = {},
     ): Promise<Space<LocationOrNone>> {
         const spaceId = await this.core.api.createSpace(
             this.core.contextId,

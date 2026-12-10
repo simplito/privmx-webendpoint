@@ -71,8 +71,7 @@ export class Group<P = Place> {
     }
 
     /**
-     * The Group's state: roster, keys and epoch (`keyVersion`) verified, metadata opened; roles and
-     * rules as the Bridge serves them.
+     * The Group's state: roster, keys, epoch (`keyVersion`), metadata and rules.
      * @throws {GroupClientError} when the Group did not verify
      */
     async state(): Promise<GroupState> {
@@ -248,12 +247,13 @@ export class Group<P = Place> {
     updatePrivateMeta(meta: Uint8Array, version: number): Promise<void> {
         return this.core.api.updateGroupPrivateMeta(this.groupId, meta, version);
     }
-    /** @returns {Promise<ServedRules<GroupRules>>} the Group's rules, as the Bridge serves them now */
+    /** @returns {Promise<ServedRules<GroupRules>>} the Group's rules */
     async rules(): Promise<ServedRules<GroupRules>> {
         return (await this.state()).rules;
     }
     /**
-     * Changes the rules named, at least one; the others stay. Needs `changeRules`.
+     * Changes the rules named; the others stay. At least one, and only rule names (`InvalidParams`
+     * otherwise). Needs `changeRules`.
      * @param {GroupRulesUpdate} rules the rules to change
      * @returns {Promise<void>} resolves once the Bridge has taken the change
      */
