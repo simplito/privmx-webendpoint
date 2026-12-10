@@ -1114,6 +1114,10 @@ export interface GroupSummary {
     /** Empty until this device has verified the Group (for example with `getGroup`). Build grants with `grantFor`. */
     groupPubKey: string;
     createDate: number;
+    /**
+     * Who created the Group, as the Bridge's listing serves it: not verified. For a verified creator (the
+     * committer of the Group's first statement) use `getGroupPublicKey` or `getGroup`.
+     */
     creator: string;
     lastModificationDate: number;
     lastModifier: string;

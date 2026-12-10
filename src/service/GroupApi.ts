@@ -658,7 +658,9 @@ export class GroupApi extends BaseApi {
      *
      * A page carries identity, version counters, epoch and rules only - no
      * roster, no `publicMeta`/`privateMeta` and no verification status. Call
-     * {@link getGroup} for those.
+     * {@link getGroup} for those. Its `creator` is the Bridge's word, not
+     * verified: {@link getGroupPublicKey} or {@link getGroup} gives a verified
+     * one.
      *
      * @param {string} contextId ID of the Context to enumerate
      * @param {PagingQuery} pagingQuery pagination and sorting; start with

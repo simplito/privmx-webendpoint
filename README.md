@@ -287,7 +287,8 @@ grant the Group to a container, and to let outsiders encrypt for it.
 
 `listGroups(contextId, pagingQuery)` lists them. A listing page carries no roster and no
 metadata, because your app decrypted nothing to build it, so read your tag from
-`getGroup`.
+`getGroup`. Its `creator` is the Bridge's word too: check a creator with
+`getGroup` or `getGroupPublicKey`, which verify it.
 
 ### 2. Add and remove people
 
