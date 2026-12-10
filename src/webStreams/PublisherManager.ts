@@ -45,15 +45,7 @@ export class PublisherManager {
             }
         }
 
-        if (dataTracks) {
-            for (const dataTrack of dataTracks) {
-                const dc = pc.createDataChannel("JanusDataChannel", {
-                    ordered: true,
-                    negotiated: false,
-                });
-                dataTrack.dataChannelMeta.dataChannel = dc;
-            }
-        }
+        this.createDataChannels(pc, dataTracks);
 
         return pc;
     }
@@ -62,21 +54,24 @@ export class PublisherManager {
      * Adds and removes tracks on the existing publisher connection for
      * `streamRoomId`. Audio level metering is started for newly added audio
      * tracks and stopped for removed ones. E2EE sender transforms are installed
-     * on each newly added track.
+     * on each newly added track, and a data channel is created for each entry
+     * in `dataTracks` - the caller renegotiates afterwards, so a channel added
+     * here reaches the SFU just like one created before the first offer.
      *
      * @returns the existing `RTCPeerConnection` after the track update.
      */
     async updateLocalStream(
         streamRoomId: StreamRoomId,
-        localStream: MediaStream,
+        localStream: MediaStream | undefined,
         tracksToAdd: MediaStreamTrack[],
         tracksToRemove: MediaStreamTrack[],
+        dataTracks?: StreamTrack[],
     ): Promise<RTCPeerConnection> {
         this.pcm.initialize(streamRoomId, "publisher");
         const pc = this.pcm.getOrCreateConnection(streamRoomId, "publisher").pc;
 
         for (const track of tracksToAdd) {
-            const sender = pc.addTrack(track, localStream);
+            const sender = localStream ? pc.addTrack(track, localStream) : pc.addTrack(track);
             if (track.kind === "audio") {
                 this.audioManager.watchLocalSender(sender);
             }
@@ -94,7 +89,23 @@ export class PublisherManager {
             if (sender) pc.removeTrack(sender);
         }
 
+        this.createDataChannels(pc, dataTracks);
+
         return pc;
+    }
+
+    /**
+     * Creates one ordered, non-negotiated data channel per entry in
+     * `dataTracks` and records it on the track's `dataChannelMeta`.
+     */
+    private createDataChannels(pc: RTCPeerConnection, dataTracks?: StreamTrack[]): void {
+        if (!dataTracks) return;
+        for (const dataTrack of dataTracks) {
+            dataTrack.dataChannelMeta.dataChannel = pc.createDataChannel("JanusDataChannel", {
+                ordered: true,
+                negotiated: false,
+            });
+        }
     }
 
     /**
@@ -120,10 +131,11 @@ export class PublisherManager {
 
     /**
      * Stops audio level metering for all audio tracks in `stream` and closes
-     * the publisher peer connection for `streamRoomId`.
+     * the publisher peer connection for `streamRoomId`. A stream that carries
+     * data channels only has no `stream` to meter.
      */
-    stopAndClose(streamRoomId: StreamRoomId, stream: MediaStream): void {
-        for (const track of stream.getAudioTracks()) {
+    stopAndClose(streamRoomId: StreamRoomId, stream?: MediaStream): void {
+        for (const track of stream?.getAudioTracks() ?? []) {
             this.audioManager.unwatchLocalSender(track);
         }
         this.pcm.closePeerConnectionBySessionIfExists(streamRoomId, "publisher");
