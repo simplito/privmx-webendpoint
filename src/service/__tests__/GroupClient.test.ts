@@ -1042,8 +1042,8 @@ describe("GroupClient: Spaces", () => {
     it("an unbound Space takes a full location, or none", async () => {
         const { groups, api } = setup({ createSpace: "u", getSpace: state("alice") });
         const space = await groups.createUnboundSpace([{ user: ALICE, role: "manager" }]);
-        // No seed: the ID is random.
-        expect(api.createSpace.mock.lastCall![4]).toBeUndefined();
+        // No seed (the ID is random) and no rules (the defaults).
+        expect(api.createSpace.mock.lastCall!.slice(4)).toEqual([undefined, undefined]);
         await space.encrypt(NO_LOCATION, DATA);
         expect(api.encryptInSpace).toHaveBeenCalledWith("u", NO_LOCATION, DATA);
         await expect(

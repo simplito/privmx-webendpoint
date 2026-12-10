@@ -11,13 +11,17 @@ limitations under the License.
 
 // Shared by the Group client classes; not exported from the package.
 import type { EventManager } from "../../events/EventManager.js";
+import { createGroupSubscription, type GenericEvent } from "../../events/subscriptions.js";
 import type { GroupApi } from "../GroupApi.js";
 import { NO_LOCATION, type Location, type LocationOrNone } from "../groupPaths.js";
 import { GroupErrorCode } from "../../native/NativeErrorCodes.js";
 import {
+    GroupEventSelectorType,
+    GroupEventType,
     type Group as GroupState,
     type GroupRules,
     type GroupRulesUpdate,
+    type ServedRules,
     type UserWithPubKey,
 } from "../../Types.js";
 import { GroupClientError } from "./GroupClientError.js";
@@ -75,7 +79,35 @@ export function join(subject: Subject | undefined, place: LocationOrNone | Place
     return [...subject, ...(place as Place)] as unknown as Location;
 }
 
-export function isImmutable(rules: GroupRulesUpdate | undefined): boolean {
+/**
+ * Subscribes `callback` to the update and the delete events of one Group or Space; a deletion arrives with
+ * `changeKind: "deleted"`, so one `switch` covers both.
+ * @param {Core} core the client's core
+ * @param {Array} types the update and the delete event type
+ * @param {GroupEventSelectorType} selector `GROUP_ID` or `SPACE_ID`
+ * @param {string} id the Group's or Space's ID
+ * @param {Function} callback called with each change
+ * @returns {Promise<Function>} a function that ends the subscription
+ */
+export async function onChangeOrDelete<C>(
+    core: Core,
+    types: [update: GroupEventType, remove: GroupEventType],
+    selector: GroupEventSelectorType,
+    id: string,
+    callback: (event: GenericEvent<C>) => void,
+): Promise<() => Promise<void>> {
+    const [update, remove] = types;
+    const events = await core.eventManager();
+    const deleted = (event: GenericEvent<object>) =>
+        callback({ ...event, data: { ...event.data, changeKind: "deleted" } } as GenericEvent<C>);
+    const ids = await events.subscribe([
+        createGroupSubscription({ type: update, selector, id, callbacks: [callback as never] }),
+        createGroupSubscription({ type: remove, selector, id, callbacks: [deleted] }),
+    ]);
+    return () => events.unsubscribe(ids);
+}
+
+export function isImmutable(rules: Partial<ServedRules<GroupRules>> | undefined): boolean {
     return (Object.keys(IMMUTABLE) as Array<keyof GroupRules>).every(
         (rule) => rules?.[rule] === "nobody",
     );

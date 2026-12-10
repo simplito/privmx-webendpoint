@@ -43,10 +43,7 @@ export type GroupChange =
     | GroupChangedEventData
     | (GroupDeletedEventData & { changeKind: "deleted" });
 
-/**
- * What {@link Space.onChange} delivers: a change of the Space, or its deletion with `changeKind: "deleted"`,
- * so one `switch (event.data.changeKind)` covers both, as for a Group.
- */
+/** What {@link Space.onChange} delivers, as {@link GroupChange} for a Group. */
 export type SpaceChange =
     | SpaceChangedEventData
     | (SpaceDeletedEventData & { changeKind: "deleted" });

@@ -604,7 +604,8 @@ export interface GroupGrantWithKey {
  * @param {string} groupId ID of the Group
  * @param {string} groupPubKey Group identity public key (base58-DER encoded)
  * @param {number} createDate Group creation timestamp
- * @param {string} creator ID of user who created the Group
+ * @param {string} creator ID of user who created the Group (the signer of its first statement); `""` when
+ *   the answer is not attested by the Group's latest statement (`error` is then set)
  * @param {number} lastModificationDate Group last modification timestamp
  * @param {string} lastModifier ID of the user who last modified the Group
  * @param {string[]} users list of users (their IDs) with access to the Group, excluding
@@ -641,18 +642,20 @@ export interface Group {
     keyVersion: number;
     /** Who beside the members may read the Group's identity key, roster and statements. The Bridge's own setting. */
     visibleTo: "members" | "context";
-    /** The Group's rules, as the Bridge serves them: enforced by the Bridge, not verified by the client. Empty strings when the rules served do not parse. */
-    rules: GroupRules;
+    /** The Group's rules as the Bridge serves them. Empty strings when they do not parse. */
+    rules: ServedRules<GroupRules>;
     type?: string;
 }
 
 /** Who a Group rule allows: its managers, all its members, or nobody. */
 export type Who = "managers" | "members" | "nobody";
 
+/** Rules as a read returns them: a rule is `""` when the Bridge serves none that parses. */
+export type ServedRules<R> = { [K in keyof R]: R[K] | "" };
+
 /**
- * Who may do what in a Group. Kept and enforced by the Bridge, not signed: the
- * client takes them, and the members' roles, on the Bridge's word. Every
- * rule defaults to `"managers"`. An operation needs every rule it touches: adding a manager needs
+ * Who may do what in a Group, kept and enforced by the Bridge (see
+ * {@link GroupApi}). Every rule defaults to `"managers"`. An operation needs every rule it touches: adding a manager needs
  * `addMembers` and `changeRoles`, removing one `removeMembers` and
  * `changeRoles`.
  *
@@ -689,10 +692,7 @@ export interface GroupRoleChange {
     role: "user" | "manager";
 }
 
-/**
- * What a statement of a Group's history did. Role and rule changes are not in
- * the log: they are the Bridge's state, not signed statements.
- */
+/** What a statement of a Group's history did. Role and rule changes are not statements. */
 export type GroupLogKind =
     | "create"
     | "add"
@@ -717,7 +717,7 @@ export interface GroupLogEntry {
     /** The Group's key epoch and roster version after it. */
     epoch: number;
     rosterVersion: number;
-    /** "add": who joined (in whichever role: roles are not signed). */
+    /** "add": who joined. */
     added: string[];
     /** "remove": who left. "reseat": whose key was replaced ({@link GroupApi.replaceGroupMemberKeys}). */
     removed: string[];
@@ -850,10 +850,9 @@ export interface GroupPublicKey {
 // ── Spaces: one key for several Groups ──────────────────────────────────────
 
 /**
- * Who a Space's key is wrapped for: a Group, by its ID, or one user. What a
- * "manager" or a "user" may do is the Space's rules ({@link SpaceRules});
- * everyone may write and read. The role is the Bridge's state, enforced by it
- * and not signed.
+ * Who a Space's key is wrapped for: a Group, by its ID, or one user. What each
+ * role may do is the Space's rules ({@link SpaceRules}); everyone may write
+ * and read.
  */
 export type SpaceRecipient =
     | { group: string; role: "user" | "manager" }
@@ -874,11 +873,8 @@ export type SpaceRoleChange =
  * never `"nobody"`, so a stale key stays replaceable. Adding a Group takes
  * `addGroupRecipients` and adding a user `addUserRecipients` (an addition of
  * both kinds takes both); adding or removing a manager also takes
- * `changeRoles`; deleting the Space is the managers'.
- *
- * The Bridge's state, enforced by the Bridge and not verified by the client: a
- * recipient colluding with the Bridge can do what the rules forbid, though each
- * change of recipients or key stays signed by that recipient.
+ * `changeRoles`; deleting the Space is the managers'. Kept and enforced by the
+ * Bridge (see {@link GroupApi}).
  */
 export interface SpaceRules {
     /** Who may add recipient Groups (`"nobody"`: nobody adds a Group). Default `"managers"`. */
@@ -904,9 +900,8 @@ export interface SpaceState {
     contextId: string;
     /** Who created the Space: the signer of its first statement. */
     createdBy: string;
-    /** `epoch`: the Group's epoch the current key is wrapped for. `role`: the Bridge's word, not signed. */
+    /** `epoch`: the Group's epoch the current key is wrapped for. */
     groups: Array<{ groupId: string; role: "user" | "manager"; epoch: number }>;
-    /** `role`: the Bridge's word, not signed. */
     users: Array<{ userId: string; pubKey: string; role: "user" | "manager" }>;
     keyVersion: number;
     /**
@@ -925,8 +920,8 @@ export interface SpaceState {
     privateMeta: Uint8Array;
     publicMetaVersion: number;
     privateMetaVersion: number;
-    /** The Space's rules, as the Bridge serves them (not signed). Empty strings for a Space that has none. */
-    rules: SpaceRules;
+    /** The Space's rules as the Bridge serves them. Empty strings for a Space that has none. */
+    rules: ServedRules<SpaceRules>;
 }
 
 /** How the author of a value in a Space had access to it. */
@@ -974,9 +969,9 @@ export interface SpaceLogEntry {
      * Recipient Groups whose key moved to a later epoch (any epoch advance of
      * the Group: a member removed, a key rotation, a member's key replaced):
      * `epoch` is the Group's epoch the Space's key is wrapped for from this
-     * statement on. The role is unchanged.
+     * statement on. The history has no roles: read them with {@link GroupApi.getSpace}.
      */
-    refreshedGroups: Array<{ groupId: string; role: "user" | "manager"; epoch: number }>;
+    refreshedGroups: Array<{ groupId: string; epoch: number }>;
 }
 
 export interface DecryptedSpaceEnvelope {
@@ -1124,8 +1119,8 @@ export interface GroupSummary {
     publicMetaVersion: number;
     privateMetaVersion: number;
     rosterVersion: number;
-    /** The rules as the listing serves them: the Bridge's, never signed (see {@link GroupRules}). Empty strings when they do not parse. */
-    rules: GroupRules;
+    /** The rules as the listing serves them. Empty strings when they do not parse. */
+    rules: ServedRules<GroupRules>;
     keyVersion: number;
     visibleTo: "members" | "context";
     type?: string;

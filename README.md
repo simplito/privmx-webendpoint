@@ -335,10 +335,12 @@ await groups.setGroupRoles(groupId, [{ userId: "dana", role: "manager" }]);
 await groups.updateGroupRules(groupId, { addMembers: "members" });
 ```
 
-There are eight rules. Each is `"managers"`, `"members"` or `"nobody"`. Rules and roles are
-kept and enforced by the Bridge, not signed: the client takes them on the Bridge's word. A Bridge
-that lies about them can let somebody do what the rules forbid, but never read what the members'
-keys protect. Pass them to `createGroup` too (`GroupClient.create` also takes the
+There are eight rules. Each is `"managers"`, `"members"` or `"nobody"`. Roles and rules are
+kept and enforced by the Bridge, not signed, so a member colluding with the Bridge can act
+whatever the rules say (each such change is still signed by that member and in the log). The
+Bridge alone can never add anyone or read what the keys protect, and confidentiality is unchanged:
+a member could leak the data anyway. `setGroupRoles` and `updateGroupRules` are plain requests,
+safe to retry; an update changes only the rules it names. Pass them to `createGroup` too (`GroupClient.create` also takes the
 presets `"team"`, all defaults, and `"open"`, where members add members):
 
 | Rule | Allows | Default |
@@ -366,7 +368,7 @@ call is refused: recover the key (`renewIdentity`) or leave it to another member
 
 Every membership and key change above is a signed statement, and `getGroupLog`
 returns them all, verified from the Group's creation. Role and rule changes are
-not in it: they are the Bridge's state.
+not in it.
 
 ```ts
 const { readItems } = await groups.getGroupLog(groupId, { skip: 0, limit: 20, sortOrder: "desc" });
@@ -780,18 +782,27 @@ after it reads and verifies. With the low-level API, each of `SPACE_CREATE`,
 `spaceUpdated`, `spaceDeleted`); a deletion carries only `spaceId` and
 `contextId`.
 
-A Space has eight rules, like a Group's: `addGroupRecipients`,
-`addUserRecipients`, `removeRecipients`, `changeRoles`, `changeRules`,
-`rotateKey`, `editPublicMeta` and `editPrivateMeta`, each `"managers"`,
-`"members"` or `"nobody"` (`rotateKey` is never `"nobody"` and defaults to
-`"members"`; the others default to `"managers"`). Adding a Group takes
-`addGroupRecipients`, adding a user `addUserRecipients`, an addition of both
-kinds takes both, and adding a manager also takes `changeRoles`. Pass them to `createSpace` in `opts.rules`, change roles with
-`space.setRoles(...)` and the rules with `space.updateRules(...)`, which
-changes only the rules it names (at least one). As for a Group, roles and rules are kept and enforced by the
-Bridge, not signed: a recipient colluding with the Bridge can do what the rules
-forbid, but each change of recipients or key stays signed by that recipient and
-in the Space's log.
+> **Breaking:** `space.onChange` now receives `SpaceChange`: a deletion carries only `spaceId`, `contextId`
+> and `changeKind: "deleted"`. `SpaceChangeKind` no longer has `"deleted"`, and the `SPACE_DELETE` payload is
+> `SpaceDeletedEventData`.
+
+A Space has eight rules, kept and enforced by the Bridge as a Group's are. Each
+is `"managers"`, `"members"` or `"nobody"`:
+
+| Rule | Allows | Default |
+|---|---|---|
+| `addGroupRecipients` | adding a recipient Group | managers |
+| `addUserRecipients` | adding a recipient user | managers |
+| `removeRecipients` | removing recipients | managers |
+| `changeRoles` | `space.setRoles` | managers |
+| `changeRules` | `space.updateRules` | managers |
+| `rotateKey` | `space.rotateKey` (never `"nobody"`) | members |
+| `editPublicMeta` | `space.updatePublicMeta` | managers |
+| `editPrivateMeta` | `space.updatePrivateMeta` | managers |
+
+An addition of both kinds takes both add rules, and adding a manager also takes
+`changeRoles`. Pass rules to `createSpace` in `opts.rules`; `space.updateRules`
+changes only the rules it names (at least one).
 
 #### Remember what was verified
 

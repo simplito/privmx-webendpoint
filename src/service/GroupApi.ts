@@ -142,20 +142,6 @@ function toNativeSpaceRecipient(recipient: SpaceRecipient): NativeSpaceRecipient
         : { user: recipient.user, role: recipient.role };
 }
 
-/**
- * The rules actually named: a key holding `undefined` is left out, never sent as an empty value.
- * @param {Partial<SpaceRules>} [rules] rules as the caller gave them
- * @returns {Partial<SpaceRules>} only the rules with a value
- */
-function namedRules(rules: Partial<SpaceRules> | undefined): Partial<SpaceRules> | undefined {
-    return (
-        rules &&
-        (Object.fromEntries(
-            Object.entries(rules).filter(([, v]) => v !== undefined),
-        ) as Partial<SpaceRules>)
-    );
-}
-
 function fromNativeSpaceState(native: NativeSpaceState): SpaceState {
     return {
         spaceId: native.spaceId,
@@ -182,7 +168,6 @@ function fromNativeSpaceLogEntry(native: NativeSpaceLogEntry): SpaceLogEntry {
         ...native,
         refreshedGroups: native.refreshedGroups.map((g) => ({
             groupId: g.groupId,
-            role: asRole(g.role),
             epoch: g.keyVersion,
         })),
     };
@@ -354,18 +339,20 @@ function fromNativeDetails(native: NativeDecryptResult["details"]): GroupErrorDe
  *
  * ## Trust model
  *
- * Who is a member of a Group, its keys and their history are signed by the
- * members and verified by this client. The members' roles (`user` or
- * `manager`) and the Group's rules ({@link GroupRules}) are not: they grant no
- * key material, so the Bridge keeps and enforces them, and this client takes
- * them on the Bridge's word (as Signal and Matrix do for admin rights).
- * Confidentiality is unchanged, since a member already holds the Group's key
- * and could pass on the data; what a member colluding with the Bridge gains is
- * control over membership (add, remove, reseat, metadata edits) regardless of
- * the rules, and every such change is still signed by that member and
- * attributable in the group log ({@link getGroupLog}), while the Bridge alone
- * cannot add, remove or reseat anyone. The creator is signed (it signs the
- * Group's first statement) and verified.
+ * Who is a member of a Group or a Space, its keys and their history are
+ * signed by the members and verified by this client, and so is the creator
+ * (the signer of the first statement). Roles (`user` or `manager`) and rules
+ * ({@link GroupRules}, {@link SpaceRules}) grant no key: the Bridge keeps and
+ * enforces them, and this client takes them on its word, as Signal and Matrix
+ * do for admin rights. {@link setGroupRoles}, {@link updateGroupRules},
+ * {@link setSpaceRoles} and {@link updateSpaceRules} are plain requests:
+ * nothing signed, safe to retry.
+ *
+ * So a member colluding with the Bridge can add, remove or reseat members and
+ * edit metadata whatever the rules say; each such change is still signed by
+ * that member and in the log ({@link getGroupLog}, {@link getSpaceLog}). The
+ * Bridge alone can never add anyone or read what the keys protect, and
+ * confidentiality is unchanged: a member could leak the data anyway.
  *
  * ## Cost, in one line
  *
@@ -407,8 +394,7 @@ export class GroupApi extends BaseApi {
      *   never place secrets here
      * @param {Uint8Array} privateMeta metadata encrypted client-side; only Group
      *   members can decrypt it
-     * @param {GroupRulesUpdate} [rules] who may do what in the Group, kept
-     *   and enforced by the Bridge (not signed); a rule left out takes its default
+     * @param {GroupRulesUpdate} [rules] who may do what in the Group; a rule left out takes its default
      *   (`"managers"`). The creator must hold
      *   `editPublicMeta` and `editPrivateMeta` under them, or it could not
      *   write the Group's metadata.
@@ -1023,13 +1009,11 @@ export class GroupApi extends BaseApi {
     }
 
     /**
-     * Changes the role of members already in the Group. No key moves and
-     * nothing is signed: a role decides what the Bridge accepts from somebody,
-     * not what they can read. Roles are the Bridge's state, enforced by it and
-     * not verified by the client.
+     * Changes the role of members already in the Group; no key moves.
      *
-     * Allowed by the `changeRoles` rule (enforced by the Bridge). Refused when
-     * it would leave a Group that has managers with none.
+     * Allowed by the `changeRoles` rule. Refused when it would leave a Group
+     * that has managers with none. Naming members for the roles they already
+     * have succeeds and changes nothing.
      *
      * @param {string} groupId ID of the Group
      * @param {GroupRoleChange[]} changes the members and the role each takes
@@ -1039,11 +1023,10 @@ export class GroupApi extends BaseApi {
     }
 
     /**
-     * Changes the Group's rules ({@link GroupRules}), by a member the current
-     * rules allow `changeRules`. The rules are the Bridge's state, enforced by
-     * it and not verified by the client: nothing is signed. The call is
-     * refused for non-members, and by the Bridge for a member without
-     * `changeRules`. No key, epoch, roster or metadata version moves.
+     * Changes the Group's rules ({@link GroupRules}) it names; the others stay
+     * as they are. Allowed by the `changeRules` rule; refused for non-members
+     * and for an update that names no rule (`InvalidParams`). No key, epoch,
+     * roster or metadata version moves.
      *
      * Narrowing `editPublicMeta` or `editPrivateMeta` refuses a plane whose
      * author loses the rule: this call carries it forward under the caller's
@@ -1051,7 +1034,7 @@ export class GroupApi extends BaseApi {
      * itself while such a plane exists.
      *
      * @param {string} groupId ID of the Group
-     * @param {GroupRulesUpdate} rules the rules to change; one left out stays
+     * @param {GroupRulesUpdate} rules the rules to change, at least one
      */
     async updateGroupRules(groupId: string, rules: GroupRulesUpdate): Promise<void> {
         return this.native.updateGroupRules(this.servicePtr, [groupId, rules]);
@@ -1059,10 +1042,8 @@ export class GroupApi extends BaseApi {
 
     /**
      * The Group's history: every signed statement since its creation, verified
-     * from the first to the one the Group is at now (the chain, what each kind
-     * of statement may change, that whoever signed it was a member). Role and
-     * rules changes are not statements: they are the Bridge's state and not in
-     * the log. Reads the whole chain on
+     * from the first to the one the Group is at now. Role and rules changes are
+     * not statements, so they are not in it. Reads the whole chain on
      * every call, so its cost grows with the Group's age, not with `limit`.
      *
      * @param {string} groupId ID of the Group
@@ -1551,13 +1532,6 @@ export class GroupApi extends BaseApi {
     // Group's key moved to a later epoch) and a hash of the whole roster after
     // it, so its size does not grow with the number of recipients.
     //
-    // The recipients' roles and the Space's rules ({@link SpaceRules}) are not
-    // in the statements: they grant no key, so the Bridge keeps and enforces
-    // them and this client takes them on its word, as for a Group. Any
-    // recipient colluding with the Bridge can so change the recipients or the
-    // key whatever the rules say; each such change is still signed by that
-    // recipient and in the Space's log ({@link getSpaceLog}).
-    //
     // Earlier keys. Only the current key version is wrapped for the recipients.
     // Each new version also seals the earlier ones it skips to (a key ladder:
     // about two 60-byte rungs a version, whatever the number of recipients), so
@@ -1590,8 +1564,7 @@ export class GroupApi extends BaseApi {
      *   among them as a manager, themselves or through a Group
      * @param {Uint8Array} [idSeed] when set, the Space's ID is `deriveSpaceId(contextId, idSeed)` instead of
      *   random. The ID of a deleted Space is never free again: creating it fails with `DUPLICATE_RESOURCE_ID`
-     * @param {Partial<SpaceRules>} [rules] the Space's rules ({@link SpaceRules}); a rule left out takes its
-     *   default. Kept and enforced by the Bridge, not signed.
+     * @param {Partial<SpaceRules>} [rules] the Space's rules; a rule left out takes its default
      * @returns {string} the Space's ID
      */
     async createSpace(
@@ -1608,7 +1581,7 @@ export class GroupApi extends BaseApi {
             publicMeta,
             privateMeta,
             idSeed,
-            namedRules(rules),
+            rules,
         ]);
     }
 
@@ -1622,8 +1595,7 @@ export class GroupApi extends BaseApi {
 
     /**
      * Reads the Space from PrivMX Bridge, always fresh, and verifies it against its signed history from the
-     * creation: recipients, key version and `createdBy` come from that history, not from the Bridge. The
-     * recipients' roles and the `rules` are the Bridge's word (not signed).
+     * creation: recipients, key version and `createdBy` come from that history, not from the Bridge.
      * @throws {NativeError} `GroupErrorCode.SPACE_DOES_NOT_EXIST` when there is no such Space (or it was deleted),
      *   and an integrity error when its history does not verify
      */
@@ -1670,8 +1642,7 @@ export class GroupApi extends BaseApi {
      * Allowed by the Space's `addGroupRecipients` rule for Groups and
      * `addUserRecipients` for users (both for an addition of both kinds;
      * `"nobody"` means nobody may add that kind of recipient), and
-     * `changeRoles` too for a manager. The Bridge enforces the rules; the
-     * client does not check them.
+     * `changeRoles` too for a manager.
      */
     async addSpaceRecipients(spaceId: string, recipients: SpaceRecipient[]): Promise<void> {
         return this.native.addSpaceRecipients(this.servicePtr, [
@@ -1721,10 +1692,9 @@ export class GroupApi extends BaseApi {
     }
 
     /**
-     * Changes the roles of recipients already in the Space. No new key and
-     * nothing signed: roles are the Bridge's state, enforced by the Bridge (the
-     * `changeRoles` rule; a Space keeps a manager) and not verified by the
-     * client.
+     * Changes the roles of recipients already in the Space; no new key.
+     * Allowed by the `changeRoles` rule; a Space keeps a manager. Naming
+     * recipients for the roles they already have succeeds and changes nothing.
      *
      * @param {string} spaceId the Space
      * @param {SpaceRoleChange[]} changes each recipient at most once, by `group` or `userId`, with its new role
@@ -1740,24 +1710,22 @@ export class GroupApi extends BaseApi {
     }
 
     /**
-     * Changes the Space's rules named in `rules`; rules not named stay as they
-     * are, and at least one must be named (`InvalidParams` otherwise, and for
-     * a value a rule does not take). No new key and nothing signed: the rules
-     * are the Bridge's state, enforced by the Bridge (the `changeRules` rule)
-     * and not verified by the client.
+     * Changes the Space's rules it names; rules not named stay as they are, and
+     * at least one must be named (`InvalidParams` otherwise, and for a value a
+     * rule does not take). No new key. Allowed by the `changeRules` rule.
      *
      * @param {string} spaceId the Space
      * @param {Partial<SpaceRules>} rules the rules to change
      * @returns {Promise<void>} resolves once the Bridge has taken the change
      */
     async updateSpaceRules(spaceId: string, rules: Partial<SpaceRules>): Promise<void> {
-        return this.native.updateSpaceRules(this.servicePtr, [spaceId, namedRules(rules)]);
+        return this.native.updateSpaceRules(this.servicePtr, [spaceId, rules]);
     }
 
     /**
      * Public metadata is the Bridge's word: it is neither encrypted nor
      * signed, so a reader cannot tell who wrote it.
-     * Allowed by the `editPublicMeta` rule (enforced by the Bridge).
+     * Allowed by the `editPublicMeta` rule.
      *
      * A compare-and-swap on `version`: when the Space moved, it fails with
      * `GroupErrorCode.SPACE_VERSION_MISMATCH`; read the Space again and retry.

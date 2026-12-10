@@ -115,7 +115,7 @@ describe("GroupApi spaces", () => {
         expect(native.deleteSpace).toHaveBeenCalledWith(PTR, ["s1"]);
     });
 
-    it("roles go by group or user; a rules update sends only the rules it names", async () => {
+    it("roles go by group or user; a rules update sends the rules it names", async () => {
         const { api, native } = setup();
         await api.setSpaceRoles("s1", [
             { group: "legal", role: "manager" },
@@ -128,15 +128,8 @@ describe("GroupApi spaces", () => {
                 { userId: "bob", role: "user" },
             ],
         ]);
-        await api.updateSpaceRules("s1", { rotateKey: "managers", addUserRecipients: undefined });
-        const sent = native.updateSpaceRules.mock.lastCall![1][1];
-        expect(sent).toEqual({ rotateKey: "managers" });
-        expect(Object.keys(sent)).toEqual(["rotateKey"]);
-        await api.createSpace("ctx", [], new Uint8Array(), new Uint8Array(), undefined, {
-            editPublicMeta: "members",
-            rotateKey: undefined,
-        });
-        expect(Object.keys(native.createSpace.mock.lastCall![1][5])).toEqual(["editPublicMeta"]);
+        await api.updateSpaceRules("s1", { rotateKey: "managers" });
+        expect(native.updateSpaceRules).toHaveBeenCalledWith(PTR, ["s1", { rotateKey: "managers" }]);
     });
 
     it("the meta calls carry the version they replace", async () => {
@@ -312,7 +305,7 @@ describe("GroupApi spaces", () => {
                     { ...create, refreshedGroups: [] },
                     {
                         ...rotate,
-                        refreshedGroups: [{ groupId: "sales", role: "manager", keyVersion: 4 }],
+                        refreshedGroups: [{ groupId: "sales", role: "", keyVersion: 4 }],
                     },
                 ],
             },
@@ -322,7 +315,7 @@ describe("GroupApi spaces", () => {
             totalAvailable: 2,
             readItems: [
                 { ...create, refreshedGroups: [] },
-                { ...rotate, refreshedGroups: [{ groupId: "sales", role: "manager", epoch: 4 }] },
+                { ...rotate, refreshedGroups: [{ groupId: "sales", epoch: 4 }] },
             ],
         });
         expect(native.getSpaceLog).toHaveBeenCalledWith(PTR, ["s1", query]);

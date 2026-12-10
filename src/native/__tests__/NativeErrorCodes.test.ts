@@ -40,10 +40,7 @@ describe("NativeErrorCodes", () => {
             expect(GroupErrorCode[name]).toBe(0xf000 * 0x10000 + code);
     });
 
-    it("one extract error per Space event, and the retired 0xd0024 is not reused", () => {
-        expect(GroupErrorCode.CANNOT_EXTRACT_SPACE_CREATED_EVENT).toBe(0xd0025);
-        expect(GroupErrorCode.CANNOT_EXTRACT_SPACE_UPDATED_EVENT).toBe(0xd0026);
-        expect(GroupErrorCode.CANNOT_EXTRACT_SPACE_DELETED_EVENT).toBe(0xd0027);
+    it("the retired 0xd0024 is not reused", () => {
         expect(Object.values(GroupErrorCode)).not.toContain(0xd0024);
     });
 

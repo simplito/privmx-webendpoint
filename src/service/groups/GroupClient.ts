@@ -200,8 +200,7 @@ export class GroupClient {
             );
         }
         if (state.creator !== item.createdBy) {
-            // `error` is null (checked above), so `creator` is verified: it is the member who signed the Group's
-            // first statement, and the Bridge cannot change it without breaking the chain.
+            // `error` is null (checked above), so `creator` is verified.
             throw new GroupClientError(
                 GroupErrorCode.GROUP_WRONG_CREATOR,
                 `the Group was created by ${state.creator}`,
@@ -296,7 +295,7 @@ export class GroupClient {
 
     /**
      * Creates the Space of an entity. Call it once; store `space.createdBy` and open with it.
-     * `opts.rules` sets the Space's rules (a rule left out takes its default); the Bridge keeps and enforces them.
+     * `opts.rules` sets the Space's rules; a rule left out takes its default.
      *
      * A recipient Group named by its subject is looked up by its public key: you must be its member, or it
      * was created with `visibleTo: "context"` (the default is `"members"`); otherwise the call fails.

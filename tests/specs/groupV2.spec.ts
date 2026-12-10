@@ -607,7 +607,7 @@ test.describe("GroupApiV2", () => {
             const stale = (await space.state()).keyIsStale;
             const version = await space.rotateKey();
             const after = await space.encrypt(["note", id("n2")], enc.encode("new terms"));
-            // Roles and rules are the Bridge's state: no new key, no statement in the log, one event each.
+            // No new key, no statement in the log, one event each.
             await space.setRoles([{ subject: support, role: "manager" }]);
             // No more Groups join, users still may (user 2 comes back below). Only the rules named change.
             await space.updateRules({ rotateKey: "managers", addGroupRecipients: "nobody" });
@@ -646,7 +646,7 @@ test.describe("GroupApiV2", () => {
                     head: [e.seq, e.kind, e.author, e.via === salesGroup.groupId, e.keyVersion],
                     added: [...e.addedGroups, ...e.addedUsers].length,
                     removed: [...e.removedGroups, ...e.removedUsers].length,
-                    refreshed: e.refreshedGroups.map((g: any) => [g.groupId === salesGroup.groupId, g.role, g.epoch > 1]),
+                    refreshed: e.refreshedGroups.map((g: any) => [g.groupId === salesGroup.groupId, g.epoch > 1]),
                 })),
                 supportReadsNew: dec.decode(
                     (await (await g3.openSpace(project, { createdBy: users.u1.id })).decrypt(["note", id("n2")], after, { expectedAuthor: users.u1.id })).data,
@@ -677,7 +677,7 @@ test.describe("GroupApiV2", () => {
         // Each statement carries only what it changed; the rotation moved sales to its epoch after the removal.
         expect(r.log).toEqual([
             { head: [1, "create", r.u1, true, 1], added: 2, removed: 0, refreshed: [] },
-            { head: [2, "rotate", r.u1, true, 2], added: 0, removed: 0, refreshed: [[true, "manager", true]] },
+            { head: [2, "rotate", r.u1, true, 2], added: 0, removed: 0, refreshed: [[true, true]] },
             { head: [3, "add", r.u1, true, 2], added: 1, removed: 0, refreshed: [] },
         ]);
         expect(r.heard).toEqual(["keyStale:1", "keyRotated:2", "rolesChanged:2", "rulesUpdated:2"]);
