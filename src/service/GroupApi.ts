@@ -51,7 +51,6 @@ import {
     SpaceRecipientRef,
     SpaceRoleChange,
     SpaceRules,
-    SpaceRulesUpdate,
     SpaceState,
     SpaceOrigin,
     DecryptedSpaceEnvelope,
@@ -141,6 +140,20 @@ function toNativeSpaceRecipient(recipient: SpaceRecipient): NativeSpaceRecipient
     return "group" in recipient
         ? { groupId: recipient.group, role: recipient.role }
         : { user: recipient.user, role: recipient.role };
+}
+
+/**
+ * The rules actually named: a key holding `undefined` is left out, never sent as an empty value.
+ * @param {Partial<SpaceRules>} [rules] rules as the caller gave them
+ * @returns {Partial<SpaceRules>} only the rules with a value
+ */
+function namedRules(rules: Partial<SpaceRules> | undefined): Partial<SpaceRules> | undefined {
+    return (
+        rules &&
+        (Object.fromEntries(
+            Object.entries(rules).filter(([, v]) => v !== undefined),
+        ) as Partial<SpaceRules>)
+    );
 }
 
 function fromNativeSpaceState(native: NativeSpaceState): SpaceState {
@@ -1575,7 +1588,7 @@ export class GroupApi extends BaseApi {
      *   among them as a manager, themselves or through a Group
      * @param {Uint8Array} [idSeed] when set, the Space's ID is `deriveSpaceId(contextId, idSeed)` instead of
      *   random. The ID of a deleted Space is never free again: creating it fails with `DUPLICATE_RESOURCE_ID`
-     * @param {SpaceRulesUpdate} [rules] the Space's rules ({@link SpaceRules}); a rule left out takes its
+     * @param {Partial<SpaceRules>} [rules] the Space's rules ({@link SpaceRules}); a rule left out takes its
      *   default. Kept and enforced by the Bridge, not signed.
      * @returns {string} the Space's ID
      */
@@ -1585,7 +1598,7 @@ export class GroupApi extends BaseApi {
         publicMeta: Uint8Array,
         privateMeta: Uint8Array,
         idSeed?: Uint8Array,
-        rules?: SpaceRulesUpdate,
+        rules?: Partial<SpaceRules>,
     ): Promise<string> {
         return this.native.createSpace(this.servicePtr, [
             contextId,
@@ -1593,7 +1606,7 @@ export class GroupApi extends BaseApi {
             publicMeta,
             privateMeta,
             idSeed,
-            rules,
+            namedRules(rules),
         ]);
     }
 
@@ -1725,16 +1738,18 @@ export class GroupApi extends BaseApi {
     }
 
     /**
-     * Replaces the Space's rules, all eight. No new key and nothing signed: the
-     * rules are the Bridge's state, enforced by the Bridge (the `changeRules`
-     * rule) and not verified by the client.
+     * Changes the Space's rules named in `rules`; rules not named stay as they
+     * are, and at least one must be named (`InvalidParams` otherwise, and for
+     * a value a rule does not take). No new key and nothing signed: the rules
+     * are the Bridge's state, enforced by the Bridge (the `changeRules` rule)
+     * and not verified by the client.
      *
      * @param {string} spaceId the Space
-     * @param {SpaceRules} rules the new rules, every one of them
+     * @param {Partial<SpaceRules>} rules the rules to change
      * @returns {Promise<void>} resolves once the Bridge has taken the change
      */
-    async updateSpaceRules(spaceId: string, rules: SpaceRules): Promise<void> {
-        return this.native.updateSpaceRules(this.servicePtr, [spaceId, rules]);
+    async updateSpaceRules(spaceId: string, rules: Partial<SpaceRules>): Promise<void> {
+        return this.native.updateSpaceRules(this.servicePtr, [spaceId, namedRules(rules)]);
     }
 
     /**

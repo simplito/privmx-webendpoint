@@ -20,7 +20,7 @@ import {
     type GroupMemberToAdd,
     type GroupPublicKey,
     type GroupRulesUpdate,
-    type SpaceRulesUpdate,
+    type SpaceRules,
     type UserWithPubKey,
 } from "../../Types.js";
 import { GroupClientError } from "./GroupClientError.js";
@@ -304,7 +304,7 @@ export class GroupClient {
     async createSpace(
         subject: Subject,
         recipients: ClientSpaceRecipient[],
-        opts: { publicMeta?: Uint8Array; privateMeta?: Uint8Array; rules?: SpaceRulesUpdate } = {},
+        opts: { publicMeta?: Uint8Array; privateMeta?: Uint8Array; rules?: Partial<SpaceRules> } = {},
     ): Promise<Space> {
         try {
             const spaceId = await this.core.api.createSpace(
@@ -354,7 +354,7 @@ export class GroupClient {
     /** Creates a Space that belongs to no entity, under a random ID (`space.spaceId`) that your app stores. Prefer {@link createSpace} when the Space serves an entity. */
     async createUnboundSpace(
         recipients: ClientSpaceRecipient[],
-        opts: { publicMeta?: Uint8Array; privateMeta?: Uint8Array; rules?: SpaceRulesUpdate } = {},
+        opts: { publicMeta?: Uint8Array; privateMeta?: Uint8Array; rules?: Partial<SpaceRules> } = {},
     ): Promise<Space<LocationOrNone>> {
         const spaceId = await this.core.api.createSpace(
             this.core.contextId,

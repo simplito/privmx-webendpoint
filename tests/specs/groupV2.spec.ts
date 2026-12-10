@@ -609,9 +609,8 @@ test.describe("GroupApiV2", () => {
             const after = await space.encrypt(["note", id("n2")], enc.encode("new terms"));
             // Roles and rules are the Bridge's state: no new key, no statement in the log, one event each.
             await space.setRoles([{ subject: support, role: "manager" }]);
-            // No more Groups join, users still may (user 2 comes back below).
-            const rules = { ...(await space.rules()), rotateKey: "managers", addGroupRecipients: "nobody" };
-            await space.updateRules(rules);
+            // No more Groups join, users still may (user 2 comes back below). Only the rules named change.
+            await space.updateRules({ rotateKey: "managers", addGroupRecipients: "nobody" });
             const state = await space.state();
             for (let i = 0; i < 50 && heard.length < 4; i++) await new Promise((r) => setTimeout(r, 100));
             await stopListening();

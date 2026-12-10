@@ -787,7 +787,7 @@ A Space has eight rules, like a Group's: `addGroupRecipients`,
 `addGroupRecipients`, adding a user `addUserRecipients`, an addition of both
 kinds takes both, and adding a manager also takes `changeRoles`. Pass them to `createSpace` in `opts.rules`, change roles with
 `space.setRoles(...)` and the rules with `space.updateRules(...)`, which
-replaces all eight. As for a Group, roles and rules are kept and enforced by the
+changes only the rules it names (at least one). As for a Group, roles and rules are kept and enforced by the
 Bridge, not signed: a recipient colluding with the Bridge can do what the rules
 forbid, but each change of recipients or key stays signed by that recipient and
 in the Space's log.

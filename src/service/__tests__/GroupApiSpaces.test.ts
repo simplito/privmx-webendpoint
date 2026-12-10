@@ -115,7 +115,7 @@ describe("GroupApi spaces", () => {
         expect(native.deleteSpace).toHaveBeenCalledWith(PTR, ["s1"]);
     });
 
-    it("roles go by group or user; rules are replaced whole", async () => {
+    it("roles go by group or user; a rules update sends only the rules it names", async () => {
         const { api, native } = setup();
         await api.setSpaceRoles("s1", [
             { group: "legal", role: "manager" },
@@ -128,8 +128,15 @@ describe("GroupApi spaces", () => {
                 { userId: "bob", role: "user" },
             ],
         ]);
-        await api.updateSpaceRules("s1", nativeState.rules as never);
-        expect(native.updateSpaceRules).toHaveBeenCalledWith(PTR, ["s1", nativeState.rules]);
+        await api.updateSpaceRules("s1", { rotateKey: "managers", addUserRecipients: undefined });
+        const sent = native.updateSpaceRules.mock.lastCall![1][1];
+        expect(sent).toEqual({ rotateKey: "managers" });
+        expect(Object.keys(sent)).toEqual(["rotateKey"]);
+        await api.createSpace("ctx", [], new Uint8Array(), new Uint8Array(), undefined, {
+            editPublicMeta: "members",
+            rotateKey: undefined,
+        });
+        expect(Object.keys(native.createSpace.mock.lastCall![1][5])).toEqual(["editPublicMeta"]);
     });
 
     it("the meta calls carry the version they replace", async () => {

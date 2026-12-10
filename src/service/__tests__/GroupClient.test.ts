@@ -942,7 +942,7 @@ describe("GroupClient: Spaces", () => {
         await expect(space.encrypt(NO_LOCATION as never, DATA)).rejects.toThrow(TypeError);
     });
 
-    it("createSpace passes its rules; roles name a recipient Group by its subject; rules are replaced whole", async () => {
+    it("createSpace passes its rules; roles name a recipient Group by its subject; a rules update names some", async () => {
         const rules = { rotateKey: "managers" as const };
         const { groups, api } = setup({ createSpace: "made", getSpace: state("alice") });
         await groups.createSpace(PROJECT, [{ user: BOB, role: "manager" }], { rules });
@@ -959,18 +959,8 @@ describe("GroupClient: Spaces", () => {
             { group: idOf("group", SALES), role: "manager" },
             { userId: "bob", role: "user" },
         ]);
-        const all = {
-            addGroupRecipients: "managers",
-            addUserRecipients: "members",
-            removeRecipients: "managers",
-            changeRoles: "managers",
-            changeRules: "managers",
-            rotateKey: "members",
-            editPublicMeta: "managers",
-            editPrivateMeta: "managers",
-        } as const;
-        await space.updateRules(all);
-        expect(api.updateSpaceRules).toHaveBeenCalledWith(space.spaceId, all);
+        await space.updateRules({ addUserRecipients: "nobody" });
+        expect(api.updateSpaceRules).toHaveBeenCalledWith(space.spaceId, { addUserRecipients: "nobody" });
     });
 
     it('a Space\'s onChange takes one event type per subscription, and reports a deletion as "deleted"', async () => {

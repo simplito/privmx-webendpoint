@@ -899,9 +899,6 @@ export interface SpaceRules {
     editPrivateMeta: Who;
 }
 
-/** Rules for {@link GroupApi.createSpace}; one left out takes its default. */
-export type SpaceRulesUpdate = Partial<SpaceRules>;
-
 export interface SpaceState {
     spaceId: string;
     contextId: string;

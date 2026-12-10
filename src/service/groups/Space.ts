@@ -201,11 +201,12 @@ export class Space<P = Place> {
         return (await this.state()).rules;
     }
     /**
-     * Replaces all eight rules; no new key. Needs `changeRules`. The rules are the Bridge's state, not signed.
-     * @param {SpaceRules} rules the new rules, every one of them
+     * Changes the rules named; rules not named stay as they are, and at least one must be named. No new key.
+     * Needs `changeRules`. The rules are the Bridge's state, not signed.
+     * @param {Partial<SpaceRules>} rules the rules to change
      * @returns {Promise<void>} resolves once the Bridge has taken the change
      */
-    updateRules(rules: SpaceRules): Promise<void> {
+    updateRules(rules: Partial<SpaceRules>): Promise<void> {
         return this.core.api.updateSpaceRules(this.spaceId, rules);
     }
     /**

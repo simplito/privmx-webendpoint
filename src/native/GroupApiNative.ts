@@ -554,7 +554,7 @@ export class GroupApiNative extends BaseNative {
             this.api.lib.GroupApi_setSpaceRoles(taskId, ptr, args),
         );
     }
-    async updateSpaceRules(ptr: number, args: [string, SpaceRules]): Promise<void> {
+    async updateSpaceRules(ptr: number, args: [string, Partial<SpaceRules>]): Promise<void> {
         return this.runAsync<void>((taskId) =>
             this.api.lib.GroupApi_updateSpaceRules(taskId, ptr, args),
         );
