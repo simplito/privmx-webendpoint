@@ -609,7 +609,8 @@ test.describe("GroupApiV2", () => {
             const after = await space.encrypt(["note", id("n2")], enc.encode("new terms"));
             // Roles and rules are the Bridge's state: no new key, no statement in the log, one event each.
             await space.setRoles([{ subject: support, role: "manager" }]);
-            const rules = { ...(await space.rules()), rotateKey: "managers" };
+            // No more Groups join, users still may (user 2 comes back below).
+            const rules = { ...(await space.rules()), rotateKey: "managers", addGroupRecipients: "nobody" };
             await space.updateRules(rules);
             const state = await space.state();
             for (let i = 0; i < 50 && heard.length < 4; i++) await new Promise((r) => setTimeout(r, 100));
@@ -628,6 +629,8 @@ test.describe("GroupApiV2", () => {
                     keyIsStale: state.keyIsStale,
                     roles: state.groups.map((g: any) => g.role).sort(),
                     rotateKey: state.rules.rotateKey,
+                    addGroupRecipients: state.rules.addGroupRecipients,
+                    addUserRecipients: state.rules.addUserRecipients,
                 },
                 heard,
                 removedReads: await codeOf(g2.openSpace(project, { createdBy: users.u1.id })),
@@ -667,6 +670,8 @@ test.describe("GroupApiV2", () => {
             keyIsStale: false,
             roles: ["manager", "manager"],
             rotateKey: "managers",
+            addGroupRecipients: "nobody",
+            addUserRecipients: "managers",
         });
         expect(r.removedReads).not.toEqual(0);
         expect(r.newcomerReadsOld).toEqual(["call the client", 1]);

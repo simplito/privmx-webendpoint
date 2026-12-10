@@ -779,13 +779,15 @@ after it reads and verifies. With the low-level API, each of `SPACE_CREATE`,
 `spaceUpdated`, `spaceDeleted`); a deletion carries only `spaceId` and
 `contextId`.
 
-A Space has seven rules, like a Group's: `addRecipients`, `removeRecipients`,
-`changeRoles`, `changeRules`, `rotateKey`, `editPublicMeta` and
-`editPrivateMeta`, each `"managers"`, `"members"` or `"nobody"` (`rotateKey` is
-never `"nobody"` and defaults to `"members"`; the others default to
-`"managers"`). Pass them to `createSpace` in `opts.rules`, change roles with
+A Space has eight rules, like a Group's: `addGroupRecipients`,
+`addUserRecipients`, `removeRecipients`, `changeRoles`, `changeRules`,
+`rotateKey`, `editPublicMeta` and `editPrivateMeta`, each `"managers"`,
+`"members"` or `"nobody"` (`rotateKey` is never `"nobody"` and defaults to
+`"members"`; the others default to `"managers"`). Adding a Group takes
+`addGroupRecipients`, adding a user `addUserRecipients`, an addition of both
+kinds takes both, and adding a manager also takes `changeRoles`. Pass them to `createSpace` in `opts.rules`, change roles with
 `space.setRoles(...)` and the rules with `space.updateRules(...)`, which
-replaces all seven. As for a Group, roles and rules are kept and enforced by the
+replaces all eight. As for a Group, roles and rules are kept and enforced by the
 Bridge, not signed: a recipient colluding with the Bridge can do what the rules
 forbid, but each change of recipients or key stays signed by that recipient and
 in the Space's log.

@@ -960,7 +960,8 @@ describe("GroupClient: Spaces", () => {
             { userId: "bob", role: "user" },
         ]);
         const all = {
-            addRecipients: "managers",
+            addGroupRecipients: "managers",
+            addUserRecipients: "members",
             removeRecipients: "managers",
             changeRoles: "managers",
             changeRules: "managers",

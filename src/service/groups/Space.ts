@@ -151,7 +151,7 @@ export class Space<P = Place> {
     }
 
     // ── recipients, roles and rules: as the Space's rules allow (the Bridge enforces them) ──
-    /** One wrap of the current key each; they read the earlier versions down the key ladder. A Group named by its subject must be visible to you (its member, or created with `visibleTo: "context"`). */
+    /** One wrap of the current key each; they read the earlier versions down the key ladder. Needs `addGroupRecipients` for a Group, `addUserRecipients` for a user (and `changeRoles` for a manager). A Group named by its subject must be visible to you (its member, or created with `visibleTo: "context"`). */
     async addRecipients(recipients: ClientSpaceRecipient[]): Promise<void> {
         return this.core.api.addSpaceRecipients(
             this.spaceId,
@@ -201,7 +201,7 @@ export class Space<P = Place> {
         return (await this.state()).rules;
     }
     /**
-     * Replaces all seven rules; no new key. Needs `changeRules`. The rules are the Bridge's state, not signed.
+     * Replaces all eight rules; no new key. Needs `changeRules`. The rules are the Bridge's state, not signed.
      * @param {SpaceRules} rules the new rules, every one of them
      * @returns {Promise<void>} resolves once the Bridge has taken the change
      */

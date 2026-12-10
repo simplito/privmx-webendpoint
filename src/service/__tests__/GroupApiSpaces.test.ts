@@ -37,7 +37,8 @@ const nativeState = {
     publicMetaVersion: 1,
     privateMetaVersion: 3,
     rules: {
-        addRecipients: "managers",
+        addGroupRecipients: "managers",
+        addUserRecipients: "members",
         removeRecipients: "managers",
         changeRoles: "managers",
         changeRules: "managers",

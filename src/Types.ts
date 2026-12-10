@@ -871,16 +871,20 @@ export type SpaceRoleChange =
  * Who of a Space's recipients may do what. Each rule is `"managers"` (a
  * recipient whose role, its own or that of a recipient Group it acts through,
  * is `"manager"`), `"members"` (any recipient) or `"nobody"`; `rotateKey` is
- * never `"nobody"`, so a stale key stays replaceable. Adding or removing a
- * manager also takes `changeRoles`; deleting the Space is the managers'.
+ * never `"nobody"`, so a stale key stays replaceable. Adding a Group takes
+ * `addGroupRecipients` and adding a user `addUserRecipients` (an addition of
+ * both kinds takes both); adding or removing a manager also takes
+ * `changeRoles`; deleting the Space is the managers'.
  *
  * The Bridge's state, enforced by the Bridge and not verified by the client: a
  * recipient colluding with the Bridge can do what the rules forbid, though each
  * change of recipients or key stays signed by that recipient.
  */
 export interface SpaceRules {
-    /** Who may add recipients. Default `"managers"`. */
-    addRecipients: Who;
+    /** Who may add recipient Groups (`"nobody"`: nobody adds a Group). Default `"managers"`. */
+    addGroupRecipients: Who;
+    /** Who may add recipient users (`"nobody"`: nobody adds a user). Default `"managers"`. */
+    addUserRecipients: Who;
     /** Who may remove recipients. Default `"managers"`. */
     removeRecipients: Who;
     /** Who may change recipients' roles ({@link GroupApi.setSpaceRoles}). Default `"managers"`. */

@@ -1651,6 +1651,12 @@ export class GroupApi extends BaseApi {
      * after a lost answer looks the same). It throws `InvalidParams` for an
      * empty list, a recipient named twice, a mix of recipients already there
      * and not, or one that is there with another role or key.
+     *
+     * Allowed by the Space's `addGroupRecipients` rule for Groups and
+     * `addUserRecipients` for users (both for an addition of both kinds;
+     * `"nobody"` means nobody may add that kind of recipient), and
+     * `changeRoles` too for a manager. The Bridge enforces the rules; the
+     * client does not check them.
      */
     async addSpaceRecipients(spaceId: string, recipients: SpaceRecipient[]): Promise<void> {
         return this.native.addSpaceRecipients(this.servicePtr, [
@@ -1719,7 +1725,7 @@ export class GroupApi extends BaseApi {
     }
 
     /**
-     * Replaces the Space's rules, all seven. No new key and nothing signed: the
+     * Replaces the Space's rules, all eight. No new key and nothing signed: the
      * rules are the Bridge's state, enforced by the Bridge (the `changeRules`
      * rule) and not verified by the client.
      *
