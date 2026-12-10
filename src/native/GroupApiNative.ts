@@ -27,6 +27,7 @@ import {
     GroupRulesUpdate,
     GroupLogKind,
     SpaceRules,
+    ServedRules,
     EndpointError,
 } from "../Types.js";
 import { BaseNative } from "./BaseNative.js";
@@ -121,7 +122,7 @@ export interface NativeSpaceState {
     privateMeta: Uint8Array;
     publicMetaVersion: number;
     privateMetaVersion: number;
-    rules: SpaceRules;
+    rules: ServedRules<SpaceRules>;
 }
 export interface NativeSpaceLogEntry {
     seq: number;

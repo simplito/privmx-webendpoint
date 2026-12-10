@@ -68,8 +68,8 @@ import { Space } from "./Space.js";
  *   Group someone else created (`GROUP_WRONG_CREATOR`), and `create` refuses a
  *   subject that already has one (`GROUP_ALREADY_EXISTS`).
  * - `createImmutable` + `open(subject, { immutableMembers })` - a subject you
- *   chose and a roster frozen for good; opening checks that the Group holds
- *   exactly the users you expect.
+ *   chose and a fixed roster; opening checks that the Group holds exactly the
+ *   users you expect.
  * - `createUnbound` + `openUnbound` - no entity at all. The ID is trusted.
  *
  * Never "open it, and create it if it is not there": that is how a Group
@@ -212,9 +212,12 @@ export class GroupClient {
      * Opens and verifies the Group of `subject`.
      *
      * A Group made by `createImmutable` opens only with `immutableMembers`, and then
-     * only when it holds exactly those users; without the option it is refused
+     * only when its verified roster is exactly those users, all managers, and the
+     * Bridge serves its rules as immutable; without the option it is refused
      * (`GROUP_MEMBERSHIP_MISMATCH`), so forgetting it cannot open someone
-     * else's roster.
+     * else's roster. That holds at open time: the rules are the Bridge's, so a
+     * member colluding with it could later relax them and add someone. Such an
+     * addition is signed, in the log, and makes the next open fail.
      */
     async open(subject: Subject, opts: OpenOptions): Promise<Group> {
         if (opts?.createdBy !== undefined && opts.immutableMembers !== undefined) {
@@ -228,8 +231,12 @@ export class GroupClient {
 
     /**
      * Creates a Group under a subject you chose, with exactly `users` (all of
-     * them managers: nobody is more than another) and a roster, roles and
-     * rules that can never change. Members can still rotate the key.
+     * them managers: nobody is more than another) and rules that let nobody add
+     * or remove members, change roles or change the rules. Members can still
+     * rotate the key. The roster is signed; the rules are kept and enforced by
+     * the Bridge, so a member colluding with it could still relax them and add
+     * someone (signed, and in the log). {@link open} with `immutableMembers`
+     * checks the roster each time.
      */
     async createImmutable(
         subject: Subject,

@@ -69,6 +69,7 @@ SDK runs in browsers only.
   - [5. Senders with no account](#5-senders-with-no-account)
   - [6. Live notifications](#6-live-notifications)
   - [7. Groups by the entity they serve](#7-groups-by-the-entity-they-serve)
+  - [Breaking changes: roles and rules on the Bridge](#breaking-changes-roles-and-rules-on-the-bridge)
 - [What's included](#whats-included)
 - [Search over encrypted data](#search-over-encrypted-data)
 - [Live audio and video](#live-audio-and-video)
@@ -358,7 +359,9 @@ An operation needs every rule it touches: adding or removing a **manager** also
 needs `changeRoles`. Some things have no rule: any member may rotate the key
 and renew their own leaf, nobody removes themselves (another member does), and a
 Group with managers always keeps at least one. `createImmutable` sets
-`addMembers`, `removeMembers`, `changeRoles` and `changeRules` to `"nobody"`.
+`addMembers`, `removeMembers`, `changeRoles` and `changeRules` to `"nobody"`; as
+rules are the Bridge's, `open(subject, { immutableMembers })` is what checks the
+signed roster.
 
 A member who lost the Group's current key can still remove someone, but that
 abandons the Group's history for everyone and needs `changeRules`,
@@ -782,10 +785,6 @@ after it reads and verifies. With the low-level API, each of `SPACE_CREATE`,
 `spaceUpdated`, `spaceDeleted`); a deletion carries only `spaceId` and
 `contextId`.
 
-> **Breaking:** `space.onChange` now receives `SpaceChange`: a deletion carries only `spaceId`, `contextId`
-> and `changeKind: "deleted"`. `SpaceChangeKind` no longer has `"deleted"`, and the `SPACE_DELETE` payload is
-> `SpaceDeletedEventData`.
-
 A Space has eight rules, kept and enforced by the Bridge as a Group's are. Each
 is `"managers"`, `"members"` or `"nobody"`:
 
@@ -821,6 +820,25 @@ older history or swaps a key after a reload is not caught. Your own store works
 too: any object with `load(key)` and `save(key, blob, expected)` (`PinStore`),
 where `save` is a compare-and-swap, passed to `connection.setPinStore` right
 after connecting.
+
+### Breaking changes: roles and rules on the Bridge
+
+Roles and rules of Groups and Spaces are now kept and enforced by the Bridge, not
+signed. What changed for callers:
+
+- `GroupLogEntry` has `added` in place of `addedUsers` and `addedManagers`, and
+  `GroupLogKind` no longer has `"roles"` or `"policy"`: role and rule changes are
+  not in the log.
+- `SpaceLogEntry.refreshedGroups` entries no longer have `role`.
+- A Space `manager` no longer implies permissions: the Space's rules
+  (`SpaceRules`) say what each role may do.
+- Reads return rules as `ServedRules<...>` (`Group.rules`, `GroupSummary.rules`,
+  `SpaceState.rules`): a rule may be `""` when the Bridge serves none that parses.
+- `space.onChange` receives `SpaceChange`: a deletion carries only `spaceId`,
+  `contextId` and `changeKind: "deleted"`. `SpaceChangeKind` no longer has
+  `"deleted"`, and the `SPACE_DELETE` payload is `SpaceDeletedEventData`.
+- `GroupErrorCode.CANNOT_EXTRACT_SPACE_CHANGED_EVENT` is removed (0xd0024 is not
+  reused); the Space events have `CANNOT_EXTRACT_SPACE_{CREATED,UPDATED,DELETED}_EVENT`.
 
 ## What's included
 

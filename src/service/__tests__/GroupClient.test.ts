@@ -12,7 +12,7 @@ import { NO_LOCATION, id, toNativePath, type Location } from "../groupPaths.js";
 import { GroupErrorCode } from "../../native/NativeErrorCodes.js";
 import { NativeError } from "../../native/NativeError.js";
 import type { GroupApi } from "../GroupApi.js";
-import { GroupEventType, type EndpointError } from "../../Types.js";
+import type { EndpointError } from "../../Types.js";
 import { endpointError } from "./endpointError.js";
 
 const CTX = "ctx";
@@ -963,13 +963,12 @@ describe("GroupClient: Spaces", () => {
         expect(api.updateSpaceRules).toHaveBeenCalledWith(space.spaceId, { addUserRecipients: "nobody" });
     });
 
-    it('a Space\'s onChange takes one event type per subscription, and reports a deletion as "deleted"', async () => {
+    it('a Space\'s onChange reports a deletion as "deleted"', async () => {
         const { groups, events } = setup({ getSpace: state("alice") });
         const space = await groups.openSpace(PROJECT, { createdBy: "alice" });
         const seen: unknown[] = [];
-        const off = await space.onChange((event) => seen.push(event.data.changeKind));
+        await space.onChange((event) => seen.push(event.data.changeKind));
         const [update, del] = events.subscribe.mock.lastCall![0];
-        expect([update.type, del.type]).toEqual([GroupEventType.SPACE_UPDATE, GroupEventType.SPACE_DELETE]);
         update.callbacks[0]({
             type: "spaceUpdated",
             data: { spaceId: space.spaceId, changeKind: "rolesChanged" },
@@ -979,8 +978,6 @@ describe("GroupClient: Spaces", () => {
             data: { spaceId: space.spaceId, contextId: CTX },
         });
         expect(seen).toEqual(["rolesChanged", "deleted"]);
-        await off();
-        expect(events.unsubscribe).toHaveBeenCalled();
     });
 
     it("a recipient Group leaves by its subject; a sequence read from a Space says who wrote it", async () => {

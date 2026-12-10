@@ -128,6 +128,11 @@ describe("GroupApi spaces", () => {
                 { userId: "bob", role: "user" },
             ],
         ]);
+        const both = { group: "legal", userId: "bob", role: "user" } as never;
+        await expect(api.setSpaceRoles("s1", [both])).rejects.toThrow(TypeError);
+        await expect(api.addSpaceRecipients("s1", [{ ...(both as object), user: ALICE } as never])).rejects.toThrow(
+            TypeError,
+        );
         await api.updateSpaceRules("s1", { rotateKey: "managers" });
         expect(native.updateSpaceRules).toHaveBeenCalledWith(PTR, ["s1", { rotateKey: "managers" }]);
     });

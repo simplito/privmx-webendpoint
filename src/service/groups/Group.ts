@@ -71,13 +71,14 @@ export class Group<P = Place> {
     }
 
     /**
-     * The Group's verified state: roster, rules, epoch (`keyVersion`) and metadata.
+     * The Group's state: roster, keys and epoch (`keyVersion`) verified, metadata opened; roles and
+     * rules as the Bridge serves them.
      * @throws {GroupClientError} when the Group did not verify
      */
     async state(): Promise<GroupState> {
         return verified(await this.core.api.getGroup(this.groupId));
     }
-    /** The signed history of the Group, verified from its creation: who added, removed or promoted whom, and when. */
+    /** The signed history of the Group, verified from its creation: who added or removed whom, and key changes. */
     log(query: PagingQuery): Promise<PagingList<GroupLogEntry>> {
         return this.core.api.getGroupLog(this.groupId, query);
     }
@@ -227,7 +228,7 @@ export class Group<P = Place> {
     replaceMemberKey(userIds: string[]): Promise<number> {
         return this.core.api.replaceGroupMemberKeys(this.groupId, userIds);
     }
-    /** Changes roles; nobody loses access. Needs `changeRoles` (and `addMembers` to promote, `removeMembers` to demote a manager). */
+    /** Changes roles; nobody loses access. Needs `changeRoles`. */
     setRoles(changes: GroupRoleChange[]): Promise<void> {
         return this.core.api.setGroupRoles(this.groupId, changes);
     }
@@ -288,7 +289,8 @@ export class Group<P = Place> {
     onChange(callback: (event: GenericEvent<GroupChange>) => void): Promise<() => Promise<void>> {
         return onChangeOrDelete(
             this.core,
-            [GroupEventType.GROUP_UPDATE, GroupEventType.GROUP_DELETE],
+            GroupEventType.GROUP_UPDATE,
+            GroupEventType.GROUP_DELETE,
             GroupEventSelectorType.GROUP_ID,
             this.groupId,
             callback,

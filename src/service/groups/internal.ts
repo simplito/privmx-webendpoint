@@ -79,24 +79,15 @@ export function join(subject: Subject | undefined, place: LocationOrNone | Place
     return [...subject, ...(place as Place)] as unknown as Location;
 }
 
-/**
- * Subscribes `callback` to the update and the delete events of one Group or Space; a deletion arrives with
- * `changeKind: "deleted"`, so one `switch` covers both.
- * @param {Core} core the client's core
- * @param {Array} types the update and the delete event type
- * @param {GroupEventSelectorType} selector `GROUP_ID` or `SPACE_ID`
- * @param {string} id the Group's or Space's ID
- * @param {Function} callback called with each change
- * @returns {Promise<Function>} a function that ends the subscription
- */
+// One Group's or Space's update and delete events; a deletion arrives as `changeKind: "deleted"`.
 export async function onChangeOrDelete<C>(
     core: Core,
-    types: [update: GroupEventType, remove: GroupEventType],
+    update: GroupEventType,
+    remove: GroupEventType,
     selector: GroupEventSelectorType,
     id: string,
     callback: (event: GenericEvent<C>) => void,
 ): Promise<() => Promise<void>> {
-    const [update, remove] = types;
     const events = await core.eventManager();
     const deleted = (event: GenericEvent<object>) =>
         callback({ ...event, data: { ...event.data, changeKind: "deleted" } } as GenericEvent<C>);

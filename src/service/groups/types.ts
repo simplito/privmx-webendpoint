@@ -90,8 +90,8 @@ export type OpenOptions =
       }
     | {
           /**
-           * For a Group made with `createImmutable`: the users it must hold, exactly.
-           * Anything else fails with `GROUP_MEMBERSHIP_MISMATCH`.
+           * For a Group made with `createImmutable`: the users its verified roster must hold, exactly, at
+           * open time. Anything else fails with `GROUP_MEMBERSHIP_MISMATCH`.
            */
           immutableMembers: string[];
           createdBy?: undefined;

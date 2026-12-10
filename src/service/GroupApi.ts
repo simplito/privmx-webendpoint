@@ -136,7 +136,15 @@ function fromNativeEnvelope(native: NativeDecryptedEnvelope): DecryptedEnvelope 
 
 const asRole = (role: string): "user" | "manager" => (role === "manager" ? "manager" : "user");
 
+// A Space recipient or role change names a Group or a user: exactly one.
+function assertGroupOrUser(x: object): void {
+    if ("group" in x === ("userId" in x || "user" in x)) {
+        throw new TypeError("name a recipient by `group` or by its user, not both or neither");
+    }
+}
+
 function toNativeSpaceRecipient(recipient: SpaceRecipient): NativeSpaceRecipient {
+    assertGroupOrUser(recipient);
     return "group" in recipient
         ? { groupId: recipient.group, role: recipient.role }
         : { user: recipient.user, role: recipient.role };
@@ -1653,7 +1661,8 @@ export class GroupApi extends BaseApi {
 
     /**
      * Makes a new key the removed do not get, and returns its version (the
-     * current one when nothing was removed).
+     * current one when nothing was removed). Allowed by the `removeRecipients`
+     * rule, and `changeRoles` too for a manager.
      *
      * Checked against the Space's verified history before anything is sent.
      * When every recipient named is already out of the Space, the call
@@ -1672,7 +1681,8 @@ export class GroupApi extends BaseApi {
 
     /**
      * Makes a new key, wrapped for every recipient's current key, with its
-     * rungs to the earlier keys, and returns its version.
+     * rungs to the earlier keys, and returns its version. Allowed by the
+     * `rotateKey` rule.
      *
      * The key ladder: only the current key is wrapped for the recipients, and
      * each version seals the earlier ones it skips to, so whoever holds the
@@ -1703,9 +1713,12 @@ export class GroupApi extends BaseApi {
     async setSpaceRoles(spaceId: string, changes: SpaceRoleChange[]): Promise<void> {
         return this.native.setSpaceRoles(this.servicePtr, [
             spaceId,
-            changes.map((c) =>
-                "group" in c ? { groupId: c.group, role: c.role } : { userId: c.userId, role: c.role },
-            ),
+            changes.map((c) => {
+                assertGroupOrUser(c);
+                return "group" in c
+                    ? { groupId: c.group, role: c.role }
+                    : { userId: c.userId, role: c.role };
+            }),
         ]);
     }
 

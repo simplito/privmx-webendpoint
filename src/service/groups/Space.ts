@@ -158,7 +158,7 @@ export class Space<P = Place> {
             await spaceRecipients(this.core, recipients),
         );
     }
-    /** Makes a new key the removed do not get. @returns the new key version */
+    /** Makes a new key the removed do not get. Needs `removeRecipients` (and `changeRoles` for a manager). @returns the new key version */
     async removeRecipients(
         recipients: Array<{ subject: Subject } | { group: string } | { userId: string }>,
     ): Promise<number> {
@@ -214,7 +214,8 @@ export class Space<P = Place> {
     onChange(callback: (event: GenericEvent<SpaceChange>) => void): Promise<() => Promise<void>> {
         return onChangeOrDelete(
             this.core,
-            [GroupEventType.SPACE_UPDATE, GroupEventType.SPACE_DELETE],
+            GroupEventType.SPACE_UPDATE,
+            GroupEventType.SPACE_DELETE,
             GroupEventSelectorType.SPACE_ID,
             this.spaceId,
             callback,
