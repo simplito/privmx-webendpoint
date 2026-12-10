@@ -844,7 +844,10 @@ callers:
   subscription: `spaceCreated` (`SPACE_CREATE`), `spaceUpdated` (`SPACE_UPDATE`)
   and `spaceDeleted` (`SPACE_DELETE`).
 - `GroupErrorCode.CANNOT_EXTRACT_SPACE_CHANGED_EVENT` is removed (0xd0024 is not
-  reused); the Space events have `CANNOT_EXTRACT_SPACE_{CREATED,UPDATED,DELETED}_EVENT`.
+  reused); the Space events have `CANNOT_EXTRACT_SPACE_{CREATED,UPDATED,DELETED}_EVENT`
+  (0xd0026 to 0xd0028). 0xd0025 is `GROUP_CHANGE_NEEDS_ANOTHER_MANAGER`: a manager
+  that wrote the Group's metadata cannot demote itself or narrow its own
+  metadata rule; another manager has to.
 
 ## What's included
 

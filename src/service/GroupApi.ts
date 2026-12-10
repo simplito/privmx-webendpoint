@@ -1034,7 +1034,10 @@ export class GroupApi extends BaseApi {
      *
      * A demotion refuses a metadata plane written by an author who loses that
      * plane's rule with it: carried forward under the caller's name as for
-     * {@link updateGroupRules}.
+     * {@link updateGroupRules}. A manager that wrote the Group's metadata cannot
+     * take its own role away, even with another manager in the Group: that
+     * throws `GroupErrorCode.GROUP_CHANGE_NEEDS_ANOTHER_MANAGER` before anything
+     * is sent, and another manager has to make the change.
      *
      * @param {string} groupId ID of the Group
      * @param {GroupRoleChange[]} changes the members and the role each takes
@@ -1051,8 +1054,9 @@ export class GroupApi extends BaseApi {
      *
      * Narrowing `editPublicMeta` or `editPrivateMeta` refuses a plane whose
      * author loses the rule: this call carries it forward under the caller's
-     * name, and is refused before sending when the caller would lose that rule
-     * itself while such a plane exists.
+     * name, and throws `GroupErrorCode.GROUP_CHANGE_NEEDS_ANOTHER_MANAGER`
+     * before sending when the caller would lose that rule itself while such a
+     * plane exists: a member that keeps the rule has to make the change.
      *
      * @param {string} groupId ID of the Group
      * @param {GroupRulesUpdate} rules the rules to change, at least one

@@ -386,12 +386,14 @@ export const GroupErrorCode = {
     GROUP_WRONG_CREATOR: 0xd0022,
     // 0xd0023 is reserved: it was "this device knows the subject under another Group", removed with the subject pin.
     // 0xd0024 is reserved: it was "Cannot extract SpaceChangedEvent", one event for every Space change.
+    /** Another manager has to make this change: it would leave the Group's metadata with no author allowed to write it */
+    GROUP_CHANGE_NEEDS_ANOTHER_MANAGER: 0xd0025,
     /** Cannot extract SpaceCreatedEvent */
-    CANNOT_EXTRACT_SPACE_CREATED_EVENT: 0xd0025,
+    CANNOT_EXTRACT_SPACE_CREATED_EVENT: 0xd0026,
     /** Cannot extract SpaceUpdatedEvent */
-    CANNOT_EXTRACT_SPACE_UPDATED_EVENT: 0xd0026,
+    CANNOT_EXTRACT_SPACE_UPDATED_EVENT: 0xd0027,
     /** Cannot extract SpaceDeletedEvent */
-    CANNOT_EXTRACT_SPACE_DELETED_EVENT: 0xd0027,
+    CANNOT_EXTRACT_SPACE_DELETED_EVENT: 0xd0028,
     /**
      * The Bridge's error 0x622B: the Group predates group rules and must be recreated. Raised in the
      * `"Server"` scope (0xF000), so the full code is `0xF000622B`.
@@ -553,6 +555,8 @@ export const SearchErrorCode = {
     MALFORMED_INTERNAL_FILE: 0xb0005,
     /** Malformed file lock */
     MALFORMED_FILE_LOCK: 0xb0006,
+    /** `lastId` cannot be combined with `sortBy: "relevance"` */
+    LAST_ID_WITH_RELEVANCE: 0xb0007,
     /** Can't register VFS */
     DATABASE_VFS_REGISTER: 0xb0101,
     /** Can't open database */
