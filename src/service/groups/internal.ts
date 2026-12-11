@@ -11,13 +11,17 @@ limitations under the License.
 
 // Shared by the Group client classes; not exported from the package.
 import type { EventManager } from "../../events/EventManager.js";
+import { createGroupSubscription, type GenericEvent } from "../../events/subscriptions.js";
 import type { GroupApi } from "../GroupApi.js";
 import { NO_LOCATION, type Location, type LocationOrNone } from "../groupPaths.js";
 import { GroupErrorCode } from "../../native/NativeErrorCodes.js";
 import {
+    GroupEventSelectorType,
+    GroupEventType,
     type Group as GroupState,
     type GroupRules,
     type GroupRulesUpdate,
+    type ServedRules,
     type UserWithPubKey,
 } from "../../Types.js";
 import { GroupClientError } from "./GroupClientError.js";
@@ -31,12 +35,12 @@ import type {
     CreateOptions,
 } from "./types.js";
 
-/** Throws when the core could not verify the Group: its roster and rules would be the Bridge's word alone. */
+/** Throws when the core could not verify the Group: its roster would be the Bridge's word alone. */
 export function verified(state: GroupState): GroupState {
     if (state.error) {
         throw new GroupClientError(
             state.error.code,
-            "the Group did not verify; its roster and rules are not shown",
+            "the Group did not verify; its roster is not shown",
         );
     }
     return state;
@@ -75,7 +79,26 @@ export function join(subject: Subject | undefined, place: LocationOrNone | Place
     return [...subject, ...(place as Place)] as unknown as Location;
 }
 
-export function isImmutable(rules: GroupRulesUpdate | undefined): boolean {
+// One Group's or Space's update and delete events; a deletion arrives as `changeKind: "deleted"`.
+export async function onChangeOrDelete<C>(
+    core: Core,
+    update: GroupEventType,
+    remove: GroupEventType,
+    selector: GroupEventSelectorType,
+    id: string,
+    callback: (event: GenericEvent<C>) => void,
+): Promise<() => Promise<void>> {
+    const events = await core.eventManager();
+    const deleted = (event: GenericEvent<object>) =>
+        callback({ ...event, data: { ...event.data, changeKind: "deleted" } } as GenericEvent<C>);
+    const ids = await events.subscribe([
+        createGroupSubscription({ type: update, selector, id, callbacks: [callback as never] }),
+        createGroupSubscription({ type: remove, selector, id, callbacks: [deleted] }),
+    ]);
+    return () => events.unsubscribe(ids);
+}
+
+export function isImmutable(rules: Partial<ServedRules<GroupRules>> | undefined): boolean {
     return (Object.keys(IMMUTABLE) as Array<keyof GroupRules>).every(
         (rule) => rules?.[rule] === "nobody",
     );
@@ -135,7 +158,7 @@ export class Core {
         return this.events();
     }
 
-    /** The ID of the Group of `subject`, once its signed rules say `createdBy` made it. */
+    /** The ID of the Group of `subject`, once its verified creator (the signer of its first statement) is `createdBy`. */
     async groupOfSubject(named: GroupBySubject): Promise<string> {
         if (typeof named.createdBy !== "string" || named.createdBy.length === 0) {
             throw new TypeError(

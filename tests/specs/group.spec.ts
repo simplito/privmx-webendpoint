@@ -253,7 +253,7 @@ test.describe("GroupTest", () => {
             await groupApi.updateGroupPrivateMeta(groupId, enc.encode("v2_priv"), 1);
             const privateUpdated = await groupApi.getGroup(groupId);
 
-            // The rules are a signed statement of their own: they move no metadata or roster counter.
+            // The rules are the Bridge's state, not signed: they move no metadata or roster counter.
             await groupApi.updateGroupRules(groupId, { addMembers: "members" });
             const rulesUpdated = await groupApi.getGroup(groupId);
 

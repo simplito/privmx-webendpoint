@@ -604,7 +604,8 @@ export interface GroupGrantWithKey {
  * @param {string} groupId ID of the Group
  * @param {string} groupPubKey Group identity public key (base58-DER encoded)
  * @param {number} createDate Group creation timestamp
- * @param {string} creator ID of user who created the Group
+ * @param {string} creator ID of user who created the Group (the signer of its first statement); `""` when
+ *   the answer is not attested by the Group's latest statement (`error` is then set)
  * @param {number} lastModificationDate Group last modification timestamp
  * @param {string} lastModifier ID of the user who last modified the Group
  * @param {string[]} users list of users (their IDs) with access to the Group, excluding
@@ -641,17 +642,20 @@ export interface Group {
     keyVersion: number;
     /** Who beside the members may read the Group's identity key, roster and statements. The Bridge's own setting. */
     visibleTo: "members" | "context";
-    /** The Group's signed rules. Empty strings when the rules served do not parse. */
-    rules: GroupRules;
+    /** As the Bridge serves them. */
+    rules: ServedRules<GroupRules>;
     type?: string;
 }
 
 /** Who a Group rule allows: its managers, all its members, or nobody. */
 export type Who = "managers" | "members" | "nobody";
 
+/** Rules as a read returns them: a rule is `""` when the Bridge serves none that parses. */
+export type ServedRules<R> = { [K in keyof R]: R[K] | "" };
+
 /**
- * Who may do what in a Group, as the Group's signed statements bind it. Every
- * rule defaults to `"managers"`. An operation needs every rule it touches: adding a manager needs
+ * Who may do what in a Group, kept and enforced by the Bridge (see
+ * {@link GroupApi}). Every rule defaults to `"managers"`. An operation needs every rule it touches: adding a manager needs
  * `addMembers` and `changeRoles`, removing one `removeMembers` and
  * `changeRoles`.
  *
@@ -836,16 +840,16 @@ export interface GroupPublicKey {
     groupId: string;
     epoch: number;
     pubKey: string;
-    /** Who created the Group. Held to the Group's latest signed statement: its rules name the creator. */
+    /** Who created the Group: the signer of its first statement. Check it before trusting a Group found under a derived ID. */
     creator: string;
 }
 
 // ── Spaces: one key for several Groups ──────────────────────────────────────
 
 /**
- * Who a Space's key is wrapped for: a Group, by its ID, or one user. A
- * "manager" may change the recipients and the meta; everyone may write, read
- * and replace the key.
+ * Who a Space's key is wrapped for: a Group, by its ID, or one user. What each
+ * role may do is the Space's rules ({@link SpaceRules}); everyone may write
+ * and read.
  */
 export type SpaceRecipient =
     | { group: string; role: "user" | "manager" }
@@ -853,6 +857,40 @@ export type SpaceRecipient =
 
 /** A recipient to remove. */
 export type SpaceRecipientRef = { group: string } | { userId: string };
+
+/** A recipient's new role, for {@link GroupApi.setSpaceRoles}. */
+export type SpaceRoleChange =
+    | { group: string; role: "user" | "manager" }
+    | { userId: string; role: "user" | "manager" };
+
+/**
+ * Who of a Space's recipients may do what. Each rule is `"managers"` (a
+ * recipient whose role, its own or that of a recipient Group it acts through,
+ * is `"manager"`), `"members"` (any recipient) or `"nobody"`; `rotateKey` is
+ * never `"nobody"`, so a stale key stays replaceable. Adding a Group takes
+ * `addGroupRecipients` and adding a user `addUserRecipients` (an addition of
+ * both kinds takes both); adding or removing a manager also takes
+ * `changeRoles`; deleting the Space is the managers'. Kept and enforced by the
+ * Bridge (see {@link GroupApi}).
+ */
+export interface SpaceRules {
+    /** Who may add recipient Groups. Default `"managers"`. */
+    addGroupRecipients: Who;
+    /** Who may add recipient users. Default `"managers"`. */
+    addUserRecipients: Who;
+    /** Who may remove recipients. Default `"managers"`. */
+    removeRecipients: Who;
+    /** Who may change recipients' roles ({@link GroupApi.setSpaceRoles}). Default `"managers"`. */
+    changeRoles: Who;
+    /** Who may change these rules ({@link GroupApi.updateSpaceRules}). Default `"managers"`. */
+    changeRules: Who;
+    /** Who may move the Space to a new key without removing anybody. Default `"members"`. */
+    rotateKey: "managers" | "members";
+    /** Who may rewrite the public metadata. Default `"managers"`. */
+    editPublicMeta: Who;
+    /** Who may rewrite the private metadata. Default `"managers"`. */
+    editPrivateMeta: Who;
+}
 
 export interface SpaceState {
     spaceId: string;
@@ -872,12 +910,15 @@ export interface SpaceState {
     publicMeta: Uint8Array;
     /**
      * Encrypted under the Space's key and signed by its writer, whom your
-     * UserVerifier vouches for. Only managers write it (PrivMX Bridge enforces
-     * this); the signature proves only that a holder of the Space's key wrote it.
+     * UserVerifier vouches for. Who may write it is the `editPrivateMeta` rule
+     * (PrivMX Bridge enforces it); the signature proves only that a holder of
+     * the Space's key wrote it.
      */
     privateMeta: Uint8Array;
     publicMetaVersion: number;
     privateMetaVersion: number;
+    /** As the Bridge serves them. */
+    rules: ServedRules<SpaceRules>;
 }
 
 /** How the author of a value in a Space had access to it. */
@@ -1065,14 +1106,18 @@ export interface GroupSummary {
     /** Empty until this device has verified the Group (for example with `getGroup`). Build grants with `grantFor`. */
     groupPubKey: string;
     createDate: number;
+    /**
+     * Who created the Group, as the Bridge's listing serves it: not verified. For a verified creator (the
+     * committer of the Group's first statement) use `getGroupPublicKey` or `getGroup`.
+     */
     creator: string;
     lastModificationDate: number;
     lastModifier: string;
     publicMetaVersion: number;
     privateMetaVersion: number;
     rosterVersion: number;
-    /** The rules as the listing serves them, unverified (a listing carries no signed statement). Empty strings when they do not parse. */
-    rules: GroupRules;
+    /** As the Bridge serves them. */
+    rules: ServedRules<GroupRules>;
     keyVersion: number;
     visibleTo: "members" | "context";
     type?: string;
@@ -1147,19 +1192,20 @@ export interface GroupCustomEventData {
 }
 
 /**
- * Payload of every Space event (created, changed, deleted). It is the Bridge's
- * word alone: treat it as a hint to read the Space again, which verifies its
- * signed history.
+ * Payload of a Space created or updated event (`SPACE_CREATE`, `SPACE_UPDATE`).
+ * It is the Bridge's word alone: treat it as a hint to read the Space again,
+ * which verifies its signed history.
  *
  * @type {SpaceChangedEventData}
  *
  * @param {string} spaceId ID of the Space
  * @param {string} contextId ID of the Context
- * @param {number} keyVersion version of the Space key after the change (0 when deleted)
+ * @param {number} keyVersion version of the Space key after the change
  * @param {number} publicMetaVersion version of the public metadata after the change
  * @param {number} privateMetaVersion version of the private metadata after the change
  * @param {string} changeKind "created", "recipientsAdded", "recipientsRemoved",
- *   "keyRotated", "keyStale", "metaUpdated" or "deleted"
+ *   "keyRotated", "keyStale", "metaUpdated", "rolesChanged"
+ *   ({@link GroupApi.setSpaceRoles}) or "rulesUpdated" ({@link GroupApi.updateSpaceRules})
  */
 export interface SpaceChangedEventData {
     spaceId: string;
@@ -1178,7 +1224,21 @@ export type SpaceChangeKind =
     | "keyRotated"
     | "keyStale"
     | "metaUpdated"
-    | "deleted";
+    | "rolesChanged"
+    | "rulesUpdated";
+
+/**
+ * Payload of a Space deleted event (`SPACE_DELETE`): which Space is gone.
+ *
+ * @type {SpaceDeletedEventData}
+ *
+ * @param {string} spaceId ID of the Space
+ * @param {string} contextId ID of the Context
+ */
+export interface SpaceDeletedEventData {
+    spaceId: string;
+    contextId: string;
+}
 
 /**
  * Payload of a Group deleted event.
@@ -1648,7 +1708,7 @@ export enum GroupEventType {
     GROUP_DELETE = 2,
     /** A Space the user can read was created. Selector: `CONTEXT_ID`. */
     SPACE_CREATE = 3,
-    /** A Space changed: recipients, key, stale key or metadata. Selector: `CONTEXT_ID` or `SPACE_ID`. */
+    /** A Space changed: recipients, key, stale key, metadata, roles or rules. Selector: `CONTEXT_ID` or `SPACE_ID`. */
     SPACE_UPDATE = 4,
     /** A Space was deleted. Selector: `CONTEXT_ID` or `SPACE_ID`. */
     SPACE_DELETE = 5,

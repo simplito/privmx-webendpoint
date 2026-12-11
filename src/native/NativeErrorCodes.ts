@@ -335,7 +335,10 @@ export const GroupErrorCode = {
     GROUP_DATA_INTEGRITY: 0xd000a,
     /** Reserved: no longer thrown (was "Group version chain link broken"). Kept so the code is never reused. */
     GROUP_CHAIN_BROKEN: 0xd000b,
-    /** Group version signer was not an authorized manager (G2) */
+    /**
+     * A Space statement whose signer is no recipient, or whose signature, signer key or Group key refresh does not
+     * verify; or a Group call this client refused before sending because the caller lacks a rule as the Bridge serves it
+     */
     GROUP_UNAUTHORIZED_SIGNER: 0xd000c,
     /** Group membership in signed data does not match bridge-served fields */
     GROUP_MEMBERSHIP_MISMATCH: 0xd000d,
@@ -382,8 +385,15 @@ export const GroupErrorCode = {
     /** The Group or Space was created by someone other than the expected user */
     GROUP_WRONG_CREATOR: 0xd0022,
     // 0xd0023 is reserved: it was "this device knows the subject under another Group", removed with the subject pin.
-    /** Cannot extract SpaceChangedEvent */
-    CANNOT_EXTRACT_SPACE_CHANGED_EVENT: 0xd0024,
+    // 0xd0024 is reserved: it was "Cannot extract SpaceChangedEvent", one event for every Space change.
+    /** Another manager has to make this change: it would leave the Group's metadata with no author allowed to write it */
+    GROUP_CHANGE_NEEDS_ANOTHER_MANAGER: 0xd0025,
+    /** Cannot extract SpaceCreatedEvent */
+    CANNOT_EXTRACT_SPACE_CREATED_EVENT: 0xd0026,
+    /** Cannot extract SpaceUpdatedEvent */
+    CANNOT_EXTRACT_SPACE_UPDATED_EVENT: 0xd0027,
+    /** Cannot extract SpaceDeletedEvent */
+    CANNOT_EXTRACT_SPACE_DELETED_EVENT: 0xd0028,
     /**
      * The Bridge's error 0x622B: the Group predates group rules and must be recreated. Raised in the
      * `"Server"` scope (0xF000), so the full code is `0xF000622B`.
@@ -545,6 +555,8 @@ export const SearchErrorCode = {
     MALFORMED_INTERNAL_FILE: 0xb0005,
     /** Malformed file lock */
     MALFORMED_FILE_LOCK: 0xb0006,
+    /** `lastId` cannot be combined with `sortBy: "relevance"` */
+    LAST_ID_WITH_RELEVANCE: 0xb0007,
     /** Can't register VFS */
     DATABASE_VFS_REGISTER: 0xb0101,
     /** Can't open database */
