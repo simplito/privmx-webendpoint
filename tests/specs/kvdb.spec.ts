@@ -5,7 +5,7 @@ import type { Endpoint } from "../../src";
 import { ContainerPolicy, PagingQuery, PolicyEntry, SortOrder } from "../../src/Types";
 import { setupUsers } from "../test-utils";
 
-// Own context per test on a running Bridge (fixtures.ts freshContext), so tests can run in parallel.
+// Own context and main user per test on a running Bridge (fixtures.ts freshContext), so tests can run in parallel.
 test.use({ freshContext: true });
 test.describe.configure({ mode: "parallel" });
 
