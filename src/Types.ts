@@ -212,7 +212,7 @@ export interface ContextCustomEventData {
  * @param {string} contextId ID of the Context
  * @param {string} threadId ID ot the Thread
  * @param {number} createDate Thread creation timestamp
- * @param {string} author ID of the user who created the Thread
+ * @param {string} creator ID of the user who created the Thread
  * @param {number} lastModificationDate Thread last modification timestamp
  * @param {string} lastModifier ID of the user who last modified the Thread
  * @param {string[]} users list of users (their IDs) with access to the Thread
@@ -224,6 +224,7 @@ export interface ContextCustomEventData {
  * @param {ContainerPolicy} policy Thread's policies
  * @param {number} messagesCount total number of messages in the Thread
  * @param {EndpointError | null} error set when retrieval and decryption of the Thread failed, null otherwise
+ * @param {number} schemaVersion Version of the Thread data structure and how it is encoded/encrypted
  *
  */
 export interface Thread {
@@ -242,6 +243,7 @@ export interface Thread {
     policy: ContainerPolicy;
     messagesCount: number;
     error: EndpointError | null;
+    schemaVersion: number;
     groups: GroupGrant[];
     staleGroups: string[];
 }
@@ -255,8 +257,9 @@ export interface Thread {
  * @param {Uint8Array} publicMeta message's public metadata
  * @param {Uint8Array} privateMeta message's private metadata
  * @param {Uint8Array} data message's data
- * @param {string} authorPubKey public key of an author of the message
+ * @param {string} lastModifierPubKey public key of the user who last modified the message
  * @param {EndpointError | null} error set when retrieval and decryption of the message failed, null otherwise
+ * @param {number} schemaVersion Version of the message data structure and how it is encoded/encrypted
  *
  */
 export interface Message {
@@ -264,8 +267,9 @@ export interface Message {
     publicMeta: Uint8Array;
     privateMeta: Uint8Array;
     data: Uint8Array;
-    authorPubKey: string;
+    lastModifierPubKey: string;
     error: EndpointError | null;
+    schemaVersion: number;
 }
 
 /**
@@ -277,6 +281,8 @@ export interface Message {
  * @param {string} messageId ID of the message
  * @param {number} createDate message's creation timestamp
  * @param {string} author ID of the user who created the message
+ * @param {number} lastModificationDate message's last modification timestamp
+ * @param {string} lastModifier ID of the user who last modified the message
  *
  */
 export interface ServerMessageInfo {
@@ -284,6 +290,8 @@ export interface ServerMessageInfo {
     messageId: string;
     createDate: number;
     author: string;
+    lastModificationDate: number;
+    lastModifier: string;
 }
 
 /**
@@ -295,7 +303,7 @@ export interface ServerMessageInfo {
  * @param {string} contextId ID of the Context
  * @param {number} createDate Store creation timestamp
  * @param {string} creator ID of user who created the Store
- * @param {number} lastModificationDate Thread last modification timestamp
+ * @param {number} lastModificationDate Store last modification timestamp
  * @param {number} lastFileDate timestamp of last created file
  * @param {string} lastModifier ID of the user who last modified the Store
  * @param {string[]} users list of users (their IDs) with access to the Store
@@ -306,6 +314,7 @@ export interface ServerMessageInfo {
  * @param {ContainerPolicy} policy Store's policies
  * @param {number} filesCount total number of files in the Store
  * @param {EndpointError | null} error set when retrieval and decryption of the Store failed, null otherwise
+ * @param {number} schemaVersion Version of the Store data structure and how it is encoded/encrypted
  *
  */
 export interface Store {
@@ -324,8 +333,26 @@ export interface Store {
     policy: ContainerPolicy;
     filesCount: number;
     error: EndpointError | null;
+    schemaVersion: number;
     groups: GroupGrant[];
     staleGroups: string[];
+}
+
+/**
+ * One range of a file rewritten by a random write, as reported in the
+ * `FILE_UPDATE` event.
+ *
+ * @type {FileChange}
+ *
+ * @param {number} pos position of the first changed chunk
+ * @param {number} length length aligned to full chunks
+ * @param {boolean} truncate whether all data past the change was removed
+ *
+ */
+export interface FileChange {
+    pos: number;
+    length: number;
+    truncate: boolean;
 }
 
 /**
@@ -337,8 +364,10 @@ export interface Store {
  * @param {Uint8Array} publicMeta file's public metadata
  * @param {Uint8Array} privateMeta file's private metadata
  * @param {number} size file's size
- * @param {string} authorPubKey public key of an author of the file
- * @param {number} tatusCode status code of retrieval and decryption of the file
+ * @param {string} lastModifierPubKey public key of the user who last modified the file
+ * @param {EndpointError | null} error set when retrieval and decryption of the file failed, null otherwise
+ * @param {number} schemaVersion Version of the file data structure and how it is encoded/encrypted
+ * @param {boolean} randomWrite whether the file supports random write access
  *
  */
 export interface File {
@@ -346,8 +375,10 @@ export interface File {
     publicMeta: Uint8Array;
     privateMeta: Uint8Array;
     size: number;
-    authorPubKey: string;
+    lastModifierPubKey: string;
     error: EndpointError | null;
+    schemaVersion: number;
+    randomWrite: boolean;
 }
 
 /**
@@ -359,6 +390,8 @@ export interface File {
  * @param {string} fileId ID of the file
  * @param {number} createDate file's creation timestamp
  * @param {string} author ID of the user who created the file
+ * @param {number} lastModificationDate file's last modification timestamp
+ * @param {string} lastModifier ID of the user who last modified the file
  *
  */
 export interface ServerFileInfo {
@@ -366,6 +399,8 @@ export interface ServerFileInfo {
     fileId: string;
     createDate: number;
     author: string;
+    lastModificationDate: number;
+    lastModifier: string;
 }
 
 /**
@@ -387,6 +422,7 @@ export interface ServerFileInfo {
  * @param {FilesConfig} filesConfig Inbox' files configuration
  * @param {ContainerWithoutItemPolicy} policy Inbox' policies
  * @param {EndpointError | null} error set when retrieval and decryption of the Inbox failed, null otherwise
+ * @param {number} schemaVersion Version of the Inbox data structure and how it is encoded/encrypted
  *
  */
 export interface Inbox {
@@ -404,6 +440,7 @@ export interface Inbox {
     filesConfig?: FilesConfig;
     policy: ContainerWithoutItemPolicy;
     error: EndpointError | null;
+    schemaVersion: number;
     groups: GroupGrant[];
     staleGroups: string[];
 }
@@ -435,6 +472,7 @@ export interface InboxPublicView {
  * @param {string} authorPubKey public key of the author of an entry
  * @param {number} createDate Inbox entry creation timestamp
  * @param {EndpointError | null} error set when retrieval and decryption of the Inbox entry failed, null otherwise
+ * @param {number} schemaVersion Version of the entry data structure and how it is encoded/encrypted
  */
 export interface InboxEntry {
     entryId: string;
@@ -444,6 +482,7 @@ export interface InboxEntry {
     authorPubKey: string;
     createDate: number;
     error: EndpointError | null;
+    schemaVersion: number;
 }
 
 /**
@@ -472,13 +511,12 @@ export interface FilesConfig {
  * @param {string} contextId ID of the Context
  * @param {string} kvdbId ID ot the KVDB
  * @param {number} createDate KVDB creation timestamp
- * @param {string} author ID of the user who created the KVDB
+ * @param {string} creator ID of the user who created the KVDB
  * @param {number} lastModificationDate KVDB last modification timestamp
  * @param {string} lastModifier ID of the user who last modified the KVDB
  * @param {string[]} users list of users (their IDs) with access to the KVDB
  * @param {string[]} managers list of users (their IDs) with management rights
  * @param {number} version version number (changes on updates)
- * @param {number} lastMsgDate timestamp of last posted message
  * @param {Uint8Array} publicMeta KVDB's public meta data
  * @param {Uint8Array} privateMeta KVDB's private mata data
  * @param {ContainerPolicy} policy KVDB's policies
@@ -496,7 +534,6 @@ export interface Kvdb {
     users: string[];
     managers: string[];
     version: number;
-    lastMsgDate: number;
     publicMeta: Uint8Array;
     privateMeta: Uint8Array;
     policy: ContainerPolicy;
@@ -516,7 +553,7 @@ export interface Kvdb {
  * @param {Uint8Array} publicMeta KVDB entry's public meta data
  * @param {Uint8Array} privateMeta KVDB entry's private mata data
  * @param {Uint8Array} data KVDB entry's data
- * @param {string} authorPubKey public key of an author of the KVDB entry
+ * @param {string} lastModifierPubKey public key of the user who last modified the KVDB entry
  * @param {number} version version of the KVDB entry
  * @param {EndpointError | null} error set when retrival and decryption of the KVDB entry failed, null otherwise
  * @param {number} schemaVersion Version of the KVDB entry data structure and how it is encoded/encrypted
@@ -526,7 +563,7 @@ export interface KvdbEntry {
     publicMeta: Uint8Array;
     privateMeta: Uint8Array;
     data: Uint8Array;
-    authorPubKey: string;
+    lastModifierPubKey: string;
     version: number;
     error: EndpointError | null;
     schemaVersion: number;
@@ -541,6 +578,8 @@ export interface KvdbEntry {
  * @param {string} key KVDB entry's key
  * @param {number} createDate entry creation timestamp
  * @param {string} author ID of the user who created the entry
+ * @param {number} lastModificationDate entry's last modification timestamp
+ * @param {string} lastModifier ID of the user who last modified the entry
  *
  */
 export interface ServerKvdbEntryInfo {
@@ -548,6 +587,8 @@ export interface ServerKvdbEntryInfo {
     key: string;
     createDate: number;
     author: string;
+    lastModificationDate: number;
+    lastModifier: string;
 }
 
 /**
@@ -604,7 +645,8 @@ export interface GroupGrantWithKey {
  * @param {string} groupId ID of the Group
  * @param {string} groupPubKey Group identity public key (base58-DER encoded)
  * @param {number} createDate Group creation timestamp
- * @param {string} creator ID of user who created the Group
+ * @param {string} creator ID of user who created the Group (the signer of its first statement); `""` when
+ *   the answer is not attested by the Group's latest statement (`error` is then set)
  * @param {number} lastModificationDate Group last modification timestamp
  * @param {string} lastModifier ID of the user who last modified the Group
  * @param {string[]} users list of users (their IDs) with access to the Group, excluding
@@ -641,17 +683,20 @@ export interface Group {
     keyVersion: number;
     /** Who beside the members may read the Group's identity key, roster and statements. The Bridge's own setting. */
     visibleTo: "members" | "context";
-    /** The Group's signed rules. Empty strings when the rules served do not parse. */
-    rules: GroupRules;
+    /** As the Bridge serves them. */
+    rules: ServedRules<GroupRules>;
     type?: string;
 }
 
 /** Who a Group rule allows: its managers, all its members, or nobody. */
 export type Who = "managers" | "members" | "nobody";
 
+/** Rules as a read returns them: a rule is `""` when the Bridge serves none that parses. */
+export type ServedRules<R> = { [K in keyof R]: R[K] | "" };
+
 /**
- * Who may do what in a Group, as the Group's signed statements bind it. Every
- * rule defaults to `"managers"`. An operation needs every rule it touches: adding a manager needs
+ * Who may do what in a Group, kept and enforced by the Bridge (see
+ * {@link GroupApi}). Every rule defaults to `"managers"`. An operation needs every rule it touches: adding a manager needs
  * `addMembers` and `changeRoles`, removing one `removeMembers` and
  * `changeRoles`.
  *
@@ -812,8 +857,16 @@ export interface EncryptOptions {
 
 /** Who or what a failure is about. Only the fields that apply are set. */
 export interface GroupErrorDetails {
-    /** The user and key in question: who really signed, or whose key your UserVerifier refused. */
+    /**
+     * The user and key in question: whose key your UserVerifier refused, or who the envelope says signed it.
+     *
+     * On `ENVELOPE_UNVERIFIED_AUTHOR` the `userId` comes from the envelope's unsigned header, so it is the
+     * writer's word and nothing more: use it to tell a person what was refused, never as the user whose key
+     * changed. Passing it to {@link Connection.acceptKeyChange} would let whoever wrote the envelope name the
+     * user whose key you then accept.
+     */
     userId?: string;
+    /** The key itself, in Base58DER: the one the signature was checked against, or the one that was refused. */
     pubKey?: string;
     /** On a wrong kind of envelope. */
     envelopeKind?: "member" | "outsider" | "anonymous" | "space";
@@ -836,16 +889,16 @@ export interface GroupPublicKey {
     groupId: string;
     epoch: number;
     pubKey: string;
-    /** Who created the Group. Held to the Group's latest signed statement: its rules name the creator. */
+    /** Who created the Group: the signer of its first statement. Check it before trusting a Group found under a derived ID. */
     creator: string;
 }
 
 // ── Spaces: one key for several Groups ──────────────────────────────────────
 
 /**
- * Who a Space's key is wrapped for: a Group, by its ID, or one user. A
- * "manager" may change the recipients and the meta; everyone may write, read
- * and replace the key.
+ * Who a Space's key is wrapped for: a Group, by its ID, or one user. What each
+ * role may do is the Space's rules ({@link SpaceRules}); everyone may write
+ * and read.
  */
 export type SpaceRecipient =
     | { group: string; role: "user" | "manager" }
@@ -853,6 +906,40 @@ export type SpaceRecipient =
 
 /** A recipient to remove. */
 export type SpaceRecipientRef = { group: string } | { userId: string };
+
+/** A recipient's new role, for {@link GroupApi.setSpaceRoles}. */
+export type SpaceRoleChange =
+    | { group: string; role: "user" | "manager" }
+    | { userId: string; role: "user" | "manager" };
+
+/**
+ * Who of a Space's recipients may do what. Each rule is `"managers"` (a
+ * recipient whose role, its own or that of a recipient Group it acts through,
+ * is `"manager"`), `"members"` (any recipient) or `"nobody"`; `rotateKey` is
+ * never `"nobody"`, so a stale key stays replaceable. Adding a Group takes
+ * `addGroupRecipients` and adding a user `addUserRecipients` (an addition of
+ * both kinds takes both); adding or removing a manager also takes
+ * `changeRoles`; deleting the Space is the managers'. Kept and enforced by the
+ * Bridge (see {@link GroupApi}).
+ */
+export interface SpaceRules {
+    /** Who may add recipient Groups. Default `"managers"`. */
+    addGroupRecipients: Who;
+    /** Who may add recipient users. Default `"managers"`. */
+    addUserRecipients: Who;
+    /** Who may remove recipients. Default `"managers"`. */
+    removeRecipients: Who;
+    /** Who may change recipients' roles ({@link GroupApi.setSpaceRoles}). Default `"managers"`. */
+    changeRoles: Who;
+    /** Who may change these rules ({@link GroupApi.updateSpaceRules}). Default `"managers"`. */
+    changeRules: Who;
+    /** Who may move the Space to a new key without removing anybody. Default `"members"`. */
+    rotateKey: "managers" | "members";
+    /** Who may rewrite the public metadata. Default `"managers"`. */
+    editPublicMeta: Who;
+    /** Who may rewrite the private metadata. Default `"managers"`. */
+    editPrivateMeta: Who;
+}
 
 export interface SpaceState {
     spaceId: string;
@@ -872,12 +959,15 @@ export interface SpaceState {
     publicMeta: Uint8Array;
     /**
      * Encrypted under the Space's key and signed by its writer, whom your
-     * UserVerifier vouches for. Only managers write it (PrivMX Bridge enforces
-     * this); the signature proves only that a holder of the Space's key wrote it.
+     * UserVerifier vouches for. Who may write it is the `editPrivateMeta` rule
+     * (PrivMX Bridge enforces it); the signature proves only that a holder of
+     * the Space's key wrote it.
      */
     privateMeta: Uint8Array;
     publicMetaVersion: number;
     privateMetaVersion: number;
+    /** As the Bridge serves them. */
+    rules: ServedRules<SpaceRules>;
 }
 
 /** How the author of a value in a Space had access to it. */
@@ -1065,14 +1155,18 @@ export interface GroupSummary {
     /** Empty until this device has verified the Group (for example with `getGroup`). Build grants with `grantFor`. */
     groupPubKey: string;
     createDate: number;
+    /**
+     * Who created the Group, as the Bridge's listing serves it: not verified. For a verified creator (the
+     * committer of the Group's first statement) use `getGroupPublicKey` or `getGroup`.
+     */
     creator: string;
     lastModificationDate: number;
     lastModifier: string;
     publicMetaVersion: number;
     privateMetaVersion: number;
     rosterVersion: number;
-    /** The rules as the listing serves them, unverified (a listing carries no signed statement). Empty strings when they do not parse. */
-    rules: GroupRules;
+    /** As the Bridge serves them. */
+    rules: ServedRules<GroupRules>;
     keyVersion: number;
     visibleTo: "members" | "context";
     type?: string;
@@ -1147,19 +1241,20 @@ export interface GroupCustomEventData {
 }
 
 /**
- * Payload of every Space event (created, changed, deleted). It is the Bridge's
- * word alone: treat it as a hint to read the Space again, which verifies its
- * signed history.
+ * Payload of a Space created or updated event (`SPACE_CREATE`, `SPACE_UPDATE`).
+ * It is the Bridge's word alone: treat it as a hint to read the Space again,
+ * which verifies its signed history.
  *
  * @type {SpaceChangedEventData}
  *
  * @param {string} spaceId ID of the Space
  * @param {string} contextId ID of the Context
- * @param {number} keyVersion version of the Space key after the change (0 when deleted)
+ * @param {number} keyVersion version of the Space key after the change
  * @param {number} publicMetaVersion version of the public metadata after the change
  * @param {number} privateMetaVersion version of the private metadata after the change
  * @param {string} changeKind "created", "recipientsAdded", "recipientsRemoved",
- *   "keyRotated", "keyStale", "metaUpdated" or "deleted"
+ *   "keyRotated", "keyStale", "metaUpdated", "rolesChanged"
+ *   ({@link GroupApi.setSpaceRoles}) or "rulesUpdated" ({@link GroupApi.updateSpaceRules})
  */
 export interface SpaceChangedEventData {
     spaceId: string;
@@ -1178,7 +1273,21 @@ export type SpaceChangeKind =
     | "keyRotated"
     | "keyStale"
     | "metaUpdated"
-    | "deleted";
+    | "rolesChanged"
+    | "rulesUpdated";
+
+/**
+ * Payload of a Space deleted event (`SPACE_DELETE`): which Space is gone.
+ *
+ * @type {SpaceDeletedEventData}
+ *
+ * @param {string} spaceId ID of the Space
+ * @param {string} contextId ID of the Context
+ */
+export interface SpaceDeletedEventData {
+    spaceId: string;
+    contextId: string;
+}
 
 /**
  * Payload of a Group deleted event.
@@ -1667,7 +1776,7 @@ export enum GroupEventType {
     GROUP_DELETE = 2,
     /** A Space the user can read was created. Selector: `CONTEXT_ID`. */
     SPACE_CREATE = 3,
-    /** A Space changed: recipients, key, stale key or metadata. Selector: `CONTEXT_ID` or `SPACE_ID`. */
+    /** A Space changed: recipients, key, stale key, metadata, roles or rules. Selector: `CONTEXT_ID` or `SPACE_ID`. */
     SPACE_UPDATE = 4,
     /** A Space was deleted. Selector: `CONTEXT_ID` or `SPACE_ID`. */
     SPACE_DELETE = 5,

@@ -604,14 +604,23 @@ export class Connection extends BaseApi {
      * The knowledge lives in this connection's memory, and in its
      * {@link PinStore} when it has one.
      *
+     * The change is checked, not taken on the application's word: `newPubKey`
+     * must be the key the Bridge lists for `userId` in that Context now (the
+     * call asks the Bridge), `previousPubKey` the key this connection knows the
+     * user by, and neither key may be pinned to another user of that Context.
+     * Pass a pair the application checked itself: the pair a failed decryption
+     * reports names the author the envelope claims, which is the writer's word.
+     *
      * A GroupApi envelope is checked as of now, not as of the date it claims
      * (that date is the signer's word, and a stolen retired key could backdate
      * it): an envelope signed with `previousPubKey` is refused once this call
      * retired it, as it is after {@link renewIdentity}. Re-encrypt what must
      * stay readable before the change.
      *
-     * Rejects when `previousPubKey` is not the key this connection knows the
-     * user by, or when key continuity is not on: the application's own
+     * Rejects with `InvalidParams` when `newPubKey` is not the key the Bridge
+     * lists for `userId` there, when `previousPubKey` is not the key this
+     * connection knows the user by, when either key is pinned to another user
+     * of that Context, or when key continuity is not on: the application's own
      * verifier decides then, and is the thing to update.
      *
      * @param {string} contextId ID of the Context the user belongs to

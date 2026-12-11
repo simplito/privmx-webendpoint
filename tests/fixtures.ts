@@ -4,13 +4,18 @@ import { MongoClient, Db } from "mongodb";
 import * as path from "path";
 import * as fs from "fs";
 import { fileURLToPath } from "url";
+import { secp256k1 } from "@noble/curves/secp256k1.js";
+import { sha256 } from "@noble/hashes/sha2.js";
+import { randomUUID } from "crypto";
 import { testData } from "./datasets/testData";
 
 // `__dirname` is not defined in ESM (the package is "type": "module").
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
-const COMPOSE_NETWORK = "tests_default";
-const COMPOSE_PROJECT = "tests";
+// COMPOSE_PROJECT_NAME / E2E_CONTAINER_PREFIX: to run beside another compose stack / e2e run.
+const COMPOSE_PROJECT = process.env.COMPOSE_PROJECT_NAME || "tests";
+const COMPOSE_NETWORK = `${COMPOSE_PROJECT}_default`;
+export const CONTAINER_PREFIX = process.env.E2E_CONTAINER_PREFIX || "privmx_e2e_worker_";
 // E2E_MONGO_PORT: for a machine where 27017 is taken by another MongoDB (publish test_mongodb there instead).
 const MONGO_HOST_PORT = Number(process.env.E2E_MONGO_PORT ?? 27017);
 
@@ -21,6 +26,7 @@ type WorkerBackend = {
     containerName: string;
     mongoUrl: string;
     db: Db;
+    tpl: Db;
     mongoClient: MongoClient;
     dockerImage: string;
     envVars: string;
@@ -38,6 +44,14 @@ export type CliContext = {
 
 export type WorkerOptions = {
     dockerImage: string;
+};
+
+export type TestOptions = {
+    /**
+     * Run the test in a new context, with a new main user (testData.contextId/userId/userPrivKey/
+     * userPubKey), on the running Bridge instead of resetting the DB + rebooting it.
+     */
+    freshContext: boolean;
 };
 
 // --- Helpers ---
@@ -62,32 +76,40 @@ async function loadDataset(db: Db, basePath: string, dataSetName: string) {
     }
 }
 
+// The old per-poll `docker inspect` swallowed its own error, so it never failed fast; HTTP alone is enough.
 async function waitForServerReady(port: number, containerName: string) {
     const url = `http://localhost:${port}/privmx-configuration.json`;
     const deadline = Date.now() + 30000;
 
     while (Date.now() < deadline) {
         try {
-            const isRunning = execSync(`docker inspect -f '{{.State.Running}}' ${containerName}`)
-                .toString()
-                .trim();
-            if (isRunning !== "true") {
-                printContainerLogs(containerName);
-                throw new Error(`Container ${containerName} stopped unexpectedly.`);
-            }
-        } catch (e) {
-            /* ignore startup errors */
-        }
-
-        try {
             const res = await fetch(url);
             if (res.ok) return;
         } catch {}
 
-        await new Promise((r) => setTimeout(r, 200));
+        await new Promise((r) => setTimeout(r, 100));
     }
     printContainerLogs(containerName);
     throw new Error(`Server failed to start on port ${port} within 30s`);
+}
+
+// Copies every collection of `db` into `tpl` (the per-worker pristine snapshot).
+async function snapshotDb(db: Db, tpl: Db) {
+    await tpl.dropDatabase();
+    for (const { name } of await db.listCollections({}, { nameOnly: true }).toArray()) {
+        const docs = await db.collection(name).find().toArray();
+        if (docs.length > 0) await tpl.collection(name).insertMany(docs);
+    }
+}
+
+// Resets `db` to the snapshot in place: deleteMany (not drop) keeps the indexes the Bridge's migrations built.
+async function restoreDb(db: Db, tpl: Db) {
+    for (const { name } of await db.listCollections({}, { nameOnly: true }).toArray()) {
+        if (name.startsWith("system.")) continue;
+        await db.collection(name).deleteMany({});
+        const docs = await tpl.collection(name).find().toArray();
+        if (docs.length > 0) await db.collection(name).insertMany(docs);
+    }
 }
 
 function printContainerLogs(containerName: string) {
@@ -104,7 +126,7 @@ async function applyCorsProtection(target: Page | BrowserContext) {
         try {
             const request = route.request();
             const requestOrigin =
-                (await request.headerValue("origin").catch(() => null)) || "http://localhost:8080";
+                (await request.headerValue("origin").catch(() => null)) || `http://localhost:${process.env.E2E_WEB_PORT || 8080}`;
 
             const corsHeaders = {
                 "Cross-Origin-Opener-Policy": "same-origin",
@@ -136,6 +158,53 @@ async function applyCorsProtection(target: Page | BrowserContext) {
     });
 }
 
+// Bridge management API over HTTP (what pmxbridge_cli does, without a `docker exec` per call).
+async function bridgeApi(bridgeUrl: string, method: string, params: object) {
+    const auth = Buffer.from(`${testData.apiKeyId}:${testData.apiKeySecret}`).toString("base64");
+    const res = await fetch(`${bridgeUrl}/api`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Basic ${auth}` },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
+    });
+    const response = await res.json();
+    if (response.error) throw new Error(`CLI Error: ${response.error.message}`);
+    return response.result;
+}
+
+const B58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+function base58check(bytes: Uint8Array) {
+    const data = new Uint8Array([...bytes, ...sha256(sha256(bytes)).slice(0, 4)]);
+    let n = BigInt("0x" + Buffer.from(data).toString("hex"));
+    let s = "";
+    while (n > 0n) {
+        s = B58[Number(n % 58n)] + s;
+        n /= 58n;
+    }
+    for (const b of data) {
+        if (b !== 0) break;
+        s = "1" + s;
+    }
+    return s;
+}
+
+/** A new secp256k1 user in the Endpoint's formats: WIF private key, base58check compressed public key. */
+function newUser() {
+    const sk = secp256k1.utils.randomSecretKey();
+    return {
+        userId: `user-${randomUUID()}`,
+        userPrivKey: base58check(new Uint8Array([0x80, ...sk, 0x01])),
+        userPubKey: base58check(secp256k1.getPublicKey(sk, true)),
+    };
+}
+
+// The dataset's context + user ("janek"), restored after every freshContext test.
+const DATASET_IDENTITY = {
+    contextId: testData.contextId,
+    userId: testData.userId,
+    userPrivKey: testData.userPrivKey,
+    userPubKey: testData.userPubKey,
+};
+
 // --- Fixtures ---
 
 export const test = base.extend<
@@ -144,7 +213,7 @@ export const test = base.extend<
         cli: CliContext;
         page: Page;
         createContextPage: () => Promise<Page>;
-    },
+    } & TestOptions,
     { workerBackend: WorkerBackend } & WorkerOptions
 >({
     dockerImage: ["hub.simplito.com/privmx/privmx-bridge:dev", { option: true, scope: "worker" }],
@@ -154,7 +223,7 @@ export const test = base.extend<
             const id = workerInfo.workerIndex;
             // E2E_PORT_BASE: for a machine where 3001.. is taken by something else.
             const hostPort = Number(process.env.E2E_PORT_BASE ?? 3001) + id;
-            const containerName = `privmx_e2e_worker_${id}`;
+            const containerName = `${CONTAINER_PREFIX}${id}`;
             const dbName = `privmx_e2e_db_${id}`;
 
             const internalMongoUrl = `mongodb://test_mongodb:27017/${dbName}`;
@@ -179,6 +248,8 @@ export const test = base.extend<
             const client = new MongoClient(localMongoUrl);
             await client.connect();
             const db = client.db(dbName);
+            const tpl = client.db(`${dbName}_tpl`);
+            await db.dropDatabase();
 
             try {
                 execSync(`docker rm -f ${containerName}`, { stdio: "pipe" });
@@ -209,18 +280,28 @@ export const test = base.extend<
             }
 
             try {
+                // Boot once on the empty DB (migrations), seed the dataset with the Bridge
+                // stopped, boot again, then snapshot: every test starts from this state.
                 await waitForServerReady(hostPort, containerName);
+                execSync(`docker stop ${containerName}`, { stdio: "ignore" });
+                await loadDataset(db, path.resolve(__dirname, "./datasets"), "defaultDataset");
+                execSync(`docker start ${containerName}`, { stdio: "ignore" });
+                await waitForServerReady(hostPort, containerName);
+                await snapshotDb(db, tpl);
 
                 await use({
                     hostPort,
                     containerName,
                     mongoUrl: internalMongoUrl,
                     db,
+                    tpl,
                     mongoClient: client,
                     dockerImage,
                     envVars,
                 });
             } finally {
+                await db.dropDatabase().catch(() => {});
+                await tpl.dropDatabase().catch(() => {});
                 await client.close().catch(() => {});
                 try {
                     execSync(`docker rm -f ${containerName}`, { stdio: "ignore" });
@@ -230,65 +311,48 @@ export const test = base.extend<
         { scope: "worker" },
     ],
 
-    backend: async ({ workerBackend }, use) => {
-        const { db, containerName, hostPort } = workerBackend;
-        const localMongoUrl = `mongodb://localhost:${MONGO_HOST_PORT}/${workerBackend.db.databaseName}?directConnection=true`;
+    freshContext: [false, { option: true }],
+
+    backend: async ({ workerBackend, freshContext }, use) => {
+        const { db, tpl, containerName, hostPort } = workerBackend;
+        const bridgeUrl = `http://localhost:${hostPort}`;
+        const localMongoUrl = `mongodb://localhost:${MONGO_HOST_PORT}/${db.databaseName}?directConnection=true`;
+
+        if (freshContext) {
+            // Isolation by a new context and a new main user per test: the Bridge keeps running,
+            // no DB reset. The user stands in for the dataset's "janek".
+            const user = newUser();
+            const { contextId } = await bridgeApi(bridgeUrl, "context/createContext", {
+                solution: testData.solutionId,
+                name: "e2e",
+                description: "",
+                scope: "private",
+            });
+            await bridgeApi(bridgeUrl, "context/addUserToContext", {
+                contextId,
+                userId: user.userId,
+                userPubKey: user.userPubKey,
+            });
+            // ponytail: specs read testData.* directly; safe because a worker runs one test at
+            // a time. Pass the identity through the fixture if that ever changes.
+            Object.assign(testData, { contextId, ...user });
+        } else {
+            // Specs that depend on the dataset's fixed contexts: reset the DB and reboot the Bridge.
+            execSync(`docker stop ${containerName}`, { stdio: "ignore" });
+            await restoreDb(db, tpl);
+            execSync(`docker start ${containerName}`, { stdio: "ignore" });
+            await waitForServerReady(hostPort, containerName);
+        }
 
         try {
-            try {
-                execSync(`docker stop ${containerName}`, { stdio: "ignore" });
-            } catch {}
-            await db.dropDatabase();
-
-            execSync(`docker start ${containerName}`, { stdio: "ignore" });
-            await waitForServerReady(hostPort, containerName);
-            execSync(`docker stop ${containerName}`, { stdio: "ignore" });
-
-            const datasetPath = path.resolve(__dirname, "./datasets");
-            await loadDataset(db, datasetPath, "defaultDataset");
-
-            execSync(`docker start ${containerName}`, { stdio: "ignore" });
-            await waitForServerReady(hostPort, containerName);
-
-            await use({
-                bridgeUrl: `http://localhost:${hostPort}`,
-                mongoConnectionString: localMongoUrl,
-                dbName: db.databaseName,
-            });
+            await use({ bridgeUrl, mongoConnectionString: localMongoUrl, dbName: db.databaseName });
         } finally {
-            try {
-                execSync(`docker stop ${containerName}`, { stdio: "ignore" });
-            } catch {}
-            await db.dropDatabase();
+            Object.assign(testData, DATASET_IDENTITY);
         }
     },
 
-    cli: async ({ workerBackend, backend }, use) => {
-        // backend may be seen as unused but in reality it makes sure that backend will be loaded before cli will be calle
-        const runCli = async (method: string, params: object) => {
-            const jsonParams = JSON.stringify(params).replace(/'/g, "'\\''");
-            const cmd = `docker exec \
-                -e API_KEY_ID=${testData.apiKeyId} \
-                -e API_KEY_SECRET=${testData.apiKeySecret} \
-                ${workerBackend.containerName} \
-                pmxbridge_cli ${method} '${jsonParams}' --json=.`;
-
-            try {
-                const stdout = execSync(cmd).toString();
-                const response = JSON.parse(stdout);
-                if (response.error) throw new Error(`CLI Error: ${response.error.message}`);
-                return response.result;
-            } catch (e: any) {
-                const output = e.stdout?.toString() || e.message;
-                try {
-                    const errJson = JSON.parse(output);
-                    throw new Error(errJson.error?.message || e.message);
-                } catch {
-                    throw new Error(`CLI Failed: ${output}`);
-                }
-            }
-        };
-        await use({ call: runCli });
+    cli: async ({ backend }, use) => {
+        await use({ call: (method, params) => bridgeApi(backend.bridgeUrl, method, params) });
     },
 
     page: async ({ page }, use) => {
@@ -297,10 +361,14 @@ export const test = base.extend<
     },
 
     createContextPage: async ({ browser }, use) => {
+        // Closed after the test so their live Bridge connections do not leak into the next one.
+        const contexts: BrowserContext[] = [];
         await use(async () => {
             const context = await browser.newContext();
+            contexts.push(context);
             await applyCorsProtection(context);
             return await context.newPage();
         });
+        await Promise.all(contexts.map((c) => c.close().catch(() => {})));
     },
 });

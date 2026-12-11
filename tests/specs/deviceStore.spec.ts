@@ -3,6 +3,10 @@ import { expect } from "@playwright/test";
 import { testData } from "../datasets/testData";
 import { setupUsers } from "../test-utils";
 
+// Own context and main user per test on a running Bridge (fixtures.ts freshContext), so tests can run in parallel.
+test.use({ freshContext: true });
+test.describe.configure({ mode: "parallel" });
+
 async function openHarness(page: any, query = "") {
     await page.goto(`/tests/harness/index.html${query}`);
     await page.waitForFunction(() => (window as any).wasmReady === true, null, { timeout: 10000 });

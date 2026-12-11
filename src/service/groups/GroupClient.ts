@@ -32,6 +32,7 @@ import type {
     OpenItem,
     OpenOutcome,
     CreateOptions,
+    SpaceCreateOptions,
 } from "./types.js";
 import {
     verified,
@@ -67,8 +68,8 @@ import { Space } from "./Space.js";
  *   Group someone else created (`GROUP_WRONG_CREATOR`), and `create` refuses a
  *   subject that already has one (`GROUP_ALREADY_EXISTS`).
  * - `createImmutable` + `open(subject, { immutableMembers })` - a subject you
- *   chose and a roster frozen for good; opening checks that the Group holds
- *   exactly the users you expect.
+ *   chose and a roster checked at open time: the Group must hold exactly the
+ *   users you expect.
  * - `createUnbound` + `openUnbound` - no entity at all. The ID is trusted.
  *
  * Never "open it, and create it if it is not there": that is how a Group
@@ -167,7 +168,7 @@ export class GroupClient {
     }
 
     private async check(item: OpenItem, state: GroupState): Promise<void> {
-        // The core hands back what the Bridge served when it does not verify: its roster and rules are nobody's word.
+        // The core hands back what the Bridge served when it does not verify: its roster is nobody's word.
         verified(state);
         if (item.immutableMembers && item.createdBy !== undefined) {
             throw new TypeError("immutableMembers stands alone: not with createdBy");
@@ -199,8 +200,7 @@ export class GroupClient {
             );
         }
         if (state.creator !== item.createdBy) {
-            // `error` is null (checked above), so `creator` is held to the latest signed statement: the rules every
-            // statement signs name the creator, and the Bridge cannot change it without breaking the chain.
+            // `error` is null (checked above), so `creator` is verified.
             throw new GroupClientError(
                 GroupErrorCode.GROUP_WRONG_CREATOR,
                 `the Group was created by ${state.creator}`,
@@ -212,9 +212,12 @@ export class GroupClient {
      * Opens and verifies the Group of `subject`.
      *
      * A Group made by `createImmutable` opens only with `immutableMembers`, and then
-     * only when it holds exactly those users; without the option it is refused
+     * only when its verified roster is exactly those users, served as managers, and
+     * the Bridge serves its rules as immutable; without the option it is refused
      * (`GROUP_MEMBERSHIP_MISMATCH`), so forgetting it cannot open someone
-     * else's roster.
+     * else's roster. That holds at open time: the rules are the Bridge's, so a
+     * member colluding with it could later relax them and add someone. Such an
+     * addition is signed, in the log, and makes the next open fail.
      */
     async open(subject: Subject, opts: OpenOptions): Promise<Group> {
         if (opts?.createdBy !== undefined && opts.immutableMembers !== undefined) {
@@ -228,8 +231,9 @@ export class GroupClient {
 
     /**
      * Creates a Group under a subject you chose, with exactly `users` (all of
-     * them managers: nobody is more than another) and a roster, roles and
-     * rules that can never change. Members can still rotate the key.
+     * them managers: nobody is more than another) and rules that let nobody add
+     * or remove members, change roles or change the rules. Members can still
+     * rotate the key. What stays guaranteed: see {@link open}.
      */
     async createImmutable(
         subject: Subject,
@@ -295,6 +299,7 @@ export class GroupClient {
 
     /**
      * Creates the Space of an entity. Call it once; store `space.createdBy` and open with it.
+     * `opts.rules` sets the Space's rules; a rule left out takes its default.
      *
      * A recipient Group named by its subject is looked up by its public key: you must be its member, or it
      * was created with `visibleTo: "context"` (the default is `"members"`); otherwise the call fails.
@@ -302,7 +307,7 @@ export class GroupClient {
     async createSpace(
         subject: Subject,
         recipients: ClientSpaceRecipient[],
-        opts: { publicMeta?: Uint8Array; privateMeta?: Uint8Array } = {},
+        opts: SpaceCreateOptions = {},
     ): Promise<Space> {
         try {
             const spaceId = await this.core.api.createSpace(
@@ -311,6 +316,7 @@ export class GroupClient {
                 opts.publicMeta ?? EMPTY,
                 opts.privateMeta ?? EMPTY,
                 await this.core.api.encodePath(subject),
+                opts.rules,
             );
             return new Space(
                 this.core,
@@ -351,13 +357,15 @@ export class GroupClient {
     /** Creates a Space that belongs to no entity, under a random ID (`space.spaceId`) that your app stores. Prefer {@link createSpace} when the Space serves an entity. */
     async createUnboundSpace(
         recipients: ClientSpaceRecipient[],
-        opts: { publicMeta?: Uint8Array; privateMeta?: Uint8Array } = {},
+        opts: SpaceCreateOptions = {},
     ): Promise<Space<LocationOrNone>> {
         const spaceId = await this.core.api.createSpace(
             this.core.contextId,
             await spaceRecipients(this.core, recipients),
             opts.publicMeta ?? EMPTY,
             opts.privateMeta ?? EMPTY,
+            undefined,
+            opts.rules,
         );
         return new Space<LocationOrNone>(
             this.core,

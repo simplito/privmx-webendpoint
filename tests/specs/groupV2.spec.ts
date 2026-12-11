@@ -4,6 +4,10 @@ import { testData } from "../datasets/testData";
 import type { Endpoint } from "../../src";
 import { setupUsers } from "../test-utils";
 
+// Own context and main user per test on a running Bridge (fixtures.ts freshContext), so tests can run in parallel.
+test.use({ freshContext: true });
+test.describe.configure({ mode: "parallel" });
+
 declare global {
     interface Window {
         Endpoint: typeof Endpoint;
@@ -153,7 +157,7 @@ test.describe("GroupApiV2", () => {
             );
             await api1.setGroupRoles(groupId, [{ userId: users.u2.id, role: "manager" }]);
 
-            // A session of the second user that has seen nothing before: it verifies the change itself.
+            // A session of the second user that has seen nothing before: the role is the Bridge's to serve and enforce.
             const api2 = await connect(users.u2);
             const seen = await api2.getGroup(groupId);
             // A manager now: adding a member is theirs to do.
@@ -164,19 +168,19 @@ test.describe("GroupApiV2", () => {
                 managers: [...seen.managers].sort(),
                 users: seen.users,
                 epoch,
-                log: log.readItems.map((e: any) => [e.seq, e.kind, e.author, e.epoch]),
-                ids: [users.u1.id, users.u2.id],
+                log: log.readItems.map((e: any) => [e.seq, e.kind, e.author, e.epoch, e.added]),
+                ids: [users.u1.id, users.u2.id, users.u3.id],
             };
         }, args);
 
-        expect(r.managers).toEqual([...r.ids].sort());
+        expect(r.managers).toEqual([r.ids[0], r.ids[1]].sort());
         expect(r.users).toEqual([]);
         expect(r.epoch).toEqual(2);
         // Roles are the Bridge's state, not a signed statement: the role change leaves no log entry.
         expect(r.log).toEqual([
-            [1, "create", r.ids[0], 1],
-            [2, "add", r.ids[1], 1],
-            [3, "remove", r.ids[1], 2],
+            [1, "create", r.ids[0], 1, []],
+            [2, "add", r.ids[1], 1, [r.ids[2]]],
+            [3, "remove", r.ids[1], 2, []],
         ]);
     });
 
@@ -607,8 +611,12 @@ test.describe("GroupApiV2", () => {
             const stale = (await space.state()).keyIsStale;
             const version = await space.rotateKey();
             const after = await space.encrypt(["note", id("n2")], enc.encode("new terms"));
+            // No new key, no statement in the log, one event each.
+            await space.setRoles([{ subject: support, role: "manager" }]);
+            // No more Groups join, users still may (user 2 comes back below). Only the rules named change.
+            await space.updateRules({ rotateKey: "managers", addGroupRecipients: "nobody" });
             const state = await space.state();
-            for (let i = 0; i < 50 && heard.length < 2; i++) await new Promise((r) => setTimeout(r, 100));
+            for (let i = 0; i < 50 && heard.length < 4; i++) await new Promise((r) => setTimeout(r, 100));
             await stopListening();
 
             return {
@@ -618,7 +626,15 @@ test.describe("GroupApiV2", () => {
                 wrongCreator,
                 stale,
                 version,
-                state: { createdBy: state.createdBy, keyVersion: state.keyVersion, keyIsStale: state.keyIsStale, groups: state.groups.length },
+                state: {
+                    createdBy: state.createdBy,
+                    keyVersion: state.keyVersion,
+                    keyIsStale: state.keyIsStale,
+                    roles: state.groups.map((g: any) => g.role).sort(),
+                    rotateKey: state.rules.rotateKey,
+                    addGroupRecipients: state.rules.addGroupRecipients,
+                    addUserRecipients: state.rules.addUserRecipients,
+                },
                 heard,
                 removedReads: await codeOf(g2.openSpace(project, { createdBy: users.u1.id })),
                 // Back in as a user: one wrap of the current key, and version 1 down the key ladder.
@@ -628,7 +644,16 @@ test.describe("GroupApiV2", () => {
                     await conns.get(users.u2.privKey).disconnect();
                     const back = await (await connect(users.u2)).openSpace(project, { createdBy: users.u1.id });
                     const old = await back.decrypt(place, note, { expectedAuthor: users.u1.id });
-                    return { newcomerReadsOld: [dec.decode(old.data), old.origin.keyVersion] };
+                    // The rules hold: no Group may join, and a user-role recipient may no longer rotate.
+                    const extra = ["crm", "team", id("extra")];
+                    await g1.create(extra, [{ user: u(users.u1), role: "manager" }]);
+                    return {
+                        newcomerReadsOld: [dec.decode(old.data), old.origin.keyVersion],
+                        groupAddRefused: await codeOf(
+                            space.addRecipients([{ subject: extra, createdBy: users.u1.id, role: "user" }]),
+                        ),
+                        userRotationRefused: await codeOf(back.rotateKey()),
+                    };
                 })()),
                 log: (await space.log({ skip: 0, limit: 10, sortOrder: "asc" })).readItems.map((e: any) => ({
                     head: [e.seq, e.kind, e.author, e.via === salesGroup.groupId, e.keyVersion],
@@ -651,16 +676,26 @@ test.describe("GroupApiV2", () => {
         expect(r.wrongCreator).toEqual(r.codes.creator);
         expect(r.stale).toBe(true);
         expect(r.version).toEqual(2);
-        expect(r.state).toEqual({ createdBy: r.u1, keyVersion: 2, keyIsStale: false, groups: 2 });
+        expect(r.state).toEqual({
+            createdBy: r.u1,
+            keyVersion: 2,
+            keyIsStale: false,
+            roles: ["manager", "manager"],
+            rotateKey: "managers",
+            addGroupRecipients: "nobody",
+            addUserRecipients: "managers",
+        });
         expect(r.removedReads).not.toEqual(0);
         expect(r.newcomerReadsOld).toEqual(["call the client", 1]);
+        expect(r.groupAddRefused).not.toEqual(0);
+        expect(r.userRotationRefused).not.toEqual(0);
         // Each statement carries only what it changed; the rotation moved sales to its epoch after the removal.
         expect(r.log).toEqual([
             { head: [1, "create", r.u1, true, 1], added: 2, removed: 0, refreshed: [] },
             { head: [2, "rotate", r.u1, true, 2], added: 0, removed: 0, refreshed: [[true, true]] },
             { head: [3, "add", r.u1, true, 2], added: 1, removed: 0, refreshed: [] },
         ]);
-        expect(r.heard).toEqual(["keyStale:1", "keyRotated:2"]);
+        expect(r.heard).toEqual(["keyStale:1", "keyRotated:2", "rolesChanged:2", "rulesUpdated:2"]);
         expect(r.supportReadsNew).toEqual("new terms");
     });
 

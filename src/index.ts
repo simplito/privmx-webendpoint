@@ -120,11 +120,13 @@ export type {
     OpenItem,
     OpenOutcome,
     CreateOptions,
+    SpaceCreateOptions,
     RulesPreset,
     GroupSignal,
     GroupChange,
+    SpaceChange,
 } from "./service/groups/types.js";
-/** The verified state of a Group, as `group.state()` returns it (the same as `Types.Group`). */
+/** A Group's state, as `group.state()` returns it (the same as `Types.Group`). */
 export type { Group as GroupState, GroupChangeKind, SpaceChangeKind, SpaceState } from "./Types.js";
 export type { UserVerifierInterface } from "./service/UserVerifierInterface.js";
 export { serializeObject, deserializeObject, strToUint8, uint8ToStr } from "./extra/utils.js";

@@ -69,6 +69,7 @@ SDK runs in browsers only.
   - [5. Senders with no account](#5-senders-with-no-account)
   - [6. Live notifications](#6-live-notifications)
   - [7. Groups by the entity they serve](#7-groups-by-the-entity-they-serve)
+  - [Breaking changes: roles and rules on the Bridge](#breaking-changes-roles-and-rules-on-the-bridge)
 - [What's included](#whats-included)
 - [Search over encrypted data](#search-over-encrypted-data)
 - [Live audio and video](#live-audio-and-video)
@@ -287,7 +288,8 @@ grant the Group to a container, and to let outsiders encrypt for it.
 
 `listGroups(contextId, pagingQuery)` lists them. A listing page carries no roster and no
 metadata, because your app decrypted nothing to build it, so read your tag from
-`getGroup`.
+`getGroup`. Its `creator` is the Bridge's word too: check a creator with
+`getGroup` or `getGroupPublicKey`, which verify it.
 
 ### 2. Add and remove people
 
@@ -334,8 +336,9 @@ await groups.setGroupRoles(groupId, [{ userId: "dana", role: "manager" }]);
 await groups.updateGroupRules(groupId, { addMembers: "members" });
 ```
 
-There are eight rules. Each is `"managers"`, `"members"` or `"nobody"`, signed into the Group's
-history. Pass them to `createGroup` too (`GroupClient.create` also takes the
+There are eight rules. Each is `"managers"`, `"members"` or `"nobody"`; roles and rules are
+kept and enforced by the Bridge, not signed (see the trust model in the `GroupApi` reference).
+Pass them to `createGroup` too (`GroupClient.create` also takes the
 presets `"team"`, all defaults, and `"open"`, where members add members):
 
 | Rule | Allows | Default |
@@ -353,7 +356,9 @@ An operation needs every rule it touches: adding or removing a **manager** also
 needs `changeRoles`. Some things have no rule: any member may rotate the key
 and renew their own leaf, nobody removes themselves (another member does), and a
 Group with managers always keeps at least one. `createImmutable` sets
-`addMembers`, `removeMembers`, `changeRoles` and `changeRules` to `"nobody"`.
+`addMembers`, `removeMembers`, `changeRoles` and `changeRules` to `"nobody"`; as
+rules are the Bridge's, `open(subject, { immutableMembers })` is what checks the
+signed roster.
 
 A member who lost the Group's current key can still remove someone, but that
 abandons the Group's history for everyone and needs `changeRules`,
@@ -361,8 +366,9 @@ abandons the Group's history for everyone and needs `changeRules`,
 `changeRoles` too, when the one removed is a manager). Without them the
 call is refused: recover the key (`renewIdentity`) or leave it to another member.
 
-Every change above is a signed statement, and `getGroupLog` returns them all,
-verified from the Group's creation:
+Every membership and key change above is a signed statement, and `getGroupLog`
+returns them all, verified from the Group's creation. Role and rule changes are
+not in it.
 
 ```ts
 const { readItems } = await groups.getGroupLog(groupId, { skip: 0, limit: 20, sortOrder: "desc" });
@@ -769,8 +775,27 @@ right after the removal.
 
 `space.onChange(callback)` tells you when that happens, or anything else about
 the Space moves (`event.data.changeKind`: `keyStale`, `keyRotated`,
-`recipientsAdded`, `recipientsRemoved`, `metaUpdated`, `deleted`). The event is
-the Bridge's word; `space.state()` after it reads and verifies.
+`recipientsAdded`, `recipientsRemoved`, `metaUpdated`, `rolesChanged`,
+`rulesUpdated`, `deleted`). The event is the Bridge's word; `space.state()`
+after it reads and verifies.
+
+A Space has eight rules, kept and enforced by the Bridge as a Group's are. Each
+is `"managers"`, `"members"` or `"nobody"`:
+
+| Rule | Allows | Default |
+|---|---|---|
+| `addGroupRecipients` | adding a recipient Group | managers |
+| `addUserRecipients` | adding a recipient user | managers |
+| `removeRecipients` | removing recipients | managers |
+| `changeRoles` | `space.setRoles` | managers |
+| `changeRules` | `space.updateRules` | managers |
+| `rotateKey` | `space.rotateKey` (never `"nobody"`) | members |
+| `editPublicMeta` | `space.updatePublicMeta` | managers |
+| `editPrivateMeta` | `space.updatePrivateMeta` | managers |
+
+An addition of both kinds takes both add rules, and adding a manager also takes
+`changeRoles`. Pass rules to `createSpace` in `opts.rules`; `space.updateRules`
+changes only the rules it names (at least one).
 
 #### Remember what was verified
 
@@ -789,6 +814,40 @@ older history or swaps a key after a reload is not caught. Your own store works
 too: any object with `load(key)` and `save(key, blob, expected)` (`PinStore`),
 where `save` is a compare-and-swap, passed to `connection.setPinStore` right
 after connecting.
+
+### Breaking changes: roles and rules on the Bridge
+
+Roles and rules of Groups and Spaces are now kept and enforced by the Bridge, not
+signed. Groups and Spaces created with an earlier development build must be
+recreated, and the library needs the matching PrivMX Bridge. What changed for
+callers:
+
+- `GroupLogEntry` has `added` in place of `addedUsers` and `addedManagers`, and
+  `GroupLogKind` no longer has `"roles"` or `"policy"`: role and rule changes are
+  not in the log.
+- `SpaceLogEntry.refreshedGroups` entries no longer have `role`.
+- A Space `manager` no longer implies permissions: the Space's rules
+  (`SpaceRules`) say what each role may do.
+- Reads return rules as `ServedRules<...>` (`Group.rules`, `GroupSummary.rules`,
+  `SpaceState.rules`, `group.rules()`): a rule may be `""` when the Bridge serves
+  none that parses.
+- A rules object naming no rule (an update) or a key that is no rule throws
+  `InvalidParams`: `updateGroupRules`, `updateSpaceRules`, the rules of
+  `createGroup`, `GroupClient.create` and `createSpace`, and `updateRules` on a
+  Group or Space.
+- A Space recipient, reference or role change naming both a Group and a user,
+  or neither, throws `TypeError`.
+- `space.onChange` receives `SpaceChange`: a deletion carries only `spaceId`,
+  `contextId` and `changeKind: "deleted"`. `SpaceChangeKind` no longer has
+  `"deleted"`, and the `SPACE_DELETE` payload is `SpaceDeletedEventData`.
+- The low-level Space event `spaceChanged` is replaced by one type per
+  subscription: `spaceCreated` (`SPACE_CREATE`), `spaceUpdated` (`SPACE_UPDATE`)
+  and `spaceDeleted` (`SPACE_DELETE`).
+- `GroupErrorCode.CANNOT_EXTRACT_SPACE_CHANGED_EVENT` is removed (0xd0024 is not
+  reused); the Space events have `CANNOT_EXTRACT_SPACE_{CREATED,UPDATED,DELETED}_EVENT`
+  (0xd0026 to 0xd0028). 0xd0025 is `GROUP_CHANGE_NEEDS_ANOTHER_MANAGER`: a manager
+  that wrote the Group's metadata cannot demote itself or narrow its own
+  metadata rule; another manager has to.
 
 ## What's included
 
