@@ -129,7 +129,7 @@ test.describe("GroupApiV2", () => {
         expect(r.outsiderReads).not.toEqual(0);
     });
 
-    test("A role change is seen by the other member, and the log says who did what", async ({
+    test("A role change is seen by the other member; the log says who changed the roster", async ({
         page,
         backend,
         cli,
@@ -172,11 +172,11 @@ test.describe("GroupApiV2", () => {
         expect(r.managers).toEqual([r.ids[0], r.ids[1]].sort());
         expect(r.users).toEqual([]);
         expect(r.epoch).toEqual(2);
+        // Roles are the Bridge's state, not a signed statement: the role change leaves no log entry.
         expect(r.log).toEqual([
-            // The role change is not a signed statement: it is not in the log.
-            [1, "create", r.ids[0], 1, []],
-            [2, "add", r.ids[1], 1, [r.ids[2]]],
-            [3, "remove", r.ids[1], 2, []],
+            [1, "create", r.ids[0], 1],
+            [2, "add", r.ids[1], 1],
+            [3, "remove", r.ids[1], 2],
         ]);
     });
 

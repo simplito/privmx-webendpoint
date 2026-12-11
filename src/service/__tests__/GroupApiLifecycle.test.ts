@@ -56,7 +56,7 @@ describe("GroupApi roster calls", () => {
             date: 1700000000000,
             keyVersion: 2,
             rosterVersion: 4,
-            added: [],
+            added: [] as string[],
             removed: ["bob"],
         };
         const { api, native } = setup({ getGroupLog: { totalAvailable: 3, readItems: [entry] } });

@@ -692,14 +692,11 @@ export interface GroupRoleChange {
     role: "user" | "manager";
 }
 
-/** What a statement of a Group's history did. Role and rule changes are not statements. */
-export type GroupLogKind =
-    | "create"
-    | "add"
-    | "remove"
-    | "reseat"
-    | "rotate"
-    | "selfUpdate";
+/**
+ * What a statement of a Group's history did. Role and rule changes are not
+ * statements: the Bridge keeps them, and they are not in the log.
+ */
+export type GroupLogKind = "create" | "add" | "remove" | "reseat" | "rotate" | "selfUpdate";
 
 /**
  * One signed statement of a Group's history, as {@link GroupApi.getGroupLog}
@@ -717,7 +714,7 @@ export interface GroupLogEntry {
     /** The Group's key epoch and roster version after it. */
     epoch: number;
     rosterVersion: number;
-    /** "add": who joined. */
+    /** "add": who joined, in whichever role (roles are not signed). */
     added: string[];
     /** "remove": who left. "reseat": whose key was replaced ({@link GroupApi.replaceGroupMemberKeys}). */
     removed: string[];
@@ -969,7 +966,7 @@ export interface SpaceLogEntry {
      * Recipient Groups whose key moved to a later epoch (any epoch advance of
      * the Group: a member removed, a key rotation, a member's key replaced):
      * `epoch` is the Group's epoch the Space's key is wrapped for from this
-     * statement on. The history has no roles: read them with {@link GroupApi.getSpace}.
+     * statement on. Roles are not signed, so the history carries none.
      */
     refreshedGroups: Array<{ groupId: string; epoch: number }>;
 }

@@ -330,7 +330,7 @@ describe("GroupApi spaces", () => {
                     { ...create, refreshedGroups: [] },
                     {
                         ...rotate,
-                        refreshedGroups: [{ groupId: "sales", role: "", keyVersion: 4 }],
+                        refreshedGroups: [{ groupId: "sales", keyVersion: 4 }],
                     },
                 ],
             },

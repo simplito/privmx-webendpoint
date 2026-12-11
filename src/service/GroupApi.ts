@@ -1071,6 +1071,9 @@ export class GroupApi extends BaseApi {
      * not statements, so they are not in it. Reads the whole chain on
      * every call, so its cost grows with the Group's age, not with `limit`.
      *
+     * Role and rule changes are not statements — the Bridge keeps them — so
+     * they are not in the log.
+     *
      * @param {string} groupId ID of the Group
      * @param {PagingQuery} pagingQuery `skip`, `limit` and `sortOrder`
      *   ("asc": oldest first)

@@ -136,7 +136,7 @@ export interface NativeSpaceLogEntry {
     addedUsers: string[];
     removedGroups: string[];
     removedUsers: string[];
-    refreshedGroups: Array<{ groupId: string; role: string; keyVersion: number }>;
+    refreshedGroups: Array<{ groupId: string; keyVersion: number }>;
 }
 export interface NativeSpaceOrigin {
     author: { userId: string; pubKey: string };
