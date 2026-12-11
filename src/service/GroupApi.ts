@@ -165,7 +165,6 @@ function fromNativeSpaceLogEntry(native: NativeSpaceLogEntry): SpaceLogEntry {
         ...native,
         refreshedGroups: native.refreshedGroups.map((g) => ({
             groupId: g.groupId,
-            role: asRole(g.role),
             epoch: g.keyVersion,
         })),
     };
@@ -1024,6 +1023,9 @@ export class GroupApi extends BaseApi {
      * The Group's history: every signed statement since its creation, verified
      * from the first to the one the Group is at now. Reads the whole chain on
      * every call, so its cost grows with the Group's age, not with `limit`.
+     *
+     * Role and rule changes are not statements — the Bridge keeps them — so
+     * they are not in the log.
      *
      * @param {string} groupId ID of the Group
      * @param {PagingQuery} pagingQuery `skip`, `limit` and `sortOrder`

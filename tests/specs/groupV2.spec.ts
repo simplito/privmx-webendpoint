@@ -129,7 +129,7 @@ test.describe("GroupApiV2", () => {
         expect(r.outsiderReads).not.toEqual(0);
     });
 
-    test("A role change is seen by the other member, and the log says who did what", async ({
+    test("A role change is seen by the other member; the log says who changed the roster", async ({
         page,
         backend,
         cli,
@@ -172,11 +172,11 @@ test.describe("GroupApiV2", () => {
         expect(r.managers).toEqual([...r.ids].sort());
         expect(r.users).toEqual([]);
         expect(r.epoch).toEqual(2);
+        // Roles are the Bridge's state, not a signed statement: the role change leaves no log entry.
         expect(r.log).toEqual([
             [1, "create", r.ids[0], 1],
-            [2, "roles", r.ids[0], 1],
-            [3, "add", r.ids[1], 1],
-            [4, "remove", r.ids[1], 2],
+            [2, "add", r.ids[1], 1],
+            [3, "remove", r.ids[1], 2],
         ]);
     });
 
@@ -634,7 +634,7 @@ test.describe("GroupApiV2", () => {
                     head: [e.seq, e.kind, e.author, e.via === salesGroup.groupId, e.keyVersion],
                     added: [...e.addedGroups, ...e.addedUsers].length,
                     removed: [...e.removedGroups, ...e.removedUsers].length,
-                    refreshed: e.refreshedGroups.map((g: any) => [g.groupId === salesGroup.groupId, g.role, g.epoch > 1]),
+                    refreshed: e.refreshedGroups.map((g: any) => [g.groupId === salesGroup.groupId, g.epoch > 1]),
                 })),
                 supportReadsNew: dec.decode(
                     (await (await g3.openSpace(project, { createdBy: users.u1.id })).decrypt(["note", id("n2")], after, { expectedAuthor: users.u1.id })).data,
@@ -657,7 +657,7 @@ test.describe("GroupApiV2", () => {
         // Each statement carries only what it changed; the rotation moved sales to its epoch after the removal.
         expect(r.log).toEqual([
             { head: [1, "create", r.u1, true, 1], added: 2, removed: 0, refreshed: [] },
-            { head: [2, "rotate", r.u1, true, 2], added: 0, removed: 0, refreshed: [[true, "manager", true]] },
+            { head: [2, "rotate", r.u1, true, 2], added: 0, removed: 0, refreshed: [[true, true]] },
             { head: [3, "add", r.u1, true, 2], added: 1, removed: 0, refreshed: [] },
         ]);
         expect(r.heard).toEqual(["keyStale:1", "keyRotated:2"]);
