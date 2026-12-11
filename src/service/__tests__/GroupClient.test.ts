@@ -456,7 +456,7 @@ describe("Group: values at subject + place", () => {
         expect(api.decrypt).not.toHaveBeenCalled();
     });
 
-    it("a further reader named by subject is named with its creator, and the Group's signed rules must agree", async () => {
+    it("a further reader named by subject is named with its creator, and the Group's verified creator must agree", async () => {
         const key = (creator: string) => ({ groupId: "b", epoch: 1, pubKey: "PUB", creator });
         const { group, api } = await chat({ getGroupPublicKey: key("bob") });
         await group.encrypt(["discharge", id("d1")], DATA, {
@@ -942,6 +942,44 @@ describe("GroupClient: Spaces", () => {
         await expect(space.encrypt(NO_LOCATION as never, DATA)).rejects.toThrow(TypeError);
     });
 
+    it("createSpace passes its rules; roles name a recipient Group by its subject; a rules update names some", async () => {
+        const rules = { rotateKey: "managers" as const };
+        const { groups, api } = setup({ createSpace: "made", getSpace: state("alice") });
+        await groups.createSpace(PROJECT, [{ user: BOB, role: "manager" }], { rules });
+        expect(api.createSpace.mock.lastCall![5]).toBe(rules);
+        await groups.createUnboundSpace([{ user: BOB, role: "manager" }], { rules });
+        expect(api.createSpace.mock.lastCall!.slice(4)).toEqual([undefined, rules]);
+
+        const space = await groups.openSpace(PROJECT, { createdBy: "alice" });
+        await space.setRoles([
+            { subject: SALES, role: "manager" },
+            { userId: "bob", role: "user" },
+        ]);
+        expect(api.setSpaceRoles).toHaveBeenCalledWith(space.spaceId, [
+            { group: idOf("group", SALES), role: "manager" },
+            { userId: "bob", role: "user" },
+        ]);
+        await space.updateRules({ addUserRecipients: "nobody" });
+        expect(api.updateSpaceRules).toHaveBeenCalledWith(space.spaceId, { addUserRecipients: "nobody" });
+    });
+
+    it('a Space\'s onChange reports a deletion as "deleted"', async () => {
+        const { groups, events } = setup({ getSpace: state("alice") });
+        const space = await groups.openSpace(PROJECT, { createdBy: "alice" });
+        const seen: unknown[] = [];
+        await space.onChange((event) => seen.push(event.data.changeKind));
+        const [update, del] = events.subscribe.mock.lastCall![0];
+        update.callbacks[0]({
+            type: "spaceUpdated",
+            data: { spaceId: space.spaceId, changeKind: "rolesChanged" },
+        });
+        del.callbacks[0]({
+            type: "spaceDeleted",
+            data: { spaceId: space.spaceId, contextId: CTX },
+        });
+        expect(seen).toEqual(["rolesChanged", "deleted"]);
+    });
+
     it("a recipient Group leaves by its subject; a sequence read from a Space says who wrote it", async () => {
         const origin = { author: ALICE, via: "sales", authorAccess: "unknown", keyVersion: 1 };
         const { groups, api } = setup({
@@ -1001,7 +1039,8 @@ describe("GroupClient: Spaces", () => {
     it("an unbound Space takes a full location, or none", async () => {
         const { groups, api } = setup({ createSpace: "u", getSpace: state("alice") });
         const space = await groups.createUnboundSpace([{ user: ALICE, role: "manager" }]);
-        expect(api.createSpace.mock.lastCall!.length).toBe(4);
+        // No seed (the ID is random) and no rules (the defaults).
+        expect(api.createSpace.mock.lastCall!.slice(4)).toEqual([undefined, undefined]);
         await space.encrypt(NO_LOCATION, DATA);
         expect(api.encryptInSpace).toHaveBeenCalledWith("u", NO_LOCATION, DATA);
         await expect(

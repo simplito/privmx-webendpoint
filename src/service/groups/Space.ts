@@ -12,7 +12,7 @@ limitations under the License.
 import type { LocationOrNone } from "../groupPaths.js";
 // oxlint-disable-next-line no-unused-vars -- GroupApi is referenced by {@link} in JSDoc
 import type { GroupApi, DecryptOptions } from "../GroupApi.js";
-import { createGroupSubscription, type GenericEvent } from "../../events/subscriptions.js";
+import type { GenericEvent } from "../../events/subscriptions.js";
 import {
     openGroupFile,
     sealGroupFile,
@@ -26,13 +26,14 @@ import {
     type DecryptedSpaceEnvelope,
     type PagingList,
     type PagingQuery,
-    type SpaceChangedEventData,
     type SpaceDecryptOutcome,
     type SpaceLogEntry,
+    type SpaceRoleChange,
+    type SpaceRules,
     type SpaceState,
 } from "../../Types.js";
-import type { Subject, Place, ClientSpaceRecipient } from "./types.js";
-import { join, resumedAt, closeOnError, Core, spaceRecipients } from "./internal.js";
+import type { Subject, Place, ClientSpaceRecipient, SpaceChange } from "./types.js";
+import { join, resumedAt, closeOnError, Core, spaceRecipients, onChangeOrDelete } from "./internal.js";
 import { SequenceEncryptor } from "./SequenceEncryptor.js";
 import { SequenceDecryptor } from "./SequenceDecryptor.js";
 
@@ -149,15 +150,15 @@ export class Space<P = Place> {
         return new SequenceDecryptor(api, handle, from, origin);
     }
 
-    // ── recipients: managers only ──
-    /** One wrap of the current key each; they read the earlier versions down the key ladder. A Group named by its subject must be visible to you (its member, or created with `visibleTo: "context"`). */
+    // ── recipients, roles and rules: as the Space's rules allow ──
+    /** One wrap of the current key each; they read the earlier versions down the key ladder. Needs `addGroupRecipients` for a Group, `addUserRecipients` for a user (and `changeRoles` for a manager). A Group named by its subject must be visible to you (its member, or created with `visibleTo: "context"`). */
     async addRecipients(recipients: ClientSpaceRecipient[]): Promise<void> {
         return this.core.api.addSpaceRecipients(
             this.spaceId,
             await spaceRecipients(this.core, recipients),
         );
     }
-    /** Makes a new key the removed do not get. @returns the new key version */
+    /** Makes a new key the removed do not get. Needs `removeRecipients` (and `changeRoles` for a manager). @returns the new key version */
     async removeRecipients(
         recipients: Array<{ subject: Subject } | { group: string } | { userId: string }>,
     ): Promise<number> {
@@ -170,33 +171,55 @@ export class Space<P = Place> {
             ),
         );
     }
-    /** Replaces the Space key, for example right after a recipient Group removed someone. Any recipient. @returns the new key version */
+    /** Replaces the Space key, for example right after a recipient Group removed someone. Needs `rotateKey` (any recipient by default). @returns the new key version */
     rotateKey(): Promise<number> {
         return this.core.api.rotateSpaceKey(this.spaceId);
     }
     /**
-     * Calls back when this Space changes or is deleted (`event.data.changeKind`
-     * says which). The event is a hint from the Bridge; `state()` after it reads
-     * and verifies. @returns a function that stops listening
+     * Changes recipients' roles; no new key. Needs `changeRoles`. A recipient Group may be named by its subject.
+     * @param {Array} changes each recipient at most once, with its new role
+     * @returns {Promise<void>} resolves once the Bridge has taken the change
      */
-    async onChange(
-        callback: (event: GenericEvent<SpaceChangedEventData>) => void,
-    ): Promise<() => Promise<void>> {
-        const events = await this.core.eventManager();
-        const ids = await events.subscribe(
-            ([GroupEventType.SPACE_UPDATE, GroupEventType.SPACE_DELETE] as const).map((type) =>
-                createGroupSubscription({
-                    type,
-                    selector: GroupEventSelectorType.SPACE_ID,
-                    id: this.spaceId,
-                    callbacks: [callback],
-                }),
+    async setRoles(
+        changes: Array<SpaceRoleChange | { subject: Subject; role: "user" | "manager" }>,
+    ): Promise<void> {
+        return this.core.api.setSpaceRoles(
+            this.spaceId,
+            await Promise.all(
+                changes.map(async (c) =>
+                    "subject" in c ? { group: await this.core.groupIdOf(c.subject), role: c.role } : c,
+                ),
             ),
         );
-        return () => events.unsubscribe(ids);
     }
     /**
-     * Managers only. The Bridge's word, unsigned. `SPACE_VERSION_MISMATCH` when the Space moved: read `state()` and retry.
+     * Changes the rules named; rules not named stay as they are. At least one, and only rule names
+     * (`InvalidParams` otherwise). No new key. Needs `changeRules`.
+     * @param {Partial<SpaceRules>} rules the rules to change
+     * @returns {Promise<void>} resolves once the Bridge has taken the change
+     */
+    updateRules(rules: Partial<SpaceRules>): Promise<void> {
+        return this.core.api.updateSpaceRules(this.spaceId, rules);
+    }
+    /**
+     * Calls back when this Space changes or is deleted (`event.data.changeKind`
+     * says which; `"deleted"` for a deletion). The event is a hint from the
+     * Bridge; `state()` after it reads and verifies.
+     * @param {Function} callback called with each change
+     * @returns {Promise<Function>} a function that stops listening
+     */
+    onChange(callback: (event: GenericEvent<SpaceChange>) => void): Promise<() => Promise<void>> {
+        return onChangeOrDelete(
+            this.core,
+            GroupEventType.SPACE_UPDATE,
+            GroupEventType.SPACE_DELETE,
+            GroupEventSelectorType.SPACE_ID,
+            this.spaceId,
+            callback,
+        );
+    }
+    /**
+     * Needs `editPublicMeta`. The Bridge's word, unsigned. `SPACE_VERSION_MISMATCH` when the Space moved: read `state()` and retry.
      * @param {Uint8Array} meta at most 64 KiB of content
      * @param {number} version the version it replaces
      * @returns {Promise<void>} resolves once it is written
@@ -205,7 +228,7 @@ export class Space<P = Place> {
         return this.core.api.updateSpacePublicMeta(this.spaceId, meta, version);
     }
     /**
-     * Managers only (PrivMX Bridge refuses anyone else); sealed under the Space's key and signed by the writer.
+     * Needs `editPrivateMeta` (PrivMX Bridge refuses anyone else); sealed under the Space's key and signed by the writer.
      * `SPACE_VERSION_MISMATCH` when the Space moved: read `state()` and retry.
      * @param {Uint8Array} meta at most 64 KiB of content
      * @param {number} version the version it replaces

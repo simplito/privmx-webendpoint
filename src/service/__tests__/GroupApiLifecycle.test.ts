@@ -7,7 +7,7 @@
 import { describe, expect, it, vi, type Mock } from "vitest";
 import { GroupApi } from "../GroupApi.js";
 import { Connection } from "../Connection.js";
-import type { GroupApiNative } from "../../native/GroupApiNative.js";
+import type { GroupApiNative, NativeGroupLogEntry } from "../../native/GroupApiNative.js";
 import type { ConnectionNative } from "../../native/ConnectionNative.js";
 import type { ConnectionServices } from "../Connection.js";
 
@@ -48,7 +48,7 @@ describe("GroupApi roster calls", () => {
     });
 
     it("getGroupLog maps the core's keyVersion to epoch and keeps the rest", async () => {
-        const entry = {
+        const entry: NativeGroupLogEntry = {
             seq: 3,
             kind: "reseat",
             author: "alice",
@@ -56,8 +56,7 @@ describe("GroupApi roster calls", () => {
             date: 1700000000000,
             keyVersion: 2,
             rosterVersion: 4,
-            addedUsers: [] as string[],
-            addedManagers: [] as string[],
+            added: [] as string[],
             removed: ["bob"],
         };
         const { api, native } = setup({ getGroupLog: { totalAvailable: 3, readItems: [entry] } });

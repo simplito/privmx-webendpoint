@@ -107,6 +107,8 @@ EMSCRIPTEN_BINDINGS(webendpoint) {
     BINDING_FUNCTION(GroupApi, addSpaceRecipients)
     BINDING_FUNCTION(GroupApi, removeSpaceRecipients)
     BINDING_FUNCTION(GroupApi, rotateSpaceKey)
+    BINDING_FUNCTION(GroupApi, setSpaceRoles)
+    BINDING_FUNCTION(GroupApi, updateSpaceRules)
     BINDING_FUNCTION(GroupApi, updateSpacePublicMeta)
     BINDING_FUNCTION(GroupApi, updateSpacePrivateMeta)
     BINDING_FUNCTION(GroupApi, encryptInSpace)

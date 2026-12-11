@@ -26,6 +26,8 @@ import {
     GroupRoleChange,
     GroupRulesUpdate,
     GroupLogKind,
+    SpaceRules,
+    ServedRules,
     EndpointError,
 } from "../Types.js";
 import { BaseNative } from "./BaseNative.js";
@@ -40,8 +42,7 @@ export interface NativeGroupLogEntry {
     date: number;
     keyVersion: number;
     rosterVersion: number;
-    addedUsers: string[];
-    addedManagers: string[];
+    added: string[];
     removed: string[];
 }
 export interface NativeAudience {
@@ -121,6 +122,7 @@ export interface NativeSpaceState {
     privateMeta: Uint8Array;
     publicMetaVersion: number;
     privateMetaVersion: number;
+    rules: ServedRules<SpaceRules>;
 }
 export interface NativeSpaceLogEntry {
     seq: number;
@@ -134,7 +136,7 @@ export interface NativeSpaceLogEntry {
     addedUsers: string[];
     removedGroups: string[];
     removedUsers: string[];
-    refreshedGroups: Array<{ groupId: string; role: string; keyVersion: number }>;
+    refreshedGroups: Array<{ groupId: string; keyVersion: number }>;
 }
 export interface NativeSpaceOrigin {
     author: { userId: string; pubKey: string };
@@ -508,7 +510,7 @@ export class GroupApiNative extends BaseNative {
             this.api.lib.GroupApi_buildCustomEventSubscriptionQuery(taskId, ptr, args),
         );
     }
-    async createSpace(ptr: number, args: [string, NativeSpaceRecipient[], Uint8Array, Uint8Array, Uint8Array | undefined]): Promise<string> {
+    async createSpace(ptr: number, args: [string, NativeSpaceRecipient[], Uint8Array, Uint8Array, Uint8Array | undefined, Partial<SpaceRules> | undefined]): Promise<string> {
         return this.runAsync<string>((taskId) =>
             this.api.lib.GroupApi_createSpace(taskId, ptr, args),
         );
@@ -546,6 +548,16 @@ export class GroupApiNative extends BaseNative {
     async rotateSpaceKey(ptr: number, args: [string]): Promise<number> {
         return this.runAsync<number>((taskId) =>
             this.api.lib.GroupApi_rotateSpaceKey(taskId, ptr, args),
+        );
+    }
+    async setSpaceRoles(ptr: number, args: [string, Array<{ groupId?: string; userId?: string; role: string }>]): Promise<void> {
+        return this.runAsync<void>((taskId) =>
+            this.api.lib.GroupApi_setSpaceRoles(taskId, ptr, args),
+        );
+    }
+    async updateSpaceRules(ptr: number, args: [string, Partial<SpaceRules>]): Promise<void> {
+        return this.runAsync<void>((taskId) =>
+            this.api.lib.GroupApi_updateSpaceRules(taskId, ptr, args),
         );
     }
     async updateSpacePublicMeta(ptr: number, args: [string, Uint8Array, number]): Promise<void> {

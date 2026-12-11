@@ -90,7 +90,9 @@ export class SearchApi extends BaseApi {
     * @param {Uint8Array} publicMeta public (unencrypted) metadata
     * @param {Uint8Array} privateMeta private (encrypted) metadata
     * @param {IndexMode} mode The operating mode of the Index, defining how document content is handled.
-    * @param {ContainerPolicy} policies Index's policies
+    * @param {ContainerPolicy} policies Index's policies, applied to both containers backing it.
+    *   `item.update` and `item.delete` default to "user" here (every member can write to the Index,
+    *   change or remove any document); pass them to restrict writing, e.g. to "manager"
     * @param {GroupGrantWithKey[]} [groups] Groups granted access to the Index in
     *   addition to `users`/`managers`; take `groupPubKey`/`groupEpoch` from
     *   {@link GroupApi.getGroup}
@@ -129,7 +131,9 @@ export class SearchApi extends BaseApi {
      * @param {number} version current version of the updated Index
      * @param {boolean} force force update (without checking version)
      * @param {boolean} forceGenerateNewKey force to regenerate a key for the Index
-     * @param {ContainerPolicy} policies Index's policies
+     * @param {ContainerPolicy} policies Index's policies; left unset, the stored ones stay. A policy
+     *   passed gets the same `item.update`/`item.delete` defaults as {@link createSearchIndex}, and
+     *   passing one at all needs the updatePolicy right
      * @param {GroupGrantWithKey[]} [groups] full replacement list of Groups
      *   granted access; Groups missing from this list lose access
      * @returns {Promise<void>} resolves when the Index has been updated on the server
@@ -274,7 +278,8 @@ export class SearchApi extends BaseApi {
   };
 
   /**
-    * Adds a new document to the Search Index.
+    * Adds a new document to the Search Index. The Index is one shared file, so its
+    * `item.update` policy decides who may call this, not `item.create`.
     *
     * @param {number} indexHandle Handle of the Index to add the document to
     * @param {string} name name of the document
@@ -294,7 +299,8 @@ export class SearchApi extends BaseApi {
   };
 
   /**
-   * Updates an existing document in the Search Index.
+   * Updates an existing document in the Search Index. Governed by the Index's
+   * `item.update` policy, which covers every document, not just this one.
    * 
    * @param {number} indexHandle Handle of the Index containing the document
    * @param {Document} document Document struct with data for update
@@ -311,7 +317,8 @@ export class SearchApi extends BaseApi {
   };
 
   /**
-   * Deletes a document by given document ID from the Search Index.
+   * Deletes a document by given document ID from the Search Index. Needs the
+   * Index's `item.update` and `item.delete` policies.
    * 
    * @param {number} indexHandle Handle of the Index to delete the document from
    * @param {number} documentId ID of the document to delete
@@ -348,7 +355,9 @@ export class SearchApi extends BaseApi {
    * Gets a list of documents (e.g., messages, threads, or custom documents) from a Search Index.
    * 
    * @param {string} indexHandle Handle of the Index containing documents
-   * @param {PagingQuery} pagingQuery struct with list query parameters (can include search terms)
+   * @param {PagingQuery} pagingQuery list query parameters. Documents come ordered by `documentId`
+   *   in `sortOrder` (`sortBy` may only name `documentId`); `queryAsJson` is ignored. `lastId` is the
+   *   document the page starts after; `skip` applies on top and `totalAvailable` counts what follows it
    * @returns {PagingList<Document>} struct containing a list of documents
    */
   async listDocuments(
@@ -366,7 +375,9 @@ export class SearchApi extends BaseApi {
    * 
    * @param {number} indexHandle Handle of the Index to search
    * @param {string} searchQuery Search query
-   * @param {PagingQuery} pagingQuery struct with list query parameters (e.g., search query, pagination
+   * @param {PagingQuery} pagingQuery list query parameters, as for {@link listDocuments}. `sortBy:
+   *   "relevance"` orders by BM25 match ("desc": best first) and pages with `skip`/`limit` only:
+   *   with `lastId` it throws `SearchErrorCode.LAST_ID_WITH_RELEVANCE`
    * @returns {PagingList<Document>} struct containing a list of matching Documents
    */
   async searchDocuments(
