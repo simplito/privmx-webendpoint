@@ -238,6 +238,10 @@ export const StoreErrorCode = {
     FILE_SYNC_FAILED_HANDLE_CLOSE: 0x4002c,
     /** File random write internal Exception  */
     FILE_RANDOM_WRITE_INTERNAL: 0x4002d,
+    /** Invalid subscriptionQuery */
+    INVALID_SUBSCRIPTION_QUERY: 0x4002e,
+    /** Invalid file handle: handle is not FILE_READ_WRITE_HANDLE */
+    INVALID_FILE_READ_WRITE_HANDLE: 0x4002f,
 } as const;
 
 /**
@@ -395,6 +399,11 @@ export const GroupErrorCode = {
     /** Cannot extract SpaceDeletedEvent */
     CANNOT_EXTRACT_SPACE_DELETED_EVENT: 0xd0028,
     /**
+     * Another member has to make this change: it would leave the Group's metadata with an author the rules no
+     * longer let write it, and the caller loses the rule to carry it forward.
+     */
+    GROUP_CHANGE_NEEDS_ANOTHER_MANAGER: 0xd0025,
+    /**
      * The Bridge's error 0x622B: the Group predates group rules and must be recreated. Raised in the
      * `"Server"` scope (0xF000), so the full code is `0xF000622B`.
      */
@@ -407,8 +416,24 @@ export const GroupErrorCode = {
     GROUP_IN_USE: 0xf000621a,
     /** The Bridge's error 0x621B (Server scope): the Group moved since this change was planned. Read it again and retry. */
     GROUP_VERSION_MISMATCH: 0xf000621b,
+    /**
+     * The Bridge's error 0x621C (Server scope): another request rotated the Group key first. The core re-plans
+     * and retries such a commit by itself; this code is what is left when the retries run out. A rotation of
+     * your own that loses the race is reported as `ROTATED_ALREADY` instead.
+     */
+    GROUP_ROTATED_ALREADY: 0xf000621c,
     /** The Bridge's error 0x621D (Server scope): removals, rotations, or rule changes in this Group came too often. Retry later. */
     GROUP_ROTATION_RATE_LIMIT: 0xf000621d,
+    /**
+     * The Bridge's error 0x621E (Server scope): the key tree sent is malformed or incomplete. Its
+     * stale-generation case means the Group moved while the commit was planned, and the core re-plans and
+     * retries by itself; otherwise an app should not see it.
+     */
+    GROUP_TREE_INVALID: 0xf000621e,
+    /** The Bridge's error 0x621F (Server scope): the key archive rungs sent are invalid. An app should not see it. */
+    GROUP_ARCHIVE_INVALID: 0xf000621f,
+    /** The Bridge's error 0x6220 (Server scope): the Group is not backed by a key tree. An app should not see it. */
+    GROUP_HAS_NO_TREE: 0xf0006220,
     /** The Bridge's error 0x6221 (Server scope): the change would take the Group over the member limit set on PrivMX Bridge. */
     GROUP_MEMBER_LIMIT_EXCEEDED: 0xf0006221,
     /** The Bridge's error 0x6222 (Server scope): metadata was written under an older epoch's key. Read the Group again and retry. */
@@ -577,6 +602,8 @@ export const SearchErrorCode = {
     DELETE_EXECUTE: 0xb0206,
     /** Error preparing SELECT */
     SELECT_PREPARE: 0xb0207,
+    /** Error executing SELECT */
+    SELECT_EXECUTE: 0xb020a,
     /** Error preparing query */
     QUERY_PREPARE: 0xb0208,
     /** Error creating table */
