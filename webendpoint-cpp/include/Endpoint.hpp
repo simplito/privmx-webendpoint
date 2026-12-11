@@ -320,6 +320,7 @@ API_FUNCTION_HEADER(SearchApi, searchDocuments)
 API_FUNCTION_HEADER(SearchApi, beginTransaction)
 API_FUNCTION_HEADER(SearchApi, commit)
 API_FUNCTION_HEADER(SearchApi, rollback)
+API_FUNCTION_HEADER(SearchApi, optimizeSearchIndex)
 
 void LockApi_newLockApi(int taskId, int connectionPtr);
 void LockApi_deleteLockApi(int taskId, int ptr);

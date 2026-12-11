@@ -1357,6 +1357,22 @@ export enum IndexMode {
 }
 
 /**
+ * How much a Search Index records about where a term occurs in a document, chosen when the Index is created.
+ *
+ * The numeric values must stay in sync with `search::IndexDetail` in the C++ core.
+ */
+export enum IndexDetail {
+    /** Term positions too: phrase ("a b") and NEAR queries, and ranking matches by relevance. The default. */
+    FULL = 0,
+    /**
+     * Only which documents hold a term: an Index about 60% smaller that reads fewer pages per search. Phrase, NEAR
+     * and column queries fail, among them a quoted term the tokenizer splits in two ("e-mail"), and every match
+     * ranks the same.
+     */
+    NONE = 1,
+}
+
+/**
  * Holds all available information about a Search Index.
  *
  * @type {SearchIndex}
@@ -1374,6 +1390,8 @@ export enum IndexMode {
  * @param {Uint8Array} privateMeta Thread's privateMeta metadata
  * @param {ContainerPolicy} policy Thread's policies
  * @param {IndexMode} mode The operating mode of the Index, defining how document content is handled.
+ * @param {IndexDetail} detail What the Index records about term positions; FULL for an Index created before it was
+ * chosable
  * @param {EndpointError | null} error set when retrieval and decryption of the Thread failed, null otherwise
  * @param {number} schemaVersion Version of the Search Index data structure and how it is encoded/encrypted
  */
@@ -1395,6 +1413,7 @@ export interface SearchIndex {
     schemaVersion: number;
     groups: GroupGrant[];
     staleGroups: string[];
+    detail: IndexDetail;
 }
 
 /**
