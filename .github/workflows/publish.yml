@@ -4,21 +4,98 @@ on:
   push:
     tags:
       - 'v*'
+    # Every push to devel publishes a dev snapshot (X.Y.Z-dev.<run>) to the PrivMX registry.
+    branches:
+      - devel
 
 permissions:
   contents: read
 
+concurrency:
+  group: publish-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
 
+  plan:
+    name: Plan release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.plan.outputs.version }}
+      registry: ${{ steps.plan.outputs.registry }}
+      dist_tag: ${{ steps.plan.outputs.dist_tag }}
+      provenance: ${{ steps.plan.outputs.provenance }}
+      github_release: ${{ steps.plan.outputs.github_release }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          fetch-depth: 0
+
+      - name: Decide version, registry and gates
+        id: plan
+        run: |
+          set -euo pipefail
+          PKG_VERSION="$(node -p "require('./package.json').version")"
+          read -r ENDPOINT_KIND ENDPOINT_SHA < <(scripts/endpoint_ref)
+          echo "privmx-endpoint: $ENDPOINT_KIND $ENDPOINT_SHA"
+
+          PRIVMX_REGISTRY="https://npmregistry.privmx.com/"
+          NPM_REGISTRY="https://registry.npmjs.org/"
+
+          if [ "$GITHUB_REF_TYPE" = "branch" ]; then
+            BASE="$PKG_VERSION"
+            [[ "$BASE" == *-dev* ]] || BASE="$BASE-dev"
+            VERSION="$BASE.$GITHUB_RUN_NUMBER"
+            REGISTRY="$PRIVMX_REGISTRY"; DIST_TAG="dev"; PROVENANCE="false"; GITHUB_RELEASE="false"
+          else
+            VERSION="${GITHUB_REF_NAME#v}"
+            if [ "$PKG_VERSION" != "$VERSION" ]; then
+              echo "::error::Tag '$GITHUB_REF_NAME' does not match package.json version '$PKG_VERSION'."
+              exit 1
+            fi
+            GITHUB_RELEASE="true"
+            if [[ "$VERSION" == *-dev* ]]; then
+              REGISTRY="$PRIVMX_REGISTRY"; DIST_TAG="dev"; PROVENANCE="false"
+            else
+              # A release must be rebuildable: pin privmx-endpoint to a tag, not a moving branch.
+              if [ "$ENDPOINT_KIND" != "tag" ]; then
+                echo "::error::build-manifest.sh pins privmx-endpoint to a $ENDPOINT_KIND; a release needs a privmx-endpoint tag."
+                exit 1
+              fi
+              REGISTRY="$NPM_REGISTRY"; PROVENANCE="true"
+              if [[ "$VERSION" == *-* ]]; then
+                DIST_TAG="next"
+              else
+                if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+                  echo "::error::Stable tag '$GITHUB_REF_NAME' is not on main."
+                  exit 1
+                fi
+                DIST_TAG="latest"
+              fi
+            fi
+          fi
+
+          echo "Publishing $VERSION to $REGISTRY with dist-tag '$DIST_TAG'"
+          {
+            echo "version=$VERSION"
+            echo "registry=$REGISTRY"
+            echo "dist_tag=$DIST_TAG"
+            echo "provenance=$PROVENANCE"
+            echo "github_release=$GITHUB_RELEASE"
+          } >> "$GITHUB_OUTPUT"
+
   ci:
+    needs: plan
     uses: ./.github/workflows/ci.yml
     with:
-      run_e2e: false
+      run_e2e: true
 
   publish:
     name: Publish package
-    needs: ci
-    runs-on: ubuntu-latest
+    needs: [plan, ci]
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
       contents: read
@@ -27,6 +104,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
 
+      # Node 24 ships the npm (>= 11.5) that publishes to npmjs.com with OIDC trusted publishing.
       - name: Setup Node.js
         uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
         with:
@@ -38,50 +116,20 @@ jobs:
           name: package-tarball
           path: ./builds
 
-      - name: Verify tag matches package.json version
-        run: |
-          PKG_VERSION="$(node -p "require('./package.json').version")"
-          TAG_VERSION="${GITHUB_REF_NAME#v}"
-          echo "Tag: $GITHUB_REF_NAME  ->  $TAG_VERSION"
-          echo "package.json version: $PKG_VERSION"
-          if [ "$PKG_VERSION" != "$TAG_VERSION" ]; then
-            echo "::error::Tag '$GITHUB_REF_NAME' does not match package.json version '$PKG_VERSION'."
-            exit 1
-          fi
-
-      - name: Determine registry & dist-tag
-        id: target
-        run: |
-          if [[ "$GITHUB_REF_NAME" == *-dev* ]]; then
-            echo "registry=https://npmregistry.privmx.com/" >> "$GITHUB_OUTPUT"
-            echo "dist_tag=dev" >> "$GITHUB_OUTPUT"
-            echo "provenance=false" >> "$GITHUB_OUTPUT"
-            echo "Dev pre-release -> self-hosted registry, dist-tag 'dev'"
-          elif [[ "$GITHUB_REF_NAME" == *-* ]]; then
-            echo "registry=https://registry.npmjs.org/" >> "$GITHUB_OUTPUT"
-            echo "dist_tag=next" >> "$GITHUB_OUTPUT"
-            echo "provenance=true" >> "$GITHUB_OUTPUT"
-            echo "Pre-release -> npmjs.com, dist-tag 'next'"
-          else
-            echo "registry=https://registry.npmjs.org/" >> "$GITHUB_OUTPUT"
-            echo "dist_tag=latest" >> "$GITHUB_OUTPUT"
-            echo "provenance=true" >> "$GITHUB_OUTPUT"
-            echo "Stable release -> npmjs.com, dist-tag 'latest'"
-          fi
-
       - name: Publish package
         env:
-          REGISTRY: ${{ steps.target.outputs.registry }}
-          DIST_TAG: ${{ steps.target.outputs.dist_tag }}
-          PROVENANCE: ${{ steps.target.outputs.provenance }}
+          VERSION: ${{ needs.plan.outputs.version }}
+          REGISTRY: ${{ needs.plan.outputs.registry }}
+          DIST_TAG: ${{ needs.plan.outputs.dist_tag }}
+          PROVENANCE: ${{ needs.plan.outputs.provenance }}
           PRIVMX_NPM_USER: ${{ secrets.PRIVMX_NPM_USER }}
           PRIVMX_NPM_PASSWORD: ${{ secrets.PRIVMX_NPM_PASSWORD }}
         run: |
-          # Write .npmrc at the repo root (npm's project config: ./builds has no
-          # package.json, so npm walks up here). For npmjs no token is set (OIDC
-          # handles auth + provenance); for the self-hosted (Verdaccio + htpasswd)
-          # registry we use basic auth (username + base64 password) so there is no
-          # token to expire or invalidate on server restart.
+          set -euo pipefail
+          # Write .npmrc at the repo root (npm walks up from ./builds/pkg to find it). For npmjs no
+          # token is set (OIDC handles auth + provenance); for the self-hosted (Verdaccio + htpasswd)
+          # registry we use basic auth (username + base64 password) so there is no token to expire
+          # or invalidate on server restart.
           if [ "$REGISTRY" = "https://npmregistry.privmx.com/" ]; then
             if [ -z "$PRIVMX_NPM_USER" ] || [ -z "$PRIVMX_NPM_PASSWORD" ]; then
               echo "::error::PRIVMX_NPM_USER / PRIVMX_NPM_PASSWORD secret is empty or not set."
@@ -97,15 +145,42 @@ jobs:
             echo "registry=${REGISTRY}" > .npmrc
           fi
 
-          echo "Publishing privmx-webendpoint-latest.tgz to $REGISTRY with dist-tag '$DIST_TAG'"
+          # The tarball CI tested carries package.json's version; a dev snapshot gets its own.
+          mkdir -p builds/pkg
+          tar -xzf builds/privmx-webendpoint-latest.tgz -C builds/pkg --strip-components=1
+          (cd builds/pkg && npm pkg set version="$VERSION")
 
           PROVENANCE_FLAG=""
           if [ "$PROVENANCE" = "true" ]; then
             PROVENANCE_FLAG="--provenance"
           fi
 
-          npm publish ./builds/privmx-webendpoint-latest.tgz \
+          npm publish ./builds/pkg \
             $PROVENANCE_FLAG \
             --access public \
             --tag "$DIST_TAG" \
             --registry "$REGISTRY"
+
+  github-release:
+    name: GitHub release
+    needs: [plan, publish]
+    if: needs.plan.outputs.github_release == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Create release with generated notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            echo "Release $GITHUB_REF_NAME already exists."
+            exit 0
+          fi
+          PRERELEASE_FLAG=""
+          if [[ "$GITHUB_REF_NAME" == *-* ]]; then
+            PRERELEASE_FLAG="--prerelease"
+          fi
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes $PRERELEASE_FLAG

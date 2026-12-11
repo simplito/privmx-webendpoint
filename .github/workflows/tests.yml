@@ -2,7 +2,8 @@ name: Tests
 
 on:
   push:
-    branches: [main, devel]
+    # devel pushes run CI through publish.yml, which also publishes the dev snapshot.
+    branches: [main]
   pull_request:
     branches: [main, devel]
   workflow_dispatch:
