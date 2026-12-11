@@ -819,8 +819,16 @@ export interface EncryptOptions {
 
 /** Who or what a failure is about. Only the fields that apply are set. */
 export interface GroupErrorDetails {
-    /** The user and key in question: who really signed, or whose key your UserVerifier refused. */
+    /**
+     * The user and key in question: whose key your UserVerifier refused, or who the envelope says signed it.
+     *
+     * On `ENVELOPE_UNVERIFIED_AUTHOR` the `userId` comes from the envelope's unsigned header, so it is the
+     * writer's word and nothing more: use it to tell a person what was refused, never as the user whose key
+     * changed. Passing it to {@link Connection.acceptKeyChange} would let whoever wrote the envelope name the
+     * user whose key you then accept.
+     */
     userId?: string;
+    /** The key itself, in Base58DER: the one the signature was checked against, or the one that was refused. */
     pubKey?: string;
     /** On a wrong kind of envelope. */
     envelopeKind?: "member" | "outsider" | "anonymous" | "space";

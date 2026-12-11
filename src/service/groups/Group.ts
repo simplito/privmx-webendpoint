@@ -227,7 +227,7 @@ export class Group<P = Place> {
     replaceMemberKey(userIds: string[]): Promise<number> {
         return this.core.api.replaceGroupMemberKeys(this.groupId, userIds);
     }
-    /** Changes roles; nobody loses access. Needs `changeRoles` (and `addMembers` to promote, `removeMembers` to demote a manager). */
+    /** Changes roles; nobody loses access. Needs `changeRoles`. */
     setRoles(changes: GroupRoleChange[]): Promise<void> {
         return this.core.api.setGroupRoles(this.groupId, changes);
     }
