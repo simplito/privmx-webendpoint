@@ -1,6 +1,7 @@
 import { Key } from "../Types.js";
 import { Logger } from "./Logger.js";
 import {
+    CloseRoomEvent,
     DecodeEvent,
     EncodeEvent,
     SetKeysEvent,
@@ -70,13 +71,18 @@ export class E2eeWorker {
     }
 
     /**
-     * Applies a new key set on the worker, waiting for its ack. Updates are
-     * serialized: each waits for the previous to settle, so there is never more
-     * than one `setKeys` message in flight (whose acks would otherwise be
-     * indistinguishable) nor overlapping worker-side key mutations.
+     * Applies a new key set for `streamRoomId` on the worker, waiting for its
+     * ack. Only that room's keys are replaced - the worker keeps one key store
+     * per room, so rooms joined through the same connection do not displace
+     * each other's keys.
+     *
+     * Updates are serialized across all rooms: each waits for the previous to
+     * settle, so there is never more than one `setKeys` message in flight
+     * (whose acks would otherwise be indistinguishable) nor overlapping
+     * worker-side key mutations.
      */
-    async setKeys(keys: Key[]): Promise<void> {
-        const run = (): Promise<void> => this.postSetKeys(keys);
+    async setKeys(streamRoomId: string, keys: Key[]): Promise<void> {
+        const run = (): Promise<void> => this.postSetKeys(streamRoomId, keys);
         const result = this.keyUpdateChain.then(run, run);
         // Keep the chain alive regardless of this update's outcome (a rejection
         // must not break the link for the next update).
@@ -84,7 +90,7 @@ export class E2eeWorker {
         return result;
     }
 
-    private async postSetKeys(keys: Key[]): Promise<void> {
+    private async postSetKeys(streamRoomId: string, keys: Key[]): Promise<void> {
         const worker = await this.get();
         return new Promise<void>((resolve, reject) => {
             const rejectPending = (err: Error) => {
@@ -105,16 +111,21 @@ export class E2eeWorker {
             };
             this.pendingRejects.add(rejectPending);
             worker.addEventListener("message", ack);
-            worker.postMessage({ operation: "setKeys", keys } satisfies SetKeysEvent);
+            worker.postMessage({
+                operation: "setKeys",
+                streamRoomId,
+                keys,
+            } satisfies SetKeysEvent);
         });
     }
 
     /**
      * Transfers `readable`/`writable` encoded-stream pair to the worker for
-     * encryption. Used as the `EncodedStreams` fallback when
-     * `RTCRtpScriptTransform` is unavailable.
+     * encryption with `streamRoomId`'s key set. Used as the `EncodedStreams`
+     * fallback when `RTCRtpScriptTransform` is unavailable.
      */
     async postEncode(
+        streamRoomId: string,
         readable: ReadableStream<unknown>,
         writable: WritableStream<unknown>,
         kind: "audio" | "video",
@@ -123,6 +134,7 @@ export class E2eeWorker {
         worker.postMessage(
             {
                 operation: "encode",
+                streamRoomId,
                 kind,
                 readableStream: readable,
                 writableStream: writable,
@@ -133,14 +145,16 @@ export class E2eeWorker {
 
     /**
      * Transfers `readable`/`writable` encoded-stream pair to the worker for
-     * decryption. Used as the `EncodedStreams` fallback when
-     * `RTCRtpScriptTransform` is unavailable.
+     * decryption with `streamRoomId`'s key set. Used as the `EncodedStreams`
+     * fallback when `RTCRtpScriptTransform` is unavailable.
      *
+     * @param streamRoomId  Room whose key store decrypts this track.
      * @param id         Unique track ID used by the worker to identify the pipeline.
      * @param kind       Track kind ("audio" | "video"); selects the frame header
      *                   layout used as AES-GCM AAD. Must match the sender's kind.
      */
     async postDecode(
+        streamRoomId: string,
         id: string,
         readable: ReadableStream<unknown>,
         writable: WritableStream<unknown>,
@@ -150,6 +164,7 @@ export class E2eeWorker {
         worker.postMessage(
             {
                 operation: "decode",
+                streamRoomId,
                 id,
                 kind,
                 readableStream: readable,
@@ -166,6 +181,19 @@ export class E2eeWorker {
     async postStop(id: string): Promise<void> {
         const worker = await this.get();
         worker.postMessage({ operation: "stop", id } satisfies StopEvent);
+    }
+
+    /**
+     * Tells the worker the connection has left `streamRoomId`: its key store is
+     * dropped (unregistering its keys) and any decode pipeline still running for
+     * the room is aborted. Other rooms on this connection keep their keys.
+     * Fire-and-forget - the worker sends no ack. A no-op when no worker is
+     * running: there is then nothing holding the room's keys, and leaving a room
+     * is no reason to spawn one.
+     */
+    async postCloseRoom(streamRoomId: string): Promise<void> {
+        if (!this.worker) return;
+        this.worker.postMessage({ operation: "closeRoom", streamRoomId } satisfies CloseRoomEvent);
     }
 
     /**

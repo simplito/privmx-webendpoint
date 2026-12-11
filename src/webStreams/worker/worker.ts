@@ -2,11 +2,30 @@ import * as events from "./WorkerEvents.js";
 import { KeyStore } from "../KeyStore.js";
 import { EncryptTransform, TransformContext } from "./EncryptTransform.js";
 
-const keyStore = new KeyStore();
-const encryptTransform = new EncryptTransform(keyStore);
+/**
+ * One key store (and its transform) per stream room. A single `Connection` can
+ * be joined to several rooms at once and each room has its own key set, so a
+ * shared store would let the newest room's keys displace the others' and break
+ * media in every room but that one.
+ */
+const rooms = new Map<string, { keyStore: KeyStore; encryptTransform: EncryptTransform }>();
 
-// Active decode pipelines keyed by track id - so stop() can cancel them.
-const sessions = new Map<string, { controller: AbortController }>();
+function roomE2ee(streamRoomId: string): {
+    keyStore: KeyStore;
+    encryptTransform: EncryptTransform;
+} {
+    let room = rooms.get(streamRoomId);
+    if (!room) {
+        const keyStore = new KeyStore();
+        room = { keyStore, encryptTransform: new EncryptTransform(keyStore) };
+        rooms.set(streamRoomId, room);
+    }
+    return room;
+}
+
+// Active decode pipelines keyed by track id - so stop() can cancel them, and
+// so leaving a room cancels the pipelines that belong to it.
+const sessions = new Map<string, { controller: AbortController; streamRoomId: string }>();
 
 // ---------------------------------------------------------------------------
 // RTCRtpScriptTransform entry point (modern browsers)
@@ -23,6 +42,7 @@ interface RTCTransformEvent extends Event {
 interface TransformerOptions {
     operation: "encode" | "decode";
     kind: "audio" | "video";
+    streamRoomId: string;
     id?: string;
 }
 
@@ -35,9 +55,13 @@ if ((self as unknown as { RTCTransformEvent: unknown }).RTCTransformEvent) {
             postError("onrtctransform: options is undefined");
             return;
         }
-        const { operation, kind, id } = options;
+        const { operation, kind, id, streamRoomId } = options;
+        if (!streamRoomId) {
+            postError("onrtctransform: streamRoomId is missing");
+            return;
+        }
         handleTransform(
-            { id },
+            { id, streamRoomId },
             operation,
             kind ?? "video",
             event.transformer.readable,
@@ -56,7 +80,7 @@ self.addEventListener("message", (event: MessageEvent<events.WorkerInboundEvent>
 
     if (msg.operation === "encode") {
         handleTransform(
-            {},
+            { streamRoomId: msg.streamRoomId },
             msg.operation,
             msg.kind ?? "video",
             msg.readableStream,
@@ -64,15 +88,15 @@ self.addEventListener("message", (event: MessageEvent<events.WorkerInboundEvent>
         );
     } else if (msg.operation === "decode") {
         handleTransform(
-            { id: msg.id },
+            { id: msg.id, streamRoomId: msg.streamRoomId },
             msg.operation,
             msg.kind ?? "video",
             msg.readableStream,
             msg.writableStream,
         );
     } else if (msg.operation === "setKeys") {
-        keyStore
-            .setKeys(msg.keys)
+        roomE2ee(msg.streamRoomId)
+            .keyStore.setKeys(msg.keys)
             .then(() => {
                 const ack: events.SetKeysAckEvent = { operation: "setKeys-ack" };
                 (self as unknown as Worker).postMessage(ack);
@@ -93,6 +117,15 @@ self.addEventListener("message", (event: MessageEvent<events.WorkerInboundEvent>
             session.controller.abort();
             sessions.delete(msg.id);
         }
+    } else if (msg.operation === "closeRoom") {
+        for (const [id, session] of sessions) {
+            if (session.streamRoomId === msg.streamRoomId) {
+                session.controller.abort();
+                sessions.delete(id);
+            }
+        }
+        rooms.get(msg.streamRoomId)?.keyStore.dispose();
+        rooms.delete(msg.streamRoomId);
     }
 });
 
@@ -107,6 +140,7 @@ function handleTransform(
     readableStream: ReadableStream<unknown>,
     writableStream: WritableStream<unknown>,
 ): void {
+    const { encryptTransform } = roomE2ee(context.streamRoomId);
     if (operation === "encode") {
         const transform = new TransformStream({
             async transform(encodedFrame, controller) {
@@ -152,7 +186,7 @@ function handleTransform(
             .catch(logPipelineError);
 
         if (context.id) {
-            sessions.set(context.id, { controller: abort });
+            sessions.set(context.id, { controller: abort, streamRoomId: context.streamRoomId });
         }
 
         void pipeline;
