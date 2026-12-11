@@ -174,9 +174,9 @@ test.describe("GroupApiV2", () => {
         expect(r.epoch).toEqual(2);
         // Roles are the Bridge's state, not a signed statement: the role change leaves no log entry.
         expect(r.log).toEqual([
-            [1, "create", r.ids[0], 1],
-            [2, "add", r.ids[1], 1],
-            [3, "remove", r.ids[1], 2],
+            [1, "create", r.ids[0], 1, []],
+            [2, "add", r.ids[1], 1, [r.ids[2]]],
+            [3, "remove", r.ids[1], 2, []],
         ]);
     });
 
