@@ -28,7 +28,7 @@ import {
  * Manages KVDBs - end-to-end encrypted key-value databases shared between
  * Context members. Entry values and private metadata are encrypted client-side
  * with the KVDB's container key (distributed per-user with ECIES) and signed
- * with the author's secp256k1 key. IMPORTANT: entry KEY NAMES are stored in
+ * with the writer's secp256k1 key. IMPORTANT: entry KEY NAMES are stored in
  * PLAINTEXT on the server (they index and list entries), and entry
  * `publicMeta` is signed but NOT encrypted - never put secrets in either.
  *
@@ -292,8 +292,9 @@ export class KvdbApi extends BaseApi {
      *
      * The server looks the entry up by its plaintext key name; the value and
      * `privateMeta` arrive as ciphertext and are decrypted locally with the
-     * KVDB's container key, and the author's secp256k1 ECDSA signature is
-     * verified.
+     * KVDB's container key, and the writer's secp256k1 ECDSA signature is
+     * verified against `lastModifierPubKey` - the author's key until the entry
+     * is overwritten, the key of whoever wrote it last afterwards.
      *
      * Use {@link hasEntry} to probe for existence without fetching, or
      * {@link listEntries} to read many entries at once.
@@ -302,7 +303,7 @@ export class KvdbApi extends BaseApi {
      *   {@link createKvdb} or found in `Kvdb.kvdbId` from {@link listKvdbs}
      * @param {string} key plaintext key name the entry was written under by
      *   {@link setEntry}; also discoverable via {@link listEntriesKeys}
-     * @returns {KvdbEntry} decrypted `data`, metadata, `authorPubKey` and the
+     * @returns {KvdbEntry} decrypted `data`, metadata, `lastModifierPubKey` and the
      *   `version` to pass back to {@link setEntry} when updating
      * @throws {NativeError} when no entry with the given key exists or the
      *   user is not a KVDB member
@@ -358,7 +359,7 @@ export class KvdbApi extends BaseApi {
      *
      * Fetches one page of ciphertext entries from the Bridge and decrypts each
      * value and `privateMeta` locally with the KVDB's container key, verifying
-     * the authors' signatures; per-entry problems are reported in
+     * the writers' signatures; per-entry problems are reported in
      * `KvdbEntry.error` rather than rejecting the whole page.
      *
      * Use it to read many values at once; for key names only, the lighter
@@ -383,7 +384,7 @@ export class KvdbApi extends BaseApi {
      * a `version` is supplied.
      *
      * The value (`data`) and `privateMeta` are encrypted client-side with the
-     * KVDB's container key and signed with the author's secp256k1 ECDSA key;
+     * KVDB's container key and signed with the writer's secp256k1 ECDSA key;
      * `publicMeta` is signed but NOT encrypted, and the KEY NAME itself is
      * stored in PLAINTEXT on the server for indexing - never put secrets in
      * the key name or `publicMeta`.

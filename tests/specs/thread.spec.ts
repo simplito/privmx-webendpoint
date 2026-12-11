@@ -730,10 +730,15 @@ test.describe("ThreadTest", () => {
             // Valid Message (after force key gen logic simulation)
             // Just fetching normally here as force key gen is its own test
             const message = await threadApi.getMessage(msgId);
-            return { message };
+            return { message, u1PubKey: users.u1.pubKey, u1Id: users.u1.id };
         }, args);
 
         expect(result.message).toBeDefined();
+        expect(result.message.lastModifierPubKey).toEqual(result.u1PubKey);
+        expect(result.message.schemaVersion).toEqual(expect.any(Number));
+        expect(result.message.info.author).toEqual(result.u1Id);
+        expect(result.message.info.lastModifier).toEqual(result.u1Id);
+        expect(result.message.info.lastModificationDate).toEqual(result.message.info.createDate);
     });
 
     test("Listing messages with invalid input data", async ({ page, backend, cli }) => {

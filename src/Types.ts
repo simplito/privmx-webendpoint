@@ -212,7 +212,7 @@ export interface ContextCustomEventData {
  * @param {string} contextId ID of the Context
  * @param {string} threadId ID ot the Thread
  * @param {number} createDate Thread creation timestamp
- * @param {string} author ID of the user who created the Thread
+ * @param {string} creator ID of the user who created the Thread
  * @param {number} lastModificationDate Thread last modification timestamp
  * @param {string} lastModifier ID of the user who last modified the Thread
  * @param {string[]} users list of users (their IDs) with access to the Thread
@@ -224,6 +224,7 @@ export interface ContextCustomEventData {
  * @param {ContainerPolicy} policy Thread's policies
  * @param {number} messagesCount total number of messages in the Thread
  * @param {EndpointError | null} error set when retrieval and decryption of the Thread failed, null otherwise
+ * @param {number} schemaVersion Version of the Thread data structure and how it is encoded/encrypted
  *
  */
 export interface Thread {
@@ -242,6 +243,7 @@ export interface Thread {
     policy: ContainerPolicy;
     messagesCount: number;
     error: EndpointError | null;
+    schemaVersion: number;
     groups: GroupGrant[];
     staleGroups: string[];
 }
@@ -255,8 +257,9 @@ export interface Thread {
  * @param {Uint8Array} publicMeta message's public metadata
  * @param {Uint8Array} privateMeta message's private metadata
  * @param {Uint8Array} data message's data
- * @param {string} authorPubKey public key of an author of the message
+ * @param {string} lastModifierPubKey public key of the user who last modified the message
  * @param {EndpointError | null} error set when retrieval and decryption of the message failed, null otherwise
+ * @param {number} schemaVersion Version of the message data structure and how it is encoded/encrypted
  *
  */
 export interface Message {
@@ -264,8 +267,9 @@ export interface Message {
     publicMeta: Uint8Array;
     privateMeta: Uint8Array;
     data: Uint8Array;
-    authorPubKey: string;
+    lastModifierPubKey: string;
     error: EndpointError | null;
+    schemaVersion: number;
 }
 
 /**
@@ -277,6 +281,8 @@ export interface Message {
  * @param {string} messageId ID of the message
  * @param {number} createDate message's creation timestamp
  * @param {string} author ID of the user who created the message
+ * @param {number} lastModificationDate message's last modification timestamp
+ * @param {string} lastModifier ID of the user who last modified the message
  *
  */
 export interface ServerMessageInfo {
@@ -284,6 +290,8 @@ export interface ServerMessageInfo {
     messageId: string;
     createDate: number;
     author: string;
+    lastModificationDate: number;
+    lastModifier: string;
 }
 
 /**
@@ -295,7 +303,7 @@ export interface ServerMessageInfo {
  * @param {string} contextId ID of the Context
  * @param {number} createDate Store creation timestamp
  * @param {string} creator ID of user who created the Store
- * @param {number} lastModificationDate Thread last modification timestamp
+ * @param {number} lastModificationDate Store last modification timestamp
  * @param {number} lastFileDate timestamp of last created file
  * @param {string} lastModifier ID of the user who last modified the Store
  * @param {string[]} users list of users (their IDs) with access to the Store
@@ -306,6 +314,7 @@ export interface ServerMessageInfo {
  * @param {ContainerPolicy} policy Store's policies
  * @param {number} filesCount total number of files in the Store
  * @param {EndpointError | null} error set when retrieval and decryption of the Store failed, null otherwise
+ * @param {number} schemaVersion Version of the Store data structure and how it is encoded/encrypted
  *
  */
 export interface Store {
@@ -324,8 +333,26 @@ export interface Store {
     policy: ContainerPolicy;
     filesCount: number;
     error: EndpointError | null;
+    schemaVersion: number;
     groups: GroupGrant[];
     staleGroups: string[];
+}
+
+/**
+ * One range of a file rewritten by a random write, as reported in the
+ * `FILE_UPDATE` event.
+ *
+ * @type {FileChange}
+ *
+ * @param {number} pos position of the first changed chunk
+ * @param {number} length length aligned to full chunks
+ * @param {boolean} truncate whether all data past the change was removed
+ *
+ */
+export interface FileChange {
+    pos: number;
+    length: number;
+    truncate: boolean;
 }
 
 /**
@@ -337,8 +364,10 @@ export interface Store {
  * @param {Uint8Array} publicMeta file's public metadata
  * @param {Uint8Array} privateMeta file's private metadata
  * @param {number} size file's size
- * @param {string} authorPubKey public key of an author of the file
- * @param {number} tatusCode status code of retrieval and decryption of the file
+ * @param {string} lastModifierPubKey public key of the user who last modified the file
+ * @param {EndpointError | null} error set when retrieval and decryption of the file failed, null otherwise
+ * @param {number} schemaVersion Version of the file data structure and how it is encoded/encrypted
+ * @param {boolean} randomWrite whether the file supports random write access
  *
  */
 export interface File {
@@ -346,8 +375,10 @@ export interface File {
     publicMeta: Uint8Array;
     privateMeta: Uint8Array;
     size: number;
-    authorPubKey: string;
+    lastModifierPubKey: string;
     error: EndpointError | null;
+    schemaVersion: number;
+    randomWrite: boolean;
 }
 
 /**
@@ -359,6 +390,8 @@ export interface File {
  * @param {string} fileId ID of the file
  * @param {number} createDate file's creation timestamp
  * @param {string} author ID of the user who created the file
+ * @param {number} lastModificationDate file's last modification timestamp
+ * @param {string} lastModifier ID of the user who last modified the file
  *
  */
 export interface ServerFileInfo {
@@ -366,6 +399,8 @@ export interface ServerFileInfo {
     fileId: string;
     createDate: number;
     author: string;
+    lastModificationDate: number;
+    lastModifier: string;
 }
 
 /**
@@ -387,6 +422,7 @@ export interface ServerFileInfo {
  * @param {FilesConfig} filesConfig Inbox' files configuration
  * @param {ContainerWithoutItemPolicy} policy Inbox' policies
  * @param {EndpointError | null} error set when retrieval and decryption of the Inbox failed, null otherwise
+ * @param {number} schemaVersion Version of the Inbox data structure and how it is encoded/encrypted
  *
  */
 export interface Inbox {
@@ -404,6 +440,7 @@ export interface Inbox {
     filesConfig?: FilesConfig;
     policy: ContainerWithoutItemPolicy;
     error: EndpointError | null;
+    schemaVersion: number;
     groups: GroupGrant[];
     staleGroups: string[];
 }
@@ -435,6 +472,7 @@ export interface InboxPublicView {
  * @param {string} authorPubKey public key of the author of an entry
  * @param {number} createDate Inbox entry creation timestamp
  * @param {EndpointError | null} error set when retrieval and decryption of the Inbox entry failed, null otherwise
+ * @param {number} schemaVersion Version of the entry data structure and how it is encoded/encrypted
  */
 export interface InboxEntry {
     entryId: string;
@@ -444,6 +482,7 @@ export interface InboxEntry {
     authorPubKey: string;
     createDate: number;
     error: EndpointError | null;
+    schemaVersion: number;
 }
 
 /**
@@ -472,13 +511,12 @@ export interface FilesConfig {
  * @param {string} contextId ID of the Context
  * @param {string} kvdbId ID ot the KVDB
  * @param {number} createDate KVDB creation timestamp
- * @param {string} author ID of the user who created the KVDB
+ * @param {string} creator ID of the user who created the KVDB
  * @param {number} lastModificationDate KVDB last modification timestamp
  * @param {string} lastModifier ID of the user who last modified the KVDB
  * @param {string[]} users list of users (their IDs) with access to the KVDB
  * @param {string[]} managers list of users (their IDs) with management rights
  * @param {number} version version number (changes on updates)
- * @param {number} lastMsgDate timestamp of last posted message
  * @param {Uint8Array} publicMeta KVDB's public meta data
  * @param {Uint8Array} privateMeta KVDB's private mata data
  * @param {ContainerPolicy} policy KVDB's policies
@@ -496,7 +534,6 @@ export interface Kvdb {
     users: string[];
     managers: string[];
     version: number;
-    lastMsgDate: number;
     publicMeta: Uint8Array;
     privateMeta: Uint8Array;
     policy: ContainerPolicy;
@@ -516,7 +553,7 @@ export interface Kvdb {
  * @param {Uint8Array} publicMeta KVDB entry's public meta data
  * @param {Uint8Array} privateMeta KVDB entry's private mata data
  * @param {Uint8Array} data KVDB entry's data
- * @param {string} authorPubKey public key of an author of the KVDB entry
+ * @param {string} lastModifierPubKey public key of the user who last modified the KVDB entry
  * @param {number} version version of the KVDB entry
  * @param {EndpointError | null} error set when retrival and decryption of the KVDB entry failed, null otherwise
  * @param {number} schemaVersion Version of the KVDB entry data structure and how it is encoded/encrypted
@@ -526,7 +563,7 @@ export interface KvdbEntry {
     publicMeta: Uint8Array;
     privateMeta: Uint8Array;
     data: Uint8Array;
-    authorPubKey: string;
+    lastModifierPubKey: string;
     version: number;
     error: EndpointError | null;
     schemaVersion: number;
@@ -541,6 +578,8 @@ export interface KvdbEntry {
  * @param {string} key KVDB entry's key
  * @param {number} createDate entry creation timestamp
  * @param {string} author ID of the user who created the entry
+ * @param {number} lastModificationDate entry's last modification timestamp
+ * @param {string} lastModifier ID of the user who last modified the entry
  *
  */
 export interface ServerKvdbEntryInfo {
@@ -548,6 +587,8 @@ export interface ServerKvdbEntryInfo {
     key: string;
     createDate: number;
     author: string;
+    lastModificationDate: number;
+    lastModifier: string;
 }
 
 /**
