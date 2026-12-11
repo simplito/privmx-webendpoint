@@ -5,6 +5,10 @@ import { ThreadEventSelectorType, ThreadEventType } from "../../src/Types";
 import type { Endpoint } from "../../src";
 import { setupUsers } from "../test-utils";
 
+// Own context per test on a running Bridge (fixtures.ts freshContext), so tests can run in parallel.
+test.use({ freshContext: true });
+test.describe.configure({ mode: "parallel" });
+
 declare global {
     interface Window {
         Endpoint: typeof Endpoint;
