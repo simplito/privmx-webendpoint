@@ -275,7 +275,7 @@ describe("GroupApi spaces", () => {
                     { ...create, refreshedGroups: [] },
                     {
                         ...rotate,
-                        refreshedGroups: [{ groupId: "sales", role: "manager", keyVersion: 4 }],
+                        refreshedGroups: [{ groupId: "sales", keyVersion: 4 }],
                     },
                 ],
             },
@@ -285,7 +285,7 @@ describe("GroupApi spaces", () => {
             totalAvailable: 2,
             readItems: [
                 { ...create, refreshedGroups: [] },
-                { ...rotate, refreshedGroups: [{ groupId: "sales", role: "manager", epoch: 4 }] },
+                { ...rotate, refreshedGroups: [{ groupId: "sales", epoch: 4 }] },
             ],
         });
         expect(native.getSpaceLog).toHaveBeenCalledWith(PTR, ["s1", query]);
