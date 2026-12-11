@@ -11,7 +11,7 @@ limitations under the License.
 
 import { BaseApi } from "./BaseApi.js";
 import { SearchApiNative } from "../native/SearchApiNative.js";
-import { ContainerPolicy, GroupGrantWithKey, IndexMode, PagingList, PagingQuery, SearchIndex, UserWithPubKey, Document } from "../Types.js";
+import { ContainerPolicy, GroupGrantWithKey, IndexDetail, IndexMode, PagingList, PagingQuery, SearchIndex, UserWithPubKey, Document } from "../Types.js";
 
 /**
  * Full-text search over end-to-end encrypted documents.
@@ -96,6 +96,8 @@ export class SearchApi extends BaseApi {
     * @param {GroupGrantWithKey[]} [groups] Groups granted access to the Index in
     *   addition to `users`/`managers`; take `groupPubKey`/`groupEpoch` from
     *   {@link GroupApi.getGroup}
+    * @param {IndexDetail} [detail] what the Index records about term positions, fixed for its lifetime;
+    *   {@link IndexDetail.FULL} by default
     * @returns {string} ID of the created Search Index
    */
   async createSearchIndex(
@@ -106,7 +108,8 @@ export class SearchApi extends BaseApi {
     privateMeta: Uint8Array,
     mode: IndexMode,
     policies?: ContainerPolicy,
-    groups: GroupGrantWithKey[] = []
+    groups: GroupGrantWithKey[] = [],
+    detail: IndexDetail = IndexDetail.FULL
   ): Promise<string> {
     return this.native.createSearchIndex(this.servicePtr, [
         contextId,
@@ -116,7 +119,8 @@ export class SearchApi extends BaseApi {
         privateMeta,
         mode,
         policies,
-        groups
+        groups,
+        detail
     ]);
   }
 
@@ -378,17 +382,38 @@ export class SearchApi extends BaseApi {
    * @param {PagingQuery} pagingQuery list query parameters, as for {@link listDocuments}. `sortBy:
    *   "relevance"` orders by BM25 match ("desc": best first) and pages with `skip`/`limit` only:
    *   with `lastId` it throws `SearchErrorCode.LAST_ID_WITH_RELEVANCE`
+   * @param {boolean} [withTotal] `false` skips counting all matches, which for a common term reads about twice the
+   *   pages of the returned page; `totalAvailable` is then -1. `true` by default
    * @returns {PagingList<Document>} struct containing a list of matching Documents
    */
   async searchDocuments(
     indexHandle: number,
     searchQuery: string,
-    pagingQuery: PagingQuery
+    pagingQuery: PagingQuery,
+    withTotal: boolean = true
   ): Promise<PagingList<Document>> {
      return this.native.searchDocuments(this.servicePtr, [
         indexHandle,
         searchQuery,
-        pagingQuery
+        pagingQuery,
+        withTotal
+     ]);
+  };
+
+  /**
+   * Merges the Index's internal segments into one, so later searches read fewer pages. It works in small steps,
+   * each a transaction of its own, so other members are never locked out for long; still, it reads and rewrites the
+   * whole Index: call it where the Index is already cached (after a run of writes, or when idle), not on a device
+   * that has just opened it.
+   *
+   * @param {number} indexHandle Handle of the Index to optimize
+   * @returns {Promise<void>} resolves when every segment has been merged
+   */
+  async optimizeSearchIndex(
+    indexHandle: number
+  ): Promise<void> {
+     return this.native.optimizeSearchIndex(this.servicePtr, [
+        indexHandle
      ]);
   };
 

@@ -571,6 +571,7 @@ API_FUNCTION(SearchApi, searchDocuments)
 API_FUNCTION(SearchApi, beginTransaction)
 API_FUNCTION(SearchApi, commit)
 API_FUNCTION(SearchApi, rollback)
+API_FUNCTION(SearchApi, optimizeSearchIndex)
 
 void LockApi_newLockApi(int taskId, int connectionPtr) {
     AsyncEngine::getInstance()->postWorkerTask(taskId, [&, connectionPtr] {

@@ -9,7 +9,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-import { ContainerPolicy, GroupGrantWithKey, IndexMode, PagingList, PagingQuery, SearchIndex, UserWithPubKey, Document } from "../Types.js";
+import { ContainerPolicy, GroupGrantWithKey, IndexDetail, IndexMode, PagingList, PagingQuery, SearchIndex, UserWithPubKey, Document } from "../Types.js";
 import { BaseNative } from "./BaseNative.js";
 
 export class SearchApiNative extends BaseNative {
@@ -23,7 +23,7 @@ export class SearchApiNative extends BaseNative {
     async create(ptr: number, args: []): Promise<void> {
         return this.runAsync<void>((taskId)=>this.api.lib.SearchApi_create(taskId, ptr, args));
     }
-    async createSearchIndex(ptr: number, args: [string, UserWithPubKey[], UserWithPubKey[], Uint8Array, Uint8Array, IndexMode, ContainerPolicy|undefined, GroupGrantWithKey[]]): Promise<string> {
+    async createSearchIndex(ptr: number, args: [string, UserWithPubKey[], UserWithPubKey[], Uint8Array, Uint8Array, IndexMode, ContainerPolicy|undefined, GroupGrantWithKey[], IndexDetail]): Promise<string> {
         return this.runAsync<string>((taskId)=>this.api.lib.SearchApi_createSearchIndex(taskId, ptr, args));
     }
     async updateSearchIndex(ptr: number, args: [string, UserWithPubKey[], UserWithPubKey[], Uint8Array, Uint8Array, number, boolean, boolean, ContainerPolicy|undefined, GroupGrantWithKey[]]): Promise<void> {
@@ -62,8 +62,11 @@ export class SearchApiNative extends BaseNative {
     async listDocuments(ptr: number, args: [number, PagingQuery]): Promise<PagingList<Document>> {
         return this.runAsync<PagingList<Document>>((taskId)=>this.api.lib.SearchApi_listDocuments(taskId, ptr, args));
     }
-    async searchDocuments(ptr: number, args: [number, string, PagingQuery]): Promise<PagingList<Document>> {
+    async searchDocuments(ptr: number, args: [number, string, PagingQuery, boolean]): Promise<PagingList<Document>> {
         return this.runAsync<PagingList<Document>>((taskId)=>this.api.lib.SearchApi_searchDocuments(taskId, ptr, args));
+    }
+    async optimizeSearchIndex(ptr: number, args: [number]): Promise<void> {
+        return this.runAsync<void>((taskId)=>this.api.lib.SearchApi_optimizeSearchIndex(taskId, ptr, args));
     }
     async beginTransaction(ptr: number, args: [number]): Promise<void> {
         return this.runAsync<void>((taskId)=>this.api.lib.SearchApi_beginTransaction(taskId, ptr, args));
