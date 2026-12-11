@@ -6,6 +6,8 @@ import type { WorkerOptions } from "./fixtures";
 // packaged SDK are served from the repo root (specs navigate to /tests/...),
 // so the dev server's cwd is pinned one level up.
 const repoRoot = fileURLToPath(new URL("..", import.meta.url));
+// E2E_WEB_PORT: for a machine where 8080 is taken.
+const webPort = process.env.E2E_WEB_PORT || "8080";
 
 export default defineConfig<WorkerOptions>({
     testDir: './specs',
@@ -14,16 +16,16 @@ export default defineConfig<WorkerOptions>({
     timeout: 60_000,
     globalSetup: './dockerCleanup',
     globalTeardown: './dockerCleanup',
-    workers: 2,
+    workers: Number(process.env.E2E_WORKERS || 2),
     webServer: {
-        command: 'npx serve . -p 8080',
+        command: `npx serve . -p ${webPort}`,
         cwd: repoRoot,
-        url: 'http://localhost:8080',
+        url: `http://localhost:${webPort}`,
         reuseExistingServer: !process.env.CI,
     },
     use: {
         dockerImage: process.env.BRIDGE_IMAGE || 'hub.simplito.com/privmx/privmx-bridge:dev',
-        baseURL: 'http://localhost:8080',
+        baseURL: `http://localhost:${webPort}`,
         launchOptions: {
           firefoxUserPrefs: {
             'dom.workers.maxPerDomain': 512,
