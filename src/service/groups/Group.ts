@@ -100,7 +100,7 @@ export class Group<P = Place> {
             await this.core.alsoFor(opts.alsoFor),
         );
     }
-    /** Reads a member's envelope written at `place`. `opts.expectedAuthor` is required (or `ANY_AUTHOR`); another author fails with `ENVELOPE_WRONG_AUTHOR`, and a signing key the user verifier refuses with `ENVELOPE_UNVERIFIED_AUTHOR`. */
+    /** Reads a member's envelope written at `place`. `opts.expectedAuthor` is required (or `ANY_AUTHOR`); another author fails with `ENVELOPE_WRONG_AUTHOR`, and a signing key the user verifier refuses with `ENVELOPE_UNVERIFIED_AUTHOR`. An author removed since is returned with `author.role` `null`. */
     async decrypt(
         place: P,
         envelope: Uint8Array,
@@ -146,7 +146,7 @@ export class Group<P = Place> {
                 .then((options) => api.beginFileEncryption(this.groupId, location, options)),
         );
     }
-    /** Reads a member's file written at `place`, as a stream. `opts.from` / `opts.length` read part of it. */
+    /** Reads a member's file written at `place`, as a stream. `opts.from` / `opts.length` read part of it. An author removed since has `author.role` `null` in the `info` it resolves. */
     async openFile(
         place: P,
         envelope: Uint8Array,
@@ -185,7 +185,7 @@ export class Group<P = Place> {
             await closeOnError(api, handle, () => api.getSequenceHeader(handle)),
         );
     }
-    /** Reads a sequence written at `place`, as a stream of events. Apply only what a `verified` event covers; see {@link SequenceDecryptor}. */
+    /** Reads a sequence written at `place`, as a stream of events. Apply only what a `verified` event covers; see {@link SequenceDecryptor}. `author` on the reader says who wrote it; its `role` is `null` once they are no longer a member. */
     async decryptSequence(
         place: P,
         header: Uint8Array,
@@ -199,11 +199,10 @@ export class Group<P = Place> {
             opts,
             opts.resumeFrom,
         );
-        return new SequenceDecryptor(
-            api,
-            handle,
-            await closeOnError(api, handle, () => resumedAt(api, opts.resumeFrom)),
+        const [from, author] = await closeOnError(api, handle, () =>
+            Promise.all([resumedAt(api, opts.resumeFrom), api.getSequenceAuthor(handle)]),
         );
+        return new SequenceDecryptor(api, handle, from, { author });
     }
 
     // ── membership ──

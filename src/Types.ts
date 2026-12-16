@@ -783,8 +783,12 @@ export interface EnvelopeAuthor {
     userId: string;
     /** Base58-DER. The key the envelope was signed with; your UserVerifier accepted it for `userId`. */
     pubKey: string;
-    /** The author's role in the Group **now**. Past rosters are not kept, so this is not the role they had when they wrote. */
-    role: "user" | "manager";
+    /**
+     * The author's role in the Group **now**; `null` when they are no longer a member (removed after
+     * writing: show it as a former member's). Past rosters are not kept, so this is not the role they had
+     * when they wrote.
+     */
+    role: "user" | "manager" | null;
 }
 
 /** A verified writer who is not a member of the Group you read with. */

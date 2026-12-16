@@ -12,7 +12,7 @@ import { NO_LOCATION, id, toNativePath, type Location } from "../groupPaths.js";
 import { GroupErrorCode } from "../../native/NativeErrorCodes.js";
 import { NativeError } from "../../native/NativeError.js";
 import type { GroupApi } from "../GroupApi.js";
-import type { EndpointError } from "../../Types.js";
+import type { EndpointError, EnvelopeAuthor } from "../../Types.js";
 import { endpointError } from "./endpointError.js";
 
 const CTX = "ctx";
@@ -578,8 +578,10 @@ describe("Group: values at subject + place", () => {
         const refused = Object.assign(new Error("order"), {
             code: GroupErrorCode.ENVELOPE_SEQUENCE_ORDER,
         });
+        const author: EnvelopeAuthor = { userId: "alice", pubKey: "PK", role: null };
         const { group, api } = await chat({
             openSequence: 6,
+            getSequenceAuthor: author,
             peekSequenceItem: (p: Uint8Array) => ({
                 sequenceId: "q",
                 index: 0,
@@ -594,6 +596,8 @@ describe("Group: values at subject + place", () => {
         const place = ["ops", id("s1")] as const;
         const resumeFrom = new Uint8Array([4]);
         const dec = await group.decryptSequence(place, ENVELOPE, { ...BY_ALICE, resumeFrom });
+        expect(dec.author).toEqual(author); // removed since: role null
+        expect(api.getSequenceAuthor).toHaveBeenCalledWith(6);
         expect(api.openSequence).toHaveBeenCalledWith(
             group.groupId,
             [...CHAT, ...place],
@@ -612,6 +616,24 @@ describe("Group: values at subject + place", () => {
         ]);
         expect([dec.verifiedUpTo, dec.closed]).toEqual([1, true]);
         expect(api.closeSequence).toHaveBeenCalledWith(6);
+    });
+
+    it("each verified mark confirms the author's role again: removed since, it is null", async () => {
+        const roles: Array<"user" | null> = ["user", null];
+        const { group } = await chat({
+            openSequence: 6,
+            getSequenceAuthor: () => ({ userId: "alice", pubKey: "PK", role: roles.shift() }),
+            peekSequenceItem: { sequenceId: "q", index: 0, isMark: true },
+            verifySequenceMark: { attestedFrom: 0, attestedItems: 0, closed: false },
+        });
+        const dec = await group.decryptSequence(["ops"], ENVELOPE, BY_ALICE);
+        expect(dec.author?.role).toBe("user");
+        const events = collect(dec.readable);
+        const w = dec.writable.getWriter();
+        await w.write(new Uint8Array([1]));
+        await w.close();
+        expect((await events).map((e) => e.kind)).toEqual(["verified"]);
+        expect(dec.author?.role).toBeNull();
     });
 
     it("a reader resumed from a mark starts with what that mark confirmed, in a Group and in a Space", async () => {

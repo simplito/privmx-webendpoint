@@ -49,9 +49,15 @@ export interface NativeAudience {
     groups: string[];
     users: string[];
 }
+/** `role` is empty when the author is no longer a member. */
+export interface NativeEnvelopeAuthor {
+    userId: string;
+    pubKey: string;
+    role: string;
+}
 export interface NativeDecryptedEnvelope {
     data: Uint8Array;
-    author: { userId: string; pubKey: string; role: string };
+    author: NativeEnvelopeAuthor;
     keyVersion: number;
     encryptedAt: number;
     sharedWith: NativeAudience;
@@ -454,6 +460,11 @@ export class GroupApiNative extends BaseNative {
     async openSequence(ptr: number, args: [string, NativeSegment[], Uint8Array, NativeDecryptOptions, Uint8Array | undefined]): Promise<number> {
         return this.runAsync<number>((taskId) =>
             this.api.lib.GroupApi_openSequence(taskId, ptr, args),
+        );
+    }
+    async getSequenceAuthor(ptr: number, args: [number]): Promise<NativeEnvelopeAuthor> {
+        return this.runAsync<NativeEnvelopeAuthor>((taskId) =>
+            this.api.lib.GroupApi_getSequenceAuthor(taskId, ptr, args),
         );
     }
     async readSequenceItem(ptr: number, args: [number, Uint8Array]): Promise<SequenceItem> {

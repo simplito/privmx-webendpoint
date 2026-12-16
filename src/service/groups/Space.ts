@@ -147,7 +147,7 @@ export class Space<P = Place> {
         const [from, origin] = await closeOnError(api, handle, () =>
             Promise.all([resumedAt(api, opts.resumeFrom), api.getSpaceSequenceOrigin(handle)]),
         );
-        return new SequenceDecryptor(api, handle, from, origin);
+        return new SequenceDecryptor(api, handle, from, { spaceOrigin: origin });
     }
 
     // ── recipients, roles and rules: as the Space's rules allow ──

@@ -33,6 +33,7 @@ function setup(returns: Record<string, unknown> = {}) {
         "decryptAnonymous",
         "decryptShared",
         "peekEnvelope",
+        "getSequenceAuthor",
     ];
     const native: Record<string, Mock> = {};
     for (const m of methods) native[m] = vi.fn().mockResolvedValue(returns[m]);
@@ -161,9 +162,47 @@ describe("GroupApi.decrypt", () => {
             ).author.role,
         ).toBe("user");
     });
+
+    it("an author removed since is returned, with no role", async () => {
+        const { api } = setup({
+            decrypt: { ...nativeEnvelope, author: { userId: "bob", pubKey: "PK", role: "" } },
+        });
+        const opened = await api.decrypt("g1", location, utf8("env"), { expectedAuthor: "bob" });
+        expect(opened.author).toEqual({ userId: "bob", pubKey: "PK", role: null });
+    });
+});
+
+describe("GroupApi.getSequenceAuthor", () => {
+    it("asks the core for the handle's author; a removed one has no role", async () => {
+        const { api, native } = setup({
+            getSequenceAuthor: { userId: "bob", pubKey: "PK", role: "" },
+        });
+        await expect(api.getSequenceAuthor(6)).resolves.toEqual({
+            userId: "bob",
+            pubKey: "PK",
+            role: null,
+        });
+        expect(native.getSequenceAuthor).toHaveBeenCalledWith(PTR, [6]);
+    });
 });
 
 describe("GroupApi.decryptMany", () => {
+    it("returns an item of an author removed since, with no role", async () => {
+        const { api } = setup({
+            decryptMany: [
+                {
+                    error: null,
+                    envelope: { ...nativeEnvelope, author: { userId: "carol", pubKey: "PK", role: "" } },
+                    details: { userId: "", pubKey: "", envelopeKind: "" },
+                },
+            ],
+        });
+        const [result] = await api.decryptMany("g1", [
+            { location, envelope: utf8("env"), options: { expectedAuthor: ANY_AUTHOR } },
+        ]);
+        expect(result).toMatchObject({ ok: true, author: { userId: "carol", role: null } });
+    });
+
     it("reports each item on its own", async () => {
         const { api, native } = setup({
             decryptMany: [
