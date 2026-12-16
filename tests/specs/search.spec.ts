@@ -321,7 +321,7 @@ test.describe("SearchTest", () => {
                 await searchApi.closeSearchIndex(handle);
                 const reopened = await searchApi.openSearchIndex(indexId);
                 const onFreshHandle = await searchApi.searchDocuments(reopened, "alpha", paging);
-                const listed = await searchApi.listDocuments(reopened, paging);
+                const listed = await searchApi.listDocuments(reopened, paging, true);
                 await searchApi.closeSearchIndex(reopened);
 
                 return {
