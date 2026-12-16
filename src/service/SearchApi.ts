@@ -362,15 +362,19 @@ export class SearchApi extends BaseApi {
    * @param {PagingQuery} pagingQuery list query parameters. Documents come ordered by `documentId`
    *   in `sortOrder` (`sortBy` may only name `documentId`); `queryAsJson` is ignored. `lastId` is the
    *   document the page starts after; `skip` applies on top and `totalAvailable` counts what follows it
+   * @param {boolean} [withTotal] `true` also counts the documents into `totalAvailable`, which reads a page per few
+   *   hundred documents across the whole Index; `false` by default, and `totalAvailable` is then -1
    * @returns {PagingList<Document>} struct containing a list of documents
    */
   async listDocuments(
     indexHandle: number,
-    pagingQuery: PagingQuery
+    pagingQuery: PagingQuery,
+    withTotal: boolean = false
   ): Promise<PagingList<Document>> {
      return this.native.listDocuments(this.servicePtr, [
         indexHandle,
-        pagingQuery
+        pagingQuery,
+        withTotal
      ]);
   };
 
