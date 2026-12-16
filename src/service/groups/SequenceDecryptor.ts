@@ -10,7 +10,7 @@ limitations under the License.
 */
 
 import type { GroupApi } from "../GroupApi.js";
-import { type SpaceOrigin } from "../../Types.js";
+import { type EnvelopeAuthor, type SpaceOrigin } from "../../Types.js";
 
 /** What a {@link SequenceDecryptor} emits, one per packet. */
 export type SequenceEvent =
@@ -56,12 +56,20 @@ export class SequenceDecryptor extends TransformStream<Uint8Array, SequenceEvent
     closed = false;
     /** For a sequence read from a Space: who wrote it, and how they had access. */
     readonly spaceOrigin?: SpaceOrigin;
+    /** For a sequence read from a Group: who wrote it. `role` is `null` once they are no longer a member. */
+    readonly author?: EnvelopeAuthor;
 
     /**
      * @internal
      * @param resumedAt the count of the mark reading resumed from: the items it already confirmed
      */
-    constructor(api: GroupApi, handle: number, resumedAt = 0, spaceOrigin?: SpaceOrigin) {
+    constructor(
+        api: GroupApi,
+        handle: number,
+        resumedAt = 0,
+        spaceOrigin?: SpaceOrigin,
+        author?: EnvelopeAuthor,
+    ) {
         const free = () => api.closeSequence(handle).catch(() => {});
         const transformer: Transformer<Uint8Array, SequenceEvent> & {
             cancel?: () => Promise<void>;
@@ -98,5 +106,6 @@ export class SequenceDecryptor extends TransformStream<Uint8Array, SequenceEvent
         super(transformer);
         this.verifiedUpTo = resumedAt;
         this.spaceOrigin = spaceOrigin;
+        this.author = author;
     }
 }

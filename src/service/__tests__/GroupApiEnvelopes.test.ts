@@ -33,6 +33,7 @@ function setup(returns: Record<string, unknown> = {}) {
         "decryptAnonymous",
         "decryptShared",
         "peekEnvelope",
+        "getSequenceAuthor",
     ];
     const native: Record<string, Mock> = {};
     for (const m of methods) native[m] = vi.fn().mockResolvedValue(returns[m]);
@@ -159,7 +160,29 @@ describe("GroupApi.decrypt", () => {
                     expectedAuthor: "bob",
                 })
             ).author.role,
-        ).toBe("user");
+        ).toBeNull();
+    });
+
+    it("an author removed since is returned, with no role", async () => {
+        const { api } = setup({
+            decrypt: { ...nativeEnvelope, author: { userId: "bob", pubKey: "PK", role: "" } },
+        });
+        const opened = await api.decrypt("g1", location, utf8("env"), { expectedAuthor: "bob" });
+        expect(opened.author).toEqual({ userId: "bob", pubKey: "PK", role: null });
+    });
+});
+
+describe("GroupApi.getSequenceAuthor", () => {
+    it("asks the core for the handle's author; a removed one has no role", async () => {
+        const { api, native } = setup({
+            getSequenceAuthor: { userId: "bob", pubKey: "PK", role: "" },
+        });
+        await expect(api.getSequenceAuthor(6)).resolves.toEqual({
+            userId: "bob",
+            pubKey: "PK",
+            role: null,
+        });
+        expect(native.getSequenceAuthor).toHaveBeenCalledWith(PTR, [6]);
     });
 });
 

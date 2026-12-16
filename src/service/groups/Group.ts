@@ -185,7 +185,7 @@ export class Group<P = Place> {
             await closeOnError(api, handle, () => api.getSequenceHeader(handle)),
         );
     }
-    /** Reads a sequence written at `place`, as a stream of events. Apply only what a `verified` event covers; see {@link SequenceDecryptor}. */
+    /** Reads a sequence written at `place`, as a stream of events. Apply only what a `verified` event covers; see {@link SequenceDecryptor}. `author` on the reader says who wrote it; its `role` is `null` once they are no longer a member. */
     async decryptSequence(
         place: P,
         header: Uint8Array,
@@ -199,11 +199,10 @@ export class Group<P = Place> {
             opts,
             opts.resumeFrom,
         );
-        return new SequenceDecryptor(
-            api,
-            handle,
-            await closeOnError(api, handle, () => resumedAt(api, opts.resumeFrom)),
+        const [from, author] = await closeOnError(api, handle, () =>
+            Promise.all([resumedAt(api, opts.resumeFrom), api.getSequenceAuthor(handle)]),
         );
+        return new SequenceDecryptor(api, handle, from, undefined, author);
     }
 
     // ── membership ──

@@ -29,6 +29,7 @@ import {
     GroupSummary,
     GroupMemberToAdd,
     DecryptedEnvelope,
+    EnvelopeAuthor,
     DecryptedOutsiderEnvelope,
     DecryptedAnonymousEnvelope,
     DecryptedSharedEnvelope,
@@ -67,6 +68,7 @@ import type {
     NativeSpaceState,
     NativeSpaceLogEntry,
     NativeDecryptedEnvelope,
+    NativeEnvelopeAuthor,
     NativeDecryptOptions,
     NativeDecryptResult,
     NativeEncryptOptions,
@@ -120,14 +122,19 @@ function toNativeEncryptOptions(options?: EncryptOptions): NativeEncryptOptions 
     };
 }
 
+// The core reports a removed author with an empty role; anything it does not call a role is no membership.
+function fromNativeAuthor(native: NativeEnvelopeAuthor): EnvelopeAuthor {
+    return {
+        userId: native.userId,
+        pubKey: native.pubKey,
+        role: native.role === "manager" || native.role === "user" ? native.role : null,
+    };
+}
+
 function fromNativeEnvelope(native: NativeDecryptedEnvelope): DecryptedEnvelope {
     return {
         data: native.data,
-        author: {
-            userId: native.author.userId,
-            pubKey: native.author.pubKey,
-            role: native.author.role === "manager" ? "manager" : "user",
-        },
+        author: fromNativeAuthor(native.author),
         epoch: native.keyVersion,
         encryptedAt: native.encryptedAt,
         sharedWith: native.sharedWith,
@@ -1294,12 +1301,7 @@ export class GroupApi extends BaseApi {
             complete: info.complete,
             sharedWith: info.sharedWith,
         };
-        if (info.author) {
-            result.author = {
-                ...info.author,
-                role: info.author.role === "manager" ? "manager" : "user",
-            };
-        }
+        if (info.author) result.author = fromNativeAuthor(info.author);
         if (info.sender) result.sender = info.sender;
         if (info.via) {
             result.via = info.via;
@@ -1374,7 +1376,8 @@ export class GroupApi extends BaseApi {
 
     /**
      * Opens a sequence for reading; the header is checked as {@link decrypt}
-     * checks an envelope.
+     * checks an envelope. Its author, from {@link getSequenceAuthor}, may no
+     * longer be a member, as with {@link decrypt}.
      *
      * @param {Uint8Array} [resumeFrom] a checkpoint of this sequence to start after
      */
@@ -1401,6 +1404,15 @@ export class GroupApi extends BaseApi {
      */
     async readSequenceItem(sequence: number, item: Uint8Array): Promise<SequenceItem> {
         return this.native.readSequenceItem(this.servicePtr, [sequence, item]);
+    }
+
+    /**
+     * Who wrote the sequence opened with {@link openSequence}. `role` is `null`
+     * when they are no longer a member: they keep the sequence key, so check it
+     * before trusting what they append.
+     */
+    async getSequenceAuthor(sequence: number): Promise<EnvelopeAuthor> {
+        return fromNativeAuthor(await this.native.getSequenceAuthor(this.servicePtr, [sequence]));
     }
 
     /**

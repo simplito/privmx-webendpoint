@@ -372,7 +372,10 @@ export const GroupErrorCode = {
     ENVELOPE_WRONG_AUTHOR: 0xd0019,
     /** The UserVerifier does not accept the key the envelope was signed with for its author */
     ENVELOPE_UNVERIFIED_AUTHOR: 0xd001a,
-    /** The envelope's author is not a member of the group */
+    /**
+     * Reserved: no longer thrown (a removed member's envelope is returned, with `author.role` null). Kept so the
+     * code is never reused.
+     */
     ENVELOPE_AUTHOR_NOT_MEMBER: 0xd001b,
     /** Envelope is not from the group's current epoch */
     ENVELOPE_STALE_EPOCH: 0xd001c,
