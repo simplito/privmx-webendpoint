@@ -160,7 +160,7 @@ describe("GroupApi.decrypt", () => {
                     expectedAuthor: "bob",
                 })
             ).author.role,
-        ).toBeNull();
+        ).toBe("user");
     });
 
     it("an author removed since is returned, with no role", async () => {
@@ -187,6 +187,22 @@ describe("GroupApi.getSequenceAuthor", () => {
 });
 
 describe("GroupApi.decryptMany", () => {
+    it("returns an item of an author removed since, with no role", async () => {
+        const { api } = setup({
+            decryptMany: [
+                {
+                    error: null,
+                    envelope: { ...nativeEnvelope, author: { userId: "carol", pubKey: "PK", role: "" } },
+                    details: { userId: "", pubKey: "", envelopeKind: "" },
+                },
+            ],
+        });
+        const [result] = await api.decryptMany("g1", [
+            { location, envelope: utf8("env"), options: { expectedAuthor: ANY_AUTHOR } },
+        ]);
+        expect(result).toMatchObject({ ok: true, author: { userId: "carol", role: null } });
+    });
+
     it("reports each item on its own", async () => {
         const { api, native } = setup({
             decryptMany: [

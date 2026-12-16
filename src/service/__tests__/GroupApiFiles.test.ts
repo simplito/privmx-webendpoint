@@ -160,6 +160,26 @@ describe("GroupApi files", () => {
         }
     });
 
+    it("finishFileDecryption reports a file of an author removed since with no role", async () => {
+        const { api } = setup({
+            finishFileDecryption: {
+                author: { userId: "carol", pubKey: "PK", role: "" },
+                homeGroupId: "",
+                senderMembership: "",
+                via: "",
+                sharedWith: { groups: [], users: [] },
+                keyVersion: 1,
+                size: 3,
+                complete: true,
+            },
+        });
+        expect((await api.finishFileDecryption(4)).author).toEqual({
+            userId: "carol",
+            pubKey: "PK",
+            role: null,
+        });
+    });
+
     it("finishFileDecryption reports a Space file's author access, not a shared file's membership", async () => {
         const inSpace = {
             sender: { userId: "dave", pubKey: "PK" },

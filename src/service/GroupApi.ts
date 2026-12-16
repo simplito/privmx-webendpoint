@@ -122,12 +122,13 @@ function toNativeEncryptOptions(options?: EncryptOptions): NativeEncryptOptions 
     };
 }
 
-// The core reports a removed author with an empty role; anything it does not call a role is no membership.
+// The core reports a removed author with an empty role. Any other role it does not call "manager" is a member's,
+// never shown as a manager's.
 function fromNativeAuthor(native: NativeEnvelopeAuthor): EnvelopeAuthor {
     return {
         userId: native.userId,
         pubKey: native.pubKey,
-        role: native.role === "manager" || native.role === "user" ? native.role : null,
+        role: native.role === "" ? null : native.role === "manager" ? "manager" : "user",
     };
 }
 
@@ -733,12 +734,16 @@ export class GroupApi extends BaseApi {
      * next to the envelope, or {@link ANY_AUTHOR} if you show the author from
      * the result and from nowhere else.
      *
+     * An author removed since is still returned, with `author.role` `null`:
+     * removing a member does not delete what they wrote. Show it as a former
+     * member's.
+     *
      * A removed member keeps the keys of the epochs they were in. For content
      * that arrived as new, set `currentEpochOnly`, and have your server refuse
      * envelopes that are not from the current epoch ({@link peekEnvelope}).
      *
      * @throws {NativeError} `GroupErrorCode.ENVELOPE_WRONG_LOCATION`, `ENVELOPE_WRONG_GROUP`,
-     *   `ENVELOPE_WRONG_AUTHOR`, `ENVELOPE_UNVERIFIED_AUTHOR`, `ENVELOPE_AUTHOR_NOT_MEMBER`,
+     *   `ENVELOPE_WRONG_AUTHOR`, `ENVELOPE_UNVERIFIED_AUTHOR`,
      *   `ENVELOPE_STALE_EPOCH`, `ENVELOPE_WRONG_KIND`
      */
     async decrypt(

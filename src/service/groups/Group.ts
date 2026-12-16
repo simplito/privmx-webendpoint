@@ -100,7 +100,7 @@ export class Group<P = Place> {
             await this.core.alsoFor(opts.alsoFor),
         );
     }
-    /** Reads a member's envelope written at `place`. `opts.expectedAuthor` is required (or `ANY_AUTHOR`); another author fails with `ENVELOPE_WRONG_AUTHOR`, and a signing key the user verifier refuses with `ENVELOPE_UNVERIFIED_AUTHOR`. */
+    /** Reads a member's envelope written at `place`. `opts.expectedAuthor` is required (or `ANY_AUTHOR`); another author fails with `ENVELOPE_WRONG_AUTHOR`, and a signing key the user verifier refuses with `ENVELOPE_UNVERIFIED_AUTHOR`. An author removed since is returned with `author.role` `null`. */
     async decrypt(
         place: P,
         envelope: Uint8Array,
@@ -146,7 +146,7 @@ export class Group<P = Place> {
                 .then((options) => api.beginFileEncryption(this.groupId, location, options)),
         );
     }
-    /** Reads a member's file written at `place`, as a stream. `opts.from` / `opts.length` read part of it. */
+    /** Reads a member's file written at `place`, as a stream. `opts.from` / `opts.length` read part of it. An author removed since has `author.role` `null` in the `info` it resolves. */
     async openFile(
         place: P,
         envelope: Uint8Array,
@@ -202,7 +202,7 @@ export class Group<P = Place> {
         const [from, author] = await closeOnError(api, handle, () =>
             Promise.all([resumedAt(api, opts.resumeFrom), api.getSequenceAuthor(handle)]),
         );
-        return new SequenceDecryptor(api, handle, from, undefined, author);
+        return new SequenceDecryptor(api, handle, from, { author });
     }
 
     // ── membership ──

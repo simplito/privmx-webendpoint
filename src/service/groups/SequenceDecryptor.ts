@@ -65,13 +65,13 @@ export class SequenceDecryptor extends TransformStream<Uint8Array, SequenceEvent
     /**
      * @internal
      * @param resumedAt the count of the mark reading resumed from: the items it already confirmed
+     * @param writer who wrote the sequence: `spaceOrigin` when read from a Space, `author` from a Group
      */
     constructor(
         api: GroupApi,
         handle: number,
         resumedAt = 0,
-        spaceOrigin?: SpaceOrigin,
-        author?: EnvelopeAuthor,
+        { spaceOrigin, author }: { spaceOrigin?: SpaceOrigin; author?: EnvelopeAuthor } = {},
     ) {
         const free = () => api.closeSequence(handle).catch(() => {});
         const transformer: Transformer<Uint8Array, SequenceEvent> & {
