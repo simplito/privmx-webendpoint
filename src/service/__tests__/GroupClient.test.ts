@@ -618,6 +618,24 @@ describe("Group: values at subject + place", () => {
         expect(api.closeSequence).toHaveBeenCalledWith(6);
     });
 
+    it("each verified mark confirms the author's role again: removed since, it is null", async () => {
+        const roles: Array<"user" | null> = ["user", null];
+        const { group } = await chat({
+            openSequence: 6,
+            getSequenceAuthor: () => ({ userId: "alice", pubKey: "PK", role: roles.shift() }),
+            peekSequenceItem: { sequenceId: "q", index: 0, isMark: true },
+            verifySequenceMark: { attestedFrom: 0, attestedItems: 0, closed: false },
+        });
+        const dec = await group.decryptSequence(["ops"], ENVELOPE, BY_ALICE);
+        expect(dec.author?.role).toBe("user");
+        const events = collect(dec.readable);
+        const w = dec.writable.getWriter();
+        await w.write(new Uint8Array([1]));
+        await w.close();
+        expect((await events).map((e) => e.kind)).toEqual(["verified"]);
+        expect(dec.author?.role).toBeNull();
+    });
+
     it("a reader resumed from a mark starts with what that mark confirmed, in a Group and in a Space", async () => {
         const resumeFrom = new Uint8Array([7]);
         const mark = new Uint8Array([8]);

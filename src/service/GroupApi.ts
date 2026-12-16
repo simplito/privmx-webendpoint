@@ -1407,9 +1407,10 @@ export class GroupApi extends BaseApi {
     }
 
     /**
-     * Who wrote the sequence opened with {@link openSequence}. `role` is `null`
-     * when they are no longer a member: they keep the sequence key, so check it
-     * before trusting what they append.
+     * Who wrote the sequence opened with {@link openSequence}. `role` is read
+     * at open and again at each mark {@link verifySequenceMark} accepts; it is
+     * `null` when they are no longer a member: they keep the sequence key, so
+     * check it before trusting what they append.
      */
     async getSequenceAuthor(sequence: number): Promise<EnvelopeAuthor> {
         return fromNativeAuthor(await this.native.getSequenceAuthor(this.servicePtr, [sequence]));

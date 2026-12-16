@@ -56,8 +56,11 @@ export class SequenceDecryptor extends TransformStream<Uint8Array, SequenceEvent
     closed = false;
     /** For a sequence read from a Space: who wrote it, and how they had access. */
     readonly spaceOrigin?: SpaceOrigin;
-    /** For a sequence read from a Group: who wrote it. `role` is `null` once they are no longer a member. */
-    readonly author?: EnvelopeAuthor;
+    /**
+     * For a sequence read from a Group: who wrote it. `role` is confirmed again at each `verified` mark, and is
+     * `null` once they are no longer a member: they keep the sequence key, so what follows may not be welcome.
+     */
+    author?: EnvelopeAuthor;
 
     /**
      * @internal
@@ -79,6 +82,7 @@ export class SequenceDecryptor extends TransformStream<Uint8Array, SequenceEvent
                     if ((await api.peekSequenceItem(packet)).isMark) {
                         const { attestedFrom, attestedItems, closed } =
                             await api.verifySequenceMark(handle, packet);
+                        if (this.author) this.author = await api.getSequenceAuthor(handle);
                         // Only a mark that starts inside the confirmed prefix extends it: after a rejected
                         // mark, the items before `attestedFrom` may hold a forgery.
                         if (attestedFrom <= this.verifiedUpTo) {
