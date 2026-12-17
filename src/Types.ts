@@ -900,12 +900,23 @@ export interface GroupPublicKey {
 // ── Spaces: one key for several Groups ──────────────────────────────────────
 
 /**
+ * The role of a recipient Group in a Space. With `"inherit"`, each member of
+ * the Group holds in the Space the role they hold in the Group: a manager of
+ * the Group manages the Space. Whoever may change roles in that Group then
+ * decides who manages the Space through it, so adding a Group that inherits,
+ * making one inherit and removing one take the Space's `changeRoles` rule.
+ * An inheriting Group does not count as the Space's manager: the Space keeps
+ * a recipient whose role is `"manager"` itself.
+ */
+export type SpaceGroupRole = "user" | "manager" | "inherit";
+
+/**
  * Who a Space's key is wrapped for: a Group, by its ID, or one user. What each
  * role may do is the Space's rules ({@link SpaceRules}); everyone may write
- * and read.
+ * and read. Only a Group inherits roles ({@link SpaceGroupRole}).
  */
 export type SpaceRecipient =
-    | { group: string; role: "user" | "manager" }
+    | { group: string; role: SpaceGroupRole }
     | { user: UserWithPubKey; role: "user" | "manager" };
 
 /** A recipient to remove. */
@@ -913,17 +924,18 @@ export type SpaceRecipientRef = { group: string } | { userId: string };
 
 /** A recipient's new role, for {@link GroupApi.setSpaceRoles}. */
 export type SpaceRoleChange =
-    | { group: string; role: "user" | "manager" }
+    | { group: string; role: SpaceGroupRole }
     | { userId: string; role: "user" | "manager" };
 
 /**
  * Who of a Space's recipients may do what. Each rule is `"managers"` (a
  * recipient whose role, its own or that of a recipient Group it acts through,
- * is `"manager"`), `"members"` (any recipient) or `"nobody"`; `rotateKey` is
- * never `"nobody"`, so a stale key stays replaceable. Adding a Group takes
- * `addGroupRecipients` and adding a user `addUserRecipients` (an addition of
- * both kinds takes both); adding or removing a manager also takes
- * `changeRoles`; deleting the Space is the managers'. Kept and enforced by the
+ * is `"manager"`, or who manages a recipient Group that inherits roles),
+ * `"members"` (any recipient) or `"nobody"`; `rotateKey` is never `"nobody"`,
+ * so a stale key stays replaceable. Adding a Group takes `addGroupRecipients`
+ * and adding a user `addUserRecipients` (an addition of both kinds takes
+ * both); adding or removing a manager, or a Group that inherits roles, also
+ * takes `changeRoles`; deleting the Space is the managers'. Kept and enforced by the
  * Bridge (see {@link GroupApi}).
  */
 export interface SpaceRules {
@@ -951,7 +963,7 @@ export interface SpaceState {
     /** Who created the Space: the signer of its first statement. */
     createdBy: string;
     /** `epoch`: the Group's epoch the current key is wrapped for. */
-    groups: Array<{ groupId: string; role: "user" | "manager"; epoch: number }>;
+    groups: Array<{ groupId: string; role: SpaceGroupRole; epoch: number }>;
     users: Array<{ userId: string; pubKey: string; role: "user" | "manager" }>;
     keyVersion: number;
     /**

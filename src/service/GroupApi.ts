@@ -48,6 +48,7 @@ import {
     SequenceItem,
     SequenceItemHeader,
     SequenceMarkInfo,
+    SpaceGroupRole,
     SpaceRecipient,
     SpaceRecipientRef,
     SpaceRoleChange,
@@ -143,6 +144,8 @@ function fromNativeEnvelope(native: NativeDecryptedEnvelope): DecryptedEnvelope 
 }
 
 const asRole = (role: string): "user" | "manager" => (role === "manager" ? "manager" : "user");
+const asGroupRole = (role: string): SpaceGroupRole =>
+    role === "inherit" ? "inherit" : asRole(role);
 
 type Named = { group?: string; userId?: string; user?: UserWithPubKey };
 
@@ -174,7 +177,7 @@ function fromNativeSpaceState(native: NativeSpaceState): SpaceState {
         createdBy: native.createdBy,
         groups: native.groups.map((g) => ({
             groupId: g.groupId,
-            role: asRole(g.role),
+            role: asGroupRole(g.role),
             epoch: g.keyVersion,
         })),
         users: native.users.map((u) => ({ ...u, role: asRole(u.role) })),
@@ -1687,7 +1690,7 @@ export class GroupApi extends BaseApi {
      *
      * Allowed by the Space's `addGroupRecipients` rule for Groups and
      * `addUserRecipients` for users (both for an addition of both kinds), and
-     * `changeRoles` too for a manager.
+     * `changeRoles` too for a manager or a Group that inherits roles.
      */
     async addSpaceRecipients(spaceId: string, recipients: SpaceRecipient[]): Promise<void> {
         return this.native.addSpaceRecipients(this.servicePtr, [
@@ -1699,7 +1702,7 @@ export class GroupApi extends BaseApi {
     /**
      * Makes a new key the removed do not get, and returns its version (the
      * current one when nothing was removed). Allowed by the `removeRecipients`
-     * rule, and `changeRoles` too for a manager.
+     * rule, and `changeRoles` too for a manager or a Group that inherits roles.
      *
      * Checked against the Space's verified history before anything is sent.
      * When every recipient named is already out of the Space, the call
@@ -1740,7 +1743,8 @@ export class GroupApi extends BaseApi {
 
     /**
      * Changes the roles of recipients already in the Space; no new key.
-     * Allowed by the `changeRoles` rule; a Space keeps a manager. Naming
+     * Allowed by the `changeRoles` rule; a Space keeps a recipient whose role is
+     * `"manager"` (a Group that inherits does not count). Naming
      * recipients for the roles they already have succeeds and changes nothing.
      *
      * @param {string} spaceId the Space

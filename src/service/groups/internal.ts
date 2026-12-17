@@ -22,6 +22,7 @@ import {
     type GroupRules,
     type GroupRulesUpdate,
     type ServedRules,
+    type SpaceRecipient,
     type UserWithPubKey,
 } from "../../Types.js";
 import { GroupClientError } from "./GroupClientError.js";
@@ -188,8 +189,14 @@ export class Core {
     }
 }
 
-export async function spaceRecipients(core: Core, recipients: ClientSpaceRecipient[]) {
+export async function spaceRecipients(
+    core: Core,
+    recipients: ClientSpaceRecipient[],
+): Promise<SpaceRecipient[]> {
+    // A user keeps a user's role and a Group its own (ClientSpaceRecipient pairs them); only the naming is resolved.
     return Promise.all(
-        recipients.map(async (r) => ({ ...(await core.recipient(r)), role: r.role })),
+        recipients.map(
+            async (r) => ({ ...(await core.recipient(r)), role: r.role }) as SpaceRecipient,
+        ),
     );
 }

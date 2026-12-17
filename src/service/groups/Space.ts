@@ -28,6 +28,7 @@ import {
     type PagingQuery,
     type SpaceDecryptOutcome,
     type SpaceLogEntry,
+    type SpaceGroupRole,
     type SpaceRoleChange,
     type SpaceRules,
     type SpaceState,
@@ -181,7 +182,7 @@ export class Space<P = Place> {
      * @returns {Promise<void>} resolves once the Bridge has taken the change
      */
     async setRoles(
-        changes: Array<SpaceRoleChange | { subject: Subject; role: "user" | "manager" }>,
+        changes: Array<SpaceRoleChange | { subject: Subject; role: SpaceGroupRole }>,
     ): Promise<void> {
         return this.core.api.setSpaceRoles(
             this.spaceId,
