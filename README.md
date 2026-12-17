@@ -5,7 +5,7 @@
     <picture>
       <source media="(prefers-color-scheme: dark)" srcset="docs/logo-dark.svg">
       <source media="(prefers-color-scheme: light)" srcset="docs/logo-light.svg">
-      <img alt="PrivMX Web Endpoint logo" src="docs/logo-light.svg" height="60">
+      <img alt="PrivMX logo" src="docs/logo-light.svg" height="80">
     </picture>
   </a>
   <br>
@@ -14,34 +14,34 @@
 <br/>
 <p align="center">
   <a href="https://www.npmjs.com/package/@simplito/privmx-webendpoint"><img src="https://img.shields.io/npm/v/@simplito/privmx-webendpoint.svg" alt="npm package"></a>
+  <a href="https://github.com/simplito/privmx-webendpoint/actions/workflows/tests.yml"><img src="https://github.com/simplito/privmx-webendpoint/actions/workflows/tests.yml/badge.svg?branch=main" alt="CI status"></a>
+  <a href="https://docs.privmx.dev/docs/latest/start/how-it-works"><img src="https://img.shields.io/badge/encryption-end--to--end-00E069.svg" alt="end-to-end encryption"></a>
+  <a href="https://docs.privmx.dev"><img src="https://img.shields.io/badge/docs-privmx.dev-00E069.svg" alt="documentation"></a>
   <a href="#packaging"><img src="https://img.shields.io/badge/types-included-3178c6.svg" alt="types included"></a>
   <a href="#packaging"><img src="https://img.shields.io/badge/module-ESM-f7df1e.svg" alt="ESM module"></a>
   <a href="#license"><img src="https://img.shields.io/badge/license-PrivMX%20Free-blue.svg" alt="license"></a>
+</p>
+<p align="center">
+  <a href="https://docs.privmx.dev/docs/latest/start/installation?lang=js"><b>Getting Started</b></a> ·
+  <a href="https://docs.privmx.dev/docs/latest/reference/webendpoint/core/endpoint"><b>API Reference</b></a> ·
+  <a href="https://docs.privmx.dev/docs/latest/start/how-it-works"><b>How PrivMX Works</b></a>
 </p>
 <br/>
 
 # PrivMX Web Endpoint
 
-> End-to-end encrypted messaging, file storage, and real-time media in the
-> browser, powered by a C++ cryptography core compiled to WebAssembly.
+PrivMX Web Endpoint is a TypeScript SDK for end-to-end encrypted messaging, file
+storage, search, and real-time media in the browser. A C++ cryptography core,
+compiled to WebAssembly, encrypts and decrypts everything on the device, and the
+**PrivMX Bridge** your app connects to holds only ciphertext.
 
-**[Getting Started](https://docs.privmx.dev/docs/latest/start/installation?lang=js)** ·
-**[API Reference](https://docs.privmx.dev/docs/latest/reference/webendpoint/core/endpoint)** ·
-**[How PrivMX Works](https://docs.privmx.dev/docs/latest/start/how-it-works)**
+You work with two concepts. A **Group** is who you share with: a list of people
+with a key of its own. A **container** is what you share: Threads, Stores,
+Inboxes, KVDBs, Search Indexes, and Stream Rooms. You encrypt data for a Group
+directly, or give a Group access to a container that fits your data.
 
-This SDK connects your browser app to a **PrivMX Bridge**. Your app encrypts and
-decrypts everything on the device. The Bridge only ever holds ciphertext.
-
-You need two concepts:
-
-- **A Group is who you share with.** It is a list of people with a key of its own.
-  You can encrypt data for a Group directly, or give the Group access to a
-  container.
-- **A container is what you share.** Threads, Stores, Inboxes, KVDBs, Search
-  Indexes and Stream Rooms come ready to use. Pick the one that fits your data
-  and give it to a Group.
-
-### Quick look
+The snippet below connects to the Bridge, creates a Group for one note of your
+app, and encrypts a value for it:
 
 ```ts
 import { Endpoint, IndexedDbDeviceStore, id, setupAuto } from "@simplito/privmx-webendpoint";
@@ -59,15 +59,15 @@ const sealed = await note.encrypt(["body"], new TextEncoder().encode("ship it"))
 const opened = await note.decrypt(["body"], sealed, { expectedAuthor: "alice" });
 ```
 
-The Group is named by the thing it serves, here one note of your app. Store
-`note.createdBy` with your record: every device opens the Group with it. A Group
-encrypts on its own, with no container: the envelope is bound to where the value
-lives in your data, and a read says whose writing it expects.
+The Group takes its name from the note it serves. Store `note.createdBy` with
+your record, because every device opens the Group with it. The envelope is bound
+to where the value lives in your data, and `decrypt` checks that the author you
+expect wrote it.
 
-**You need** a browser page with cross-origin isolation (see
+To run it, you need a browser page with cross-origin isolation (see
 [Before you start](#before-you-start)) and a running
-[PrivMX Bridge](https://docs.privmx.dev/docs/latest/start/quick-start). This
-SDK runs in browsers only.
+[PrivMX Bridge](https://docs.privmx.dev/docs/latest/start/quick-start); the SDK
+runs in browsers only.
 
 ---
 
