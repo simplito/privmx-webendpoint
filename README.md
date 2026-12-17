@@ -1,14 +1,29 @@
-<p align="center"><img src="docs/banner.svg" alt="PrivMX Web Endpoint" width="100%"></p>
+<p align="center">
+  <br>
+  <br>
+  <a href="https://privmx.dev" target="_blank" rel="noopener noreferrer">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="docs/logo-dark.svg">
+      <source media="(prefers-color-scheme: light)" srcset="docs/logo-light.svg">
+      <img alt="PrivMX Web Endpoint logo" src="docs/logo-light.svg" height="60">
+    </picture>
+  </a>
+  <br>
+  <br>
+</p>
+<br/>
+<p align="center">
+  <a href="https://www.npmjs.com/package/@simplito/privmx-webendpoint"><img src="https://img.shields.io/npm/v/@simplito/privmx-webendpoint.svg" alt="npm package"></a>
+  <a href="#packaging"><img src="https://img.shields.io/badge/types-included-3178c6.svg" alt="types included"></a>
+  <a href="#packaging"><img src="https://img.shields.io/badge/module-ESM-f7df1e.svg" alt="ESM module"></a>
+  <a href="#license"><img src="https://img.shields.io/badge/license-PrivMX%20Free-blue.svg" alt="license"></a>
+</p>
+<br/>
 
 # PrivMX Web Endpoint
 
 > End-to-end encrypted messaging, file storage, and real-time media in the
 > browser, powered by a C++ cryptography core compiled to WebAssembly.
-
-[![npm](https://img.shields.io/npm/v/@simplito/privmx-webendpoint.svg)](https://www.npmjs.com/package/@simplito/privmx-webendpoint)
-[![types](https://img.shields.io/badge/types-included-3178c6.svg)](#)
-[![module](https://img.shields.io/badge/module-ESM-f7df1e.svg)](#packaging)
-[![license](https://img.shields.io/badge/license-PrivMX%20Free-blue.svg)](#license)
 
 **[Getting Started](https://docs.privmx.dev/docs/latest/start/installation?lang=js)** ·
 **[API Reference](https://docs.privmx.dev/docs/latest/reference/webendpoint/core/endpoint)** ·
