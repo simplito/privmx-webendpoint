@@ -73,10 +73,12 @@ const PLACEHOLDERS: Record<string, string> = {
     client: "__GroupClient",
     chat: "__Group",
     chatRow: "{ chatId: string; createdBy: string }",
-    noteRow: "{ noteId: string; createdBy: string }",
     body: "Uint8Array",
     myDb: "any",
     strToUint8: "(text: string) => Uint8Array",
+    reopenAndRetry: "() => Promise<void>",
+    showNotCreatedYet: "() => void",
+    reportAttack: "(e: unknown) => void",
     docId: "string",
     uploadedBy: "string",
     authorId: "string",
@@ -235,7 +237,7 @@ const failures = checkAll(samples);
 
 describe("README samples", () => {
     test("the README has samples to check", () => {
-        expect(samples.length).toBeGreaterThan(5);
+        expect(samples.length).toBeGreaterThan(20);
     });
 
     for (const sample of samples) {

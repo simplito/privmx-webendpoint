@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 872 248" width="872" height="248" role="img" aria-label="In the browser, your app hands plaintext to PrivMX Web Endpoint: a TypeScript API over a WebAssembly core that encrypts and decrypts on worker threads. The private key never leaves the browser. Only ciphertext goes out, to PrivMX Bridge and to your own storage.">
+  <style>
+    .paper  { fill: #fbfbfb; }
+    .node   { fill: #ffffff; stroke: #8a8a8a; stroke-width: 1; }
+    .focal  { fill: #f0f0f0; stroke: #333333; stroke-width: 1.6; }
+    .ext    { fill: #f4f4f4; stroke: #b4b4b4; stroke-width: 1; }
+    .zone   { fill: #f6f6f6; stroke: #cfcfcf; stroke-width: 1; stroke-dasharray: 4 4; }
+    .name   { fill: #1f1f1f; font: 600 12px Arial, Helvetica, sans-serif; }
+    .sub    { fill: #6b6b6b; font: 400 9px Consolas, "Liberation Mono", Menlo, monospace; }
+    .eyebrow{ fill: #9a9a9a; font: 400 7px Consolas, "Liberation Mono", Menlo, monospace; letter-spacing: 0.16em; }
+    .arrow  { fill: none; stroke: #8a8a8a; stroke-width: 1.2; }
+    .alabel { fill: #4a4a4a; font: 400 8px Consolas, "Liberation Mono", Menlo, monospace; letter-spacing: 0.06em; }
+    .head   { fill: #8a8a8a; }
+    @media (prefers-color-scheme: dark) {
+      .paper { fill: #161616; }
+      .node  { fill: #202020; stroke: #6f6f6f; }
+      .focal { fill: #2c2c2c; stroke: #d6d6d6; }
+      .ext   { fill: #1c1c1c; stroke: #555555; }
+      .zone  { fill: #1b1b1b; stroke: #4a4a4a; }
+      .name  { fill: #ededed; }
+      .sub   { fill: #a6a6a6; }
+      .eyebrow { fill: #7d7d7d; }
+      .arrow { stroke: #8f8f8f; }
+      .alabel { fill: #bdbdbd; }
+      .head  { fill: #8f8f8f; }
+    }
+  </style>
+  <defs>
+    <marker id="a" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path class="head" d="M0,0 L8,4 L0,8 z"/>
+    </marker>
+  </defs>
+
+  <rect class="paper" x="0" y="0" width="872" height="248" rx="8"/>
+
+  <!-- the browser -->
+  <rect class="zone" x="16" y="16" width="568" height="216" rx="8"/>
+  <text class="eyebrow" x="32" y="36">THE BROWSER</text>
+
+  <!-- your app -->
+  <rect class="node" x="32" y="96" width="124" height="64" rx="6"/>
+  <text class="name" x="94" y="122" text-anchor="middle">Your app</text>
+  <text class="sub"  x="94" y="140" text-anchor="middle">plaintext lives here</text>
+
+  <line class="arrow" x1="160" y1="128" x2="216" y2="128" marker-start="url(#a)" marker-end="url(#a)"/>
+  <text class="alabel" x="188" y="120" text-anchor="middle">PLAINTEXT</text>
+
+  <!-- the package: one npm package, two layers -->
+  <rect class="focal" x="220" y="48" width="348" height="144" rx="8"/>
+  <text class="name" x="394" y="70" text-anchor="middle">PrivMX Web Endpoint</text>
+
+  <rect class="node" x="236" y="88" width="144" height="80" rx="6"/>
+  <text class="name" x="308" y="120" text-anchor="middle">TypeScript API</text>
+  <text class="sub"  x="308" y="138" text-anchor="middle">typed calls, events</text>
+
+  <line class="arrow" x1="384" y1="128" x2="404" y2="128" marker-start="url(#a)" marker-end="url(#a)"/>
+
+  <rect class="node" x="408" y="88" width="144" height="80" rx="6"/>
+  <text class="name" x="480" y="114" text-anchor="middle">WebAssembly core</text>
+  <text class="sub"  x="480" y="132" text-anchor="middle">encrypt, decrypt, sign</text>
+  <text class="sub"  x="480" y="146" text-anchor="middle">on worker threads</text>
+
+  <text class="sub" x="394" y="214" text-anchor="middle">The private key is made here and never leaves the browser.</text>
+
+  <!-- what leaves the browser -->
+  <line class="arrow" x1="572" y1="80" x2="660" y2="80" marker-start="url(#a)" marker-end="url(#a)"/>
+  <rect class="paper" x="584" y="66" width="64" height="11" rx="2"/>
+  <text class="alabel" x="616" y="74" text-anchor="middle">CIPHERTEXT</text>
+
+  <line class="arrow" x1="572" y1="176" x2="660" y2="176" marker-start="url(#a)" marker-end="url(#a)"/>
+  <rect class="paper" x="584" y="162" width="64" height="11" rx="2"/>
+  <text class="alabel" x="616" y="170" text-anchor="middle">CIPHERTEXT</text>
+
+  <rect class="ext" x="664" y="48" width="192" height="64" rx="6"/>
+  <text class="name" x="760" y="74" text-anchor="middle">PrivMX Bridge</text>
+  <text class="sub"  x="760" y="92" text-anchor="middle">modules, keys, membership</text>
+
+  <rect class="ext" x="664" y="144" width="192" height="64" rx="6"/>
+  <text class="name" x="760" y="170" text-anchor="middle">Your storage</text>
+  <text class="sub"  x="760" y="188" text-anchor="middle">Group envelopes and files</text>
+</svg>
