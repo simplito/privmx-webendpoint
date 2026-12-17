@@ -1,31 +1,18 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 872 428" width="872" height="428" role="img" aria-label="Sequence: the sender asks the Bridge for the group key, seals the data and puts the sealed bytes in storage of its own. The reader takes those bytes back, asks the Bridge for the same key, and opens them. The Bridge holds keys and membership but never the data.">
   <style>
-    .paper  { fill: #fbfbfb; }
-    .actor  { fill: #ffffff; stroke: #8a8a8a; stroke-width: 1; }
-    .focal  { fill: #f0f0f0; stroke: #333333; stroke-width: 1.6; }
-    .life   { stroke: #c8c8c8; stroke-width: 1; stroke-dasharray: 3 4; }
-    .bar    { fill: #eeeeee; stroke: #9a9a9a; stroke-width: 0.8; }
-    .name   { fill: #1f1f1f; font: 600 12px Arial, Helvetica, sans-serif; }
-    .sub    { fill: #6b6b6b; font: 400 9px Consolas, "Liberation Mono", Menlo, monospace; }
-    .eyebrow{ fill: #9a9a9a; font: 400 7px Consolas, "Liberation Mono", Menlo, monospace; letter-spacing: 0.16em; }
-    .msg    { fill: none; stroke: #7a7a7a; stroke-width: 1.2; }
-    .ret    { fill: none; stroke: #7a7a7a; stroke-width: 1; stroke-dasharray: 4 3; }
-    .mlabel { fill: #2b2b2b; font: 400 10px Consolas, "Liberation Mono", Menlo, monospace; }
-    .note   { fill: #6b6b6b; font: 400 10px Arial, Helvetica, sans-serif; }
-    .head   { fill: #7a7a7a; }
-    @media (prefers-color-scheme: dark) {
-      .paper { fill: #161616; }
-      .actor { fill: #202020; stroke: #6f6f6f; }
-      .focal { fill: #2c2c2c; stroke: #d6d6d6; }
-      .life  { stroke: #4f4f4f; }
-      .bar   { fill: #2a2a2a; stroke: #6f6f6f; }
-      .name  { fill: #ededed; }
-      .sub, .note { fill: #a6a6a6; }
-      .eyebrow { fill: #7d7d7d; }
-      .msg, .ret { stroke: #9a9a9a; }
-      .mlabel { fill: #dcdcdc; }
-      .head  { fill: #9a9a9a; }
-    }
+    .paper  { fill: #00080F; }
+    .actor  { fill: #030E16; stroke: #2B4046; stroke-width: 1; }
+    .focal  { fill: #152932; stroke: #00E069; stroke-width: 1.6; }
+    .life   { stroke: #2B4046; stroke-width: 1; stroke-dasharray: 3 4; }
+    .bar    { fill: #152932; stroke: #2B4046; stroke-width: 0.8; }
+    .name   { fill: #DEE0DC; font: 600 12px Manrope, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif; }
+    .sub    { fill: #8FA0A4; font: 400 9px 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    .eyebrow{ fill: #7C8A8E; font: 600 7px 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; letter-spacing: 0.16em; }
+    .msg    { fill: none; stroke: #8FA0A4; stroke-width: 1.2; }
+    .ret    { fill: none; stroke: #8FA0A4; stroke-width: 1; stroke-dasharray: 4 3; }
+    .mlabel { fill: #D3D7D1; font: 400 10px 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    .note   { fill: #8FA0A4; font: 400 10px Manrope, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif; }
+    .head   { fill: #8FA0A4; }
   </style>
   <defs>
     <marker id="a" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto">
@@ -53,10 +40,10 @@
   <text class="sub"  x="804" y="62" text-anchor="middle">a member</text>
 
   <!-- lifelines -->
-  <line class="life" x1="112" y1="72" x2="112" y2="376"/>
-  <line class="life" x1="368" y1="72" x2="368" y2="376"/>
-  <line class="life" x1="616" y1="72" x2="616" y2="376"/>
-  <line class="life" x1="804" y1="72" x2="804" y2="376"/>
+  <line class="life" x1="112" y1="72" x2="112" y2="352"/>
+  <line class="life" x1="368" y1="72" x2="368" y2="352"/>
+  <line class="life" x1="616" y1="72" x2="616" y2="352"/>
+  <line class="life" x1="804" y1="72" x2="804" y2="352"/>
 
   <rect class="bar" x="108" y="104" width="8" height="80" rx="2"/>
   <rect class="bar" x="800" y="252" width="8" height="92" rx="2"/>
@@ -84,10 +71,12 @@
 
   <!-- reader resolves the key -->
   <line class="msg" x1="796" y1="316" x2="372" y2="316" marker-end="url(#a)"/>
+  <rect class="paper" x="546" y="301" width="246" height="13" rx="2"/>
   <text class="mlabel" x="788" y="311" text-anchor="end">the key for the version on the envelope</text>
   <line class="ret" x1="372" y1="340" x2="796" y2="340" marker-end="url(#a)"/>
+  <rect class="paper" x="558" y="325" width="234" height="13" rx="2"/>
   <text class="mlabel" x="788" y="335" text-anchor="end">granted, while you are still a member</text>
 
-  <text class="note" x="32" y="366">group.decrypt(place, envelope, opts) gives the data and, for a member's envelope, a checked author.</text>
+  <text class="note" x="32" y="372">group.decrypt(place, envelope, opts) gives the data and, for a member's envelope, a checked author.</text>
   <text class="note" x="32" y="404">The Bridge answers key questions and tracks who belongs. Your storage holds bytes. Neither one can read the data.</text>
 </svg>

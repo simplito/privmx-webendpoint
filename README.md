@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/banner.svg" alt="PrivMX Web Endpoint" width="100%"></p>
+
 # PrivMX Web Endpoint
 
 > End-to-end encrypted messaging, file storage, and real-time media in the
@@ -15,7 +17,7 @@
 This SDK connects your browser app to a **PrivMX Bridge**. Your app encrypts and
 decrypts everything on the device. The Bridge only ever holds ciphertext.
 
-Two ideas carry the whole library:
+You need two concepts:
 
 - **A Group is who you share with.** It is a list of people with a key of its own.
   You can encrypt data for a Group directly, or give the Group access to a
@@ -23,8 +25,6 @@ Two ideas carry the whole library:
 - **A container is what you share.** Threads, Stores, Inboxes, KVDBs, Search
   Indexes and Stream Rooms come ready to use. Pick the one that fits your data
   and give it to a Group.
-
-This README walks through both, in that order.
 
 ### Quick look
 
@@ -96,8 +96,7 @@ SDK runs in browsers only.
 <img src="docs/diagrams/pipeline.svg" alt="In the browser, your app hands plaintext to PrivMX Web Endpoint, a TypeScript API over a WebAssembly core. Only ciphertext goes out, to PrivMX Bridge and to your own storage." width="100%">
 
 Your app encrypts data before it touches the network. Your private key signs you
-in and opens your data on the device, and it stays there. The Bridge sees
-ciphertext and nothing else.
+in and opens your data on the device, and it stays there.
 
 Start with **`Endpoint`** (`setup` or `setupAuto`, then `connect` or
 `connectPublic`). Take the APIs you need off the connection:
@@ -122,7 +121,7 @@ Every `list*` call takes the same `PagingQuery`: `skip`, `limit` (100 max),
 over `skip` on long lists, because it does not shift when somebody writes while
 you page.
 
-`queryAsJson` filters **on `publicMeta` only** - it is the one part of an object
+`queryAsJson` filters **on `publicMeta` only**, the one part of an object
 the server can read, so it is the one part it can filter on. Decide what belongs
 there when you design the object, not when you need the query:
 
@@ -258,8 +257,7 @@ jobs. You give it access to containers, and you encrypt data for it directly.
 
 <img src="docs/diagrams/groups.svg" alt="Members belong to one Group. The Group is granted to a Thread, a Store, a Search Index and a Stream Room, so you edit membership in one place." width="100%">
 
-Read this section even if you already know which container you want.
-Everything in the next one takes a Group.
+Every container in the next section takes a Group, so start here.
 
 Sections 1 to 6 use `GroupApi`, the low layer, which names a Group by its ID.
 In an app, name Groups by the thing they serve instead, with `GroupClient`:
@@ -286,8 +284,8 @@ console.log(group.keyVersion, group.users, group.managers);
 `createGroup` takes the users, the managers, then `publicMeta`, which PrivMX
 Bridge reads, and `privateMeta`, which it does not. `users` and `managers` are two
 separate lists: put each member in one of them. The roster is both lists together.
-`getGroup` verifies the Group's signed history. When that fails, `error` is set,
-and the roster is only PrivMX Bridge's word.
+`getGroup` verifies the Group's signed history. If that fails, `getGroup` sets
+`error`, and the roster is only PrivMX Bridge's word.
 
 `getGroup` also gives you `groupPubKey`, the Group's public key. You need it to
 grant the Group to a container, and to let outsiders encrypt for it.
@@ -317,15 +315,15 @@ await groups.removeGroupMembers(groupId, ["bob", "carol"]);
 ```
 
 The key version moves once per call, not once per person, so remove everybody in
-one call. Three things follow from a removal:
+one call. After a removal:
 
-- **The Group's public key changes.** So does it after `rotateGroupKey` and
-  `replaceGroupMemberKeys`, so read `groupPubKey` again with `getGroup` (or let
+- The Group's public key changes, as it does after `rotateGroupKey` and
+  `replaceGroupMemberKeys`. Read `groupPubKey` again with `getGroup` (or let
   `grantFor` do it) before you hand out a new grant or link.
-- **Containers repair themselves.** They list the Group in `staleGroups` until
-  the next write re-keys them. Nothing to re-key by hand.
-- **Open sessions are not cut off.** A member who is still connected keeps
-  reading with the key their session already holds, a fresh session does not.
+- Containers list the Group in `staleGroups` until your next write to them,
+  which re-keys them for you.
+- A member who is still connected keeps reading with the key their session
+  already holds. A fresh session does not.
   Close the session too if you need the live case shut.
 
 Removal cost grows with the *logarithm* of the Group size, so Groups of a few
@@ -381,8 +379,8 @@ const { readItems } = await groups.getGroupLog(groupId, { skip: 0, limit: 20, so
 for (const entry of readItems) console.log(entry.seq, entry.kind, entry.author);
 ```
 
-When a member's identity key is replaced, they are still on the roster but can
-open nothing. With the old key at hand they fix it themselves, once, on
+A member whose identity key was replaced stays on the roster but can open
+nothing. With the old key at hand they fix it themselves, once, on
 connecting; without it, somebody else lets them back in:
 
 ```ts
@@ -392,7 +390,7 @@ await groups.replaceGroupMemberKeys(groupId, ["dana"]);
 ```
 
 The first call is the member's own, with the old key at hand. The second is
-somebody else's, after checking the new key really is Dana's: it starts a new key
+somebody else's, after checking the new key is Dana's: it starts a new key
 version, and Dana keeps her seat.
 
 The replacement wraps to the key the Context lists for Dana now, so whether that key
@@ -406,9 +404,9 @@ await connection.useKeyContinuity();
 await connection.acceptKeyChange(contextId, "dana", danaOldPubKey, danaPubKey);
 ```
 
-Envelopes are checked as of now: once a key is retired (by `acceptKeyChange` or
-`renewIdentity`), whatever was signed with it is refused, so re-encrypt what
-must stay readable before the change.
+`decrypt` checks an envelope against the keys valid now. Once `acceptKeyChange`
+or `renewIdentity` retires a key, `decrypt` refuses whatever that key signed, so
+re-encrypt what must stay readable before the change.
 
 ### 3. Encrypt something for a Group
 
@@ -424,7 +422,7 @@ const sealed = await groups.encrypt(groupId, place, new TextEncoder().encode("sh
 await myBucket.put(key, sealed);
 ```
 
-`decrypt` takes the same place, and the author you are about to show - usually
+`decrypt` takes the same place, and the author you are about to show, usually
 the one your server names next to the envelope:
 
 ```ts
@@ -460,7 +458,7 @@ key, so the Bridge cannot open one either. Your app unwraps its own copy on the
 device.
 
 After that you decide where the sealed bytes live: a Postgres column, an S3
-bucket, a file the user downloads. Whoever stores them learns nothing from them.
+bucket, a file the user downloads. Wherever they go, only Group members can open them.
 
 ### 4. Files of any size
 
@@ -589,19 +587,18 @@ const sealer = guestGroups.sealFileAnonymously({
 await file.stream().pipeThrough(sealer).pipeTo(myBucket.writable(key));
 ```
 
-Three properties come with it:
-
-- **Sealing calls no server.** The Bridge never learns the submission happened.
-- **Nobody can attribute it.** Each call uses a throwaway keypair. Members open
-  it with `decryptAnonymous`, which reports no sender; `decrypt` refuses it, so
-  it is never shown as a member's.
-- **The sender cannot read it back.** Only the Group can.
+Sealing this way calls no server, so the Bridge never learns the submission
+happened. Each call uses a throwaway keypair, so nobody can attribute it:
+members open it with `decryptAnonymous`, which reports no sender, and `decrypt`
+refuses it, so it never shows as a member's. The sender cannot read it back;
+only Group members can.
 
 A guest cannot send Group notifications, which need membership. Whatever
 transport carried the ciphertext carries the "something arrived" signal too.
 
-The key in a link ages. Every removal, key rotation, or member key replacement mints a new one, and a sender holding the
-old key still gets through, so a published link does not break. Hand out a fresh
+Every removal, key rotation, or member key replacement mints a new Group key, so
+the key in a link goes out of date. A sender holding the old key still gets
+through, so a published link does not break. Hand out a fresh
 one when you can: it is the key the Group is on now.
 
 [`example/secure-intake`](example/secure-intake) is a working version of this,
@@ -758,7 +755,7 @@ yourself.
 
 #### One key for several Groups
 
-`alsoFor` wraps a value's key once per reader, for every value. When the same
+`alsoFor` wraps a value's key once per reader, for every value. If the same
 Groups read the same records all the time, a **Space** wraps one key for them
 once, and writing a value wraps nothing. Create each team with
 `{ visibleTo: "context" }`: whoever names a team by its subject without being
@@ -1137,7 +1134,7 @@ After rebuilding the SDK, run `npm run update-sdk` in the example.
 The assets are exported at `@simplito/privmx-webendpoint/assets/*`. Pick the
 strategy that fits your setup:
 
-**A. Zero-config (recommended, any bundler)** - Vite / webpack 5 / Rollup / Parcel / Next:
+**A. Zero-config (recommended, any bundler)**: Vite / webpack 5 / Rollup / Parcel / Next:
 
 ```ts
 import { setupAuto } from "@simplito/privmx-webendpoint";
@@ -1153,7 +1150,7 @@ await setupAuto();
 > ```
 > See [`example/vite/vite.config.ts`](example/vite/vite.config.ts) for the full setup.
 
-**B. Per-asset URLs** - when you want explicit control (any unset URL falls back to
+**B. Per-asset URLs**, for explicit control (any unset URL falls back to
 `assetsBasePath`):
 
 ```ts
@@ -1167,7 +1164,7 @@ await Endpoint.setup({
 
 `wasmUrl` is wired into the Emscripten `locateFile`, so the `.wasm` can live anywhere.
 
-**C. Copy to a served directory** - no bundler, or you prefer static hosting:
+**C. Copy to a served directory**, without a bundler or for static hosting:
 
 ```bash
 cp node_modules/@simplito/privmx-webendpoint/assets/* ./public/privmx-assets/
@@ -1184,10 +1181,10 @@ await Endpoint.setup({ assetsBasePath: "/privmx-assets" });
 | `endpoint-wasm-module.wasm` | The C++ core (~8 MB; serve gzip/brotli) |
 | `privmx-worker.js` | E2EE web worker (streaming) |
 
-Framework copy snippets (for strategy C): **Vite** -
+Framework copy snippets (for strategy C): **Vite**:
 [`vite-plugin-static-copy`](https://www.npmjs.com/package/vite-plugin-static-copy);
-**Next.js** - copy into `public/` in a `postinstall`, call `setup()` client-side only;
-**webpack** - `CopyWebpackPlugin`.
+**Next.js**: copy into `public/` in a `postinstall`, call `setup()` client-side only;
+**webpack**: `CopyWebpackPlugin`.
 
 ---
 
@@ -1195,7 +1192,7 @@ Framework copy snippets (for strategy C): **Vite** -
 
 Files and Groups have their own sections above:
 [Files of any size](#4-files-of-any-size) and
-[Files in a Store](#files-in-a-store). What is left:
+[Files in a Store](#files-in-a-store). The rest:
 
 **Take submissions from outside (Inbox).** Works on a guest connection from
 `connectPublic`: `createFileHandle` per attachment, then `prepareEntry`,
@@ -1238,8 +1235,8 @@ there if you would rather drive the loop yourself.)
 For a higher-level option, every connection exposes a **single event manager**
 (`connection.getEventManager()`) that runs the loop and dispatches to **typed**
 callbacks for you. Subscribe to events from any container: Threads, Stores, Inboxes,
-KVDBs, Streams, Groups, custom events, user/Context membership and connection-state - through the
-one `subscribe()` call, mixing containers freely. Use only one of the two: a
+KVDBs, Streams, Groups, custom events, user/Context membership and connection-state, all
+through one `subscribe()` call, mixing containers freely. Use only one of the two: a
 `GroupClient` (`onChange`, `onSignal`) runs the event manager, and a second reader
 of the raw queue loses events to it.
 
@@ -1275,7 +1272,7 @@ want (`createThreadSubscription`, `createStoreSubscription`,
 `createInboxSubscription`, `createKvdbSubscription`, `createStreamSubscription`, `createGroupSubscription`,
 `createGroupCustomEventSubscription`, `createEventSubscription`,
 `createUserEventSubscription`, `createConnectionSubscription`). `PrivmxClient`
-exposes the same single `getEventManager()` - see the [example](example/vite) and
+exposes the same single `getEventManager()`. See the [example](example/vite) and
 the API reference.
 
 ---
@@ -1352,7 +1349,7 @@ setup()  -->  connect() / connectPublic()  -->  connection.getXApi()  -->  …wo
 ```
 
 `disconnect()` invalidates every API created from that connection (including stream
-sessions and the E2EE worker) - no manual per-API cleanup is needed. Calling a method
+sessions and the E2EE worker), so you clean up nothing per API. Calling a method
 on an API after disconnect throws.
 
 ---
@@ -1366,7 +1363,7 @@ on an API after disconnect throws.
   `Cross-Origin-Embedder-Policy: require-corp` (see the Vite guide above).
 - **Worker threads:** `setup({ workerCount })` sets the async-engine pool (default 4,
   min 2); raise it for heavy parallel file transfers.
-- **Memory:** the WASM heap is fixed at 248 MiB - stream large files in chunks rather
+- **Memory:** the WASM heap is fixed at 248 MiB, so stream large files in chunks rather
   than buffering whole files in memory on top of it.
 - **Chunk cache:** the in-memory chunk cache defaults to 32 MiB of that heap
   (`setup({ memoryCacheBytes })`); add `cache: { chunks: "device" }` beside a
@@ -1387,7 +1384,7 @@ The full list is in [Production Checklist](https://docs.privmx.dev/docs/latest/s
 
 ## Packaging
 
-The package is **ESM-only** (`"type": "module"`) - tree-shakeable, with `.js`
+The package is **ESM-only** (`"type": "module"`) and tree-shakeable, with `.js`
 extensions on all internal imports so it resolves under native Node and every
 bundler, and `import.meta.url`-based asset loading via `setupAuto()`. Use it
 from a bundler (Vite, webpack 5, Rollup, Next, …) or native ESM; there is no
@@ -1417,10 +1414,10 @@ the repo root), CMake, and Clang-format v18 for the C++ lint.
 | `npm run compile` | Emit the ESM `dist/` output (tsc + `.js`-extension fixup) |
 | `npm run watch:types` | Watch TypeScript |
 
-**Release vs debug** - release is `-O3 -flto`, `ASSERTIONS=0`, `SAFE_HEAP=0`. A debug
+**Release vs debug.** Release is `-O3 -flto`, `ASSERTIONS=0`, `SAFE_HEAP=0`. A debug
 build (`npm run build:debug` or `PRIVMX_BUILD_TYPE=debug npm run build:wasm`) swaps in
 `-O0 -g -gsource-map` (C++ source-mapped in DevTools), `ASSERTIONS=2`, `SAFE_HEAP=1`,
-`STACK_OVERFLOW_CHECK=2`, and `-DDEBUG`. Debug builds are larger and slower - local use only.
+`STACK_OVERFLOW_CHECK=2`, and `-DDEBUG`. Debug builds are larger and slower, so keep them local.
 
 ---
 

@@ -1,28 +1,16 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 872 292" width="872" height="292" role="img" aria-label="Members belong to one Group. The Group is granted to a Thread, a Store, a Search Index and a Stream Room, so you edit membership in one place. A removal gives the Group a new key version and the next write to a container picks it up.">
   <style>
-    .paper  { fill: #fbfbfb; }
-    .chip   { fill: #f2f2f2; stroke: #b4b4b4; stroke-width: 1; }
-    .store  { fill: #ffffff; stroke: #8a8a8a; stroke-width: 1; }
-    .focal  { fill: #f0f0f0; stroke: #333333; stroke-width: 1.6; }
-    .name   { fill: #1f1f1f; font: 600 12px Arial, Helvetica, sans-serif; }
-    .sub    { fill: #6b6b6b; font: 400 9px Consolas, "Liberation Mono", Menlo, monospace; }
-    .eyebrow{ fill: #9a9a9a; font: 400 7px Consolas, "Liberation Mono", Menlo, monospace; letter-spacing: 0.16em; }
-    .arrow  { fill: none; stroke: #8a8a8a; stroke-width: 1.2; }
-    .alabel { fill: #4a4a4a; font: 400 8px Consolas, "Liberation Mono", Menlo, monospace; letter-spacing: 0.06em; }
-    .note   { fill: #4a4a4a; font: 400 11px Arial, Helvetica, sans-serif; }
-    .head   { fill: #8a8a8a; }
-    @media (prefers-color-scheme: dark) {
-      .paper { fill: #161616; }
-      .chip  { fill: #232323; stroke: #575757; }
-      .store { fill: #202020; stroke: #6f6f6f; }
-      .focal { fill: #2c2c2c; stroke: #d6d6d6; }
-      .name  { fill: #ededed; }
-      .sub   { fill: #a6a6a6; }
-      .eyebrow { fill: #7d7d7d; }
-      .arrow { stroke: #8f8f8f; }
-      .alabel, .note { fill: #bdbdbd; }
-      .head  { fill: #8f8f8f; }
-    }
+    .paper  { fill: #00080F; }
+    .chip   { fill: #0E202A; stroke: #2B4046; stroke-width: 1; }
+    .store  { fill: #030E16; stroke: #2B4046; stroke-width: 1; }
+    .focal  { fill: #152932; stroke: #00E069; stroke-width: 1.6; }
+    .name   { fill: #DEE0DC; font: 600 12px Manrope, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif; }
+    .sub    { fill: #8FA0A4; font: 400 9px 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    .eyebrow{ fill: #7C8A8E; font: 600 7px 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; letter-spacing: 0.16em; }
+    .arrow  { fill: none; stroke: #8FA0A4; stroke-width: 1.2; }
+    .alabel { fill: #D3D7D1; font: 400 8px 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; letter-spacing: 0.06em; }
+    .note   { fill: #8FA0A4; font: 400 11px Manrope, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif; }
+    .head   { fill: #8FA0A4; }
   </style>
   <defs>
     <marker id="a" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto">
