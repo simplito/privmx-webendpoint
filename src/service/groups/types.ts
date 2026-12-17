@@ -19,6 +19,7 @@ import {
     type GroupRules,
     type GroupRulesUpdate,
     type SpaceRules,
+    type SpaceGroupRole,
     type UserWithPubKey,
 } from "../../Types.js";
 import type { Location, PathSegment } from "../groupPaths.js";
@@ -72,8 +73,10 @@ export interface GroupBySubject {
 /** A further reader of a value: a Group by its subject, a Group by its ID, or one user. */
 export type ClientRecipient = GroupBySubject | { group: string } | { user: UserWithPubKey };
 
-/** A recipient of a Space, with its role. */
-export type ClientSpaceRecipient = ClientRecipient & { role: "user" | "manager" };
+/** A recipient of a Space, with its role. Only a Group inherits roles ({@link SpaceGroupRole}). */
+export type ClientSpaceRecipient =
+    | ((GroupBySubject | { group: string }) & { role: SpaceGroupRole })
+    | { user: UserWithPubKey; role: "user" | "manager" };
 
 /**
  * How {@link GroupClient.open} checks the Group: by its creator, or by its frozen roster. One of the two is

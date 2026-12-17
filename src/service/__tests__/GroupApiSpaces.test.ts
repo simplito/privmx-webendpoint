@@ -141,6 +141,27 @@ describe("GroupApi spaces", () => {
         expect(native.updateSpaceRules).toHaveBeenCalledWith(PTR, ["s1", { rotateKey: "managers" }]);
     });
 
+    it('a recipient Group that inherits roles keeps "inherit" both ways', async () => {
+        const { api, native } = setup({
+            getSpace: {
+                ...nativeState,
+                groups: [{ groupId: "sales", role: "inherit", keyVersion: 4 }],
+            },
+        });
+        await api.addSpaceRecipients("s1", [{ group: "legal", role: "inherit" }]);
+        expect(native.addSpaceRecipients).toHaveBeenCalledWith(PTR, [
+            "s1",
+            [{ groupId: "legal", role: "inherit" }],
+        ]);
+        await api.setSpaceRoles("s1", [{ group: "legal", role: "inherit" }]);
+        expect(native.setSpaceRoles).toHaveBeenCalledWith(PTR, [
+            "s1",
+            [{ groupId: "legal", role: "inherit" }],
+        ]);
+        const state = await api.getSpace("s1");
+        expect(state.groups).toEqual([{ groupId: "sales", role: "inherit", epoch: 4 }]);
+    });
+
     it("a rules update the core refuses (none named, or a key that is no rule) rejects with its InvalidParams", async () => {
         const { api, native } = setup();
         const refused = new NativeError({
