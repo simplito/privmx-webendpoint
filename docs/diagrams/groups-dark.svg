@@ -1,16 +1,16 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 872 292" width="872" height="292" role="img" aria-label="Members belong to one Group. The Group is granted to a Thread, a Store, a Search Index and a Stream Room, so you edit membership in one place. A removal gives the Group a new key version and the next write to a container picks it up.">
   <style>
-    .paper  { fill: #00080F; }
-    .chip   { fill: #0E202A; stroke: #2B4046; stroke-width: 1; }
-    .store  { fill: #030E16; stroke: #2B4046; stroke-width: 1; }
-    .focal  { fill: #152932; stroke: #00E069; stroke-width: 1.6; }
-    .name   { fill: #DEE0DC; font: 600 12px Manrope, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif; }
-    .sub    { fill: #8FA0A4; font: 400 9px 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
-    .eyebrow{ fill: #7C8A8E; font: 600 7px 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; letter-spacing: 0.16em; }
-    .arrow  { fill: none; stroke: #8FA0A4; stroke-width: 1.2; }
-    .alabel { fill: #D3D7D1; font: 400 8px 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; letter-spacing: 0.06em; }
-    .note   { fill: #8FA0A4; font: 400 11px Manrope, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif; }
-    .head   { fill: #8FA0A4; }
+    .paper  { fill: #0A0A0A; }
+    .chip   { fill: #1C1C1C; stroke: #4A4A4A; stroke-width: 1; }
+    .store  { fill: #161616; stroke: #4A4A4A; stroke-width: 1; }
+    .focal  { fill: #222222; stroke: #EDEDED; stroke-width: 1.6; }
+    .name   { fill: #EDEDED; font: 600 12px Manrope, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif; }
+    .sub    { fill: #A3A3A3; font: 400 9px 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    .eyebrow{ fill: #8A8A8A; font: 600 7px 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; letter-spacing: 0.16em; }
+    .arrow  { fill: none; stroke: #A3A3A3; stroke-width: 1.2; }
+    .alabel { fill: #D4D4D4; font: 400 8px 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; letter-spacing: 0.06em; }
+    .note   { fill: #A3A3A3; font: 400 11px Manrope, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif; }
+    .head   { fill: #A3A3A3; }
   </style>
   <defs>
     <marker id="a" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto">

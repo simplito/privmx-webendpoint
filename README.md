@@ -108,7 +108,11 @@ runs in browsers only.
 
 ## How it works
 
-<img src="docs/diagrams/pipeline.svg" alt="In the browser, your app hands plaintext to PrivMX Web Endpoint, a TypeScript API over a WebAssembly core. Only ciphertext goes out, to PrivMX Bridge and to your own storage." width="100%">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/diagrams/pipeline-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="docs/diagrams/pipeline-light.svg">
+  <img src="docs/diagrams/pipeline-light.svg" alt="In the browser, your app hands plaintext to PrivMX Web Endpoint, a TypeScript API over a WebAssembly core. Only ciphertext goes out, to PrivMX Bridge and to your own storage." width="100%">
+</picture>
 
 Your app encrypts data before it touches the network. Your private key signs you
 in and opens your data on the device, and it stays there.
@@ -270,7 +274,11 @@ The rest of this README assumes `connection` is that Connection and `me` is
 A **Group** is a list of people in a Context, with a key of its own. It does two
 jobs. You give it access to containers, and you encrypt data for it directly.
 
-<img src="docs/diagrams/groups.svg" alt="Members belong to one Group. The Group is granted to a Thread, a Store, a Search Index and a Stream Room, so you edit membership in one place." width="100%">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/diagrams/groups-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="docs/diagrams/groups-light.svg">
+  <img src="docs/diagrams/groups-light.svg" alt="Members belong to one Group. The Group is granted to a Thread, a Store, a Search Index and a Stream Room, so you edit membership in one place." width="100%">
+</picture>
 
 Every container in the next section takes a Group, so start here.
 
@@ -465,7 +473,11 @@ An envelope whose author was removed from the Group since still opens. Its
 An envelope carries its own Group id and key version, so any member can open it
 later, even after the key rotates, with nothing else alongside it.
 
-<img src="docs/diagrams/group-keys.svg" alt="The Bridge hands out group keys and tracks who is in the group. Your app seals data with that key and keeps the sealed bytes wherever it likes: your database, an S3 bucket, or a file you hand out." width="100%">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/diagrams/group-keys-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="docs/diagrams/group-keys-light.svg">
+  <img src="docs/diagrams/group-keys-light.svg" alt="The Bridge hands out group keys and tracks who is in the group. Your app seals data with that key and keeps the sealed bytes wherever it likes: your database, an S3 bucket, or a file you hand out." width="100%">
+</picture>
 
 The Bridge works as a key server here. It tracks who belongs to the Group and
 hands out the group key, and every copy it holds is wrapped to a member's public
@@ -919,7 +931,11 @@ Opening an index downloads nothing. The engine reads the fragments a query
 touches, at byte offsets, and writes back the parts it changed, so an index far
 larger than memory still works.
 
-<img src="docs/diagrams/search.svg" alt="Sequence: open the index, begin a transaction, add documents, commit to write the changed fragments back to the Bridge, then search on the device. The client reads only the fragments a query needs." width="100%">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/diagrams/search-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="docs/diagrams/search-light.svg">
+  <img src="docs/diagrams/search-light.svg" alt="Sequence: open the index, begin a transaction, add documents, commit to write the changed fragments back to the Bridge, then search on the device. The client reads only the fragments a query needs." width="100%">
+</picture>
 
 An Index is a container like the others. Same `users` and `managers`, same
 `groups` grant, same `staleGroups`, and the same automatic re-key on the next
