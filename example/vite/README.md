@@ -24,9 +24,11 @@ browser: generate keypair ──pubKey──▶ registerUser()  ──API key─
 
 ## Prerequisites
 
+- The SDK built from this repo: `builds/privmx-webendpoint-latest.tgz` (see
+  [Using a locally-built SDK](#using-a-locally-built-sdk-contributors)).
 - A running **PrivMX Bridge** with a **management API key** and an existing
-  **Context** (create them in the Bridge admin panel / CLI - see the
-  [Bridge installation](https://docs.privmx.dev/docs/latest/start/installation)).
+  **Context**: start one locally with `scripts/example_bridge` (below), or follow
+  the [Quick Start](https://docs.privmx.dev/docs/latest/start/quick-start).
 - Node.js 20+.
 
 ## Run it
@@ -89,3 +91,6 @@ npm run build          # or: npm run build:js, if WASM is already built
 npm run build-package  # produces builds/privmx-webendpoint-latest.tgz
 cd example/vite && npm install
 ```
+
+After rebuilding the SDK, run `npm run update-sdk` here: a plain `npm install`
+keeps the old copy in `node_modules`.

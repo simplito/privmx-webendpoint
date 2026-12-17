@@ -20,9 +20,11 @@ moment she does.
 
 ## Run it
 
-From the repo root, start a local Bridge (this also writes `.env.local` here):
+From the repo root, build the SDK and start a local Bridge (this also writes
+`.env.local` here):
 
 ```bash
+npm run build && npm run build-package
 scripts/example_bridge
 cd example/group-chat && npm install && npm run dev
 ```
@@ -97,12 +99,11 @@ start over, restart `scripts/example_bridge` - it recreates the database.
 
 ## Using a locally-built SDK (contributors)
 
-This example installs the SDK from `builds/privmx-webendpoint-latest.tgz`. After
-rebuilding it, delete `package-lock.json` here before reinstalling - otherwise
-npm restores the previous tarball from cache by its pinned integrity hash and you
-silently keep running the old WASM:
+This example installs the SDK from `builds/privmx-webendpoint-latest.tgz`. A
+plain `npm install` keeps the copy already in `node_modules`, so after rebuilding
+the SDK run `npm run update-sdk` here, or you silently keep running the old WASM:
 
 ```bash
 npm run build && npm run build-package          # from the repo root
-cd example/group-chat && rm -f package-lock.json && npm install
+cd example/group-chat && npm run update-sdk
 ```

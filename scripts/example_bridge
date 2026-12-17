@@ -45,6 +45,13 @@ wait_ready() {
 echo "Starting Mongo (tests/compose.yaml)..."
 docker compose -f "$ROOT/tests/compose.yaml" up -d test_mongodb
 
+# `docker run` never updates an image it already has, and a stale :dev Bridge
+# rejects what the current SDK sends. A BRIDGE_IMAGE you built yourself is used as is.
+if [ -z "$BRIDGE_IMAGE" ]; then
+    echo "Pulling $IMAGE..."
+    docker pull -q "$IMAGE" >/dev/null
+fi
+
 echo "Starting Bridge $IMAGE on port $PORT..."
 docker rm -f "$CONTAINER" >/dev/null 2>&1 || true
 # Drop BEFORE the first boot: the Bridge records applied migrations in this
