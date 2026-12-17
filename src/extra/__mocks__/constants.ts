@@ -102,7 +102,7 @@ export const MOCK_CUSTOM_EVENT = (
         contextId,
         userId: "user-1",
         payload: new Uint8Array([1, 2, 3]),
-        statusCode: 0,
+        error: null,
         schemaVersion: 5,
     } satisfies Types.ContextCustomEventData,
 });

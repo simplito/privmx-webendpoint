@@ -18,6 +18,10 @@ PRIVMX_ENDPOINT_DIR="$SOURCE_DIR/privmx-endpoint-$VERSION_AS_DIR"
 
 if [ -d "$PRIVMX_ENDPOINT_DIR" ]; then
     echo "$PRIVMX_ENDPOINT_DIR directory exists. Skip download of sources."
+    # A branch moves: a cached checkout (e.g. restored by CI) must follow it, or the WASM builds against stale headers.
+    if [ -d "$PRIVMX_ENDPOINT_DIR/.git" ] && git -C "$PRIVMX_ENDPOINT_DIR" ls-remote --exit-code --heads origin "$VERSION" >/dev/null; then
+        git -C "$PRIVMX_ENDPOINT_DIR" pull --ff-only origin "$VERSION"
+    fi
 else
     echo "$PRIVMX_ENDPOINT_DIR directory does not exist. Get sources..."
 

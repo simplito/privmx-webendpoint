@@ -53,7 +53,7 @@ if [ ! -d build-emscripten ]; then
         --host=none \
         --prefix="$SYSROOT_DIR" \
         --fts5 \
-        CFLAGS="-O3 -pthread" \
+        CFLAGS="-O3 -pthread -DSQLITE_ENABLE_BATCH_ATOMIC_WRITE" \
         CC_FOR_BUILD="$CC_FOR_BUILD" \
         CPPFLAGS_FOR_BUILD="$CPPFLAGS_FOR_BUILD" \
         CFLAGS_FOR_BUILD="$CFLAGS_FOR_BUILD"

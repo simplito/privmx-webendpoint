@@ -137,7 +137,7 @@ test.describe("StreamTest", () => {
         }, args);
 
         expect(result.room.streamRoomId).toEqual(result.sId);
-        expect(result.room.statusCode).toEqual(0);
+        expect(result.room.error).toBeNull();
         expect(result.room.version).toEqual(1);
     });
 

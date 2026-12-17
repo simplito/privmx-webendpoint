@@ -5,6 +5,10 @@ import type { Endpoint } from "../../src";
 import { ContainerPolicy, PagingQuery, PolicyEntry, SortOrder } from "../../src/Types";
 import { setupUsers } from "../test-utils";
 
+// Own context and main user per test on a running Bridge (fixtures.ts freshContext), so tests can run in parallel.
+test.use({ freshContext: true });
+test.describe.configure({ mode: "parallel" });
+
 declare global {
     interface Window {
         Endpoint: typeof Endpoint;
@@ -688,10 +692,17 @@ test.describe("KvdbTest", () => {
             );
 
             const entry = await kvdbApi.getEntry(kId, "key1");
-            return { entry };
+            return { entry, u1PubKey: users.u1.pubKey, u1Id: users.u1.id };
         }, args);
 
         expect(result.entry.info.key).toEqual("key1");
+        expect(result.entry.lastModifierPubKey).toEqual(result.u1PubKey);
+        expect(result.entry.schemaVersion).toEqual(expect.any(Number));
+        expect(result.entry.info.author).toEqual(result.u1Id);
+        expect(result.entry.info.lastModifier).toEqual(result.u1Id);
+        expect(result.entry.info.lastModificationDate).toBeGreaterThanOrEqual(
+            result.entry.info.createDate,
+        );
     });
 
     test("Listing entries keys with invalid input data", async ({ page, backend, cli }) => {

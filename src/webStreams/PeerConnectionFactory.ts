@@ -128,7 +128,7 @@ export class PeerConnectionFactory {
                 roomId,
                 Number(remoteStreamId),
                 decrypted.data,
-                decrypted.statusCode,
+                decrypted.error,
             );
         };
     }

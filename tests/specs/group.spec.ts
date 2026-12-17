@@ -5,6 +5,10 @@ import type { Endpoint } from "../../src";
 import { GroupEventSelectorType, SortOrder } from "../../src/Types";
 import { setupUsers } from "../test-utils";
 
+// Own context and main user per test on a running Bridge (fixtures.ts freshContext), so tests can run in parallel.
+test.use({ freshContext: true });
+test.describe.configure({ mode: "parallel" });
+
 declare global {
     interface Window {
         Endpoint: typeof Endpoint;
@@ -62,7 +66,7 @@ test.describe("GroupTest", () => {
 
         expect(result.group.groupId).toEqual(result.groupId);
         expect(result.group.contextId).toEqual(testData.contextId);
-        expect(result.group.statusCode).toEqual(0);
+        expect(result.group.error).toBeNull();
         expect(result.group.publicMetaVersion).toEqual(1);
         expect(result.group.privateMetaVersion).toEqual(1);
         expect(result.group.rosterVersion).toEqual(1);
@@ -253,12 +257,12 @@ test.describe("GroupTest", () => {
             await groupApi.updateGroupPrivateMeta(groupId, enc.encode("v2_priv"), 1);
             const privateUpdated = await groupApi.getGroup(groupId);
 
-            // The rules are a signed statement of their own: they move no metadata or roster counter.
+            // The rules are the Bridge's state, not signed: they move no metadata or roster counter.
             await groupApi.updateGroupRules(groupId, { addMembers: "members" });
             const rulesUpdated = await groupApi.getGroup(groupId);
 
             const snapshot = (group: Awaited<ReturnType<typeof groupApi.getGroup>>) => ({
-                statusCode: group.statusCode,
+                error: group.error,
                 publicMetaVersion: group.publicMetaVersion,
                 privateMetaVersion: group.privateMetaVersion,
                 rosterVersion: group.rosterVersion,
@@ -277,14 +281,14 @@ test.describe("GroupTest", () => {
         }, args);
 
         // A public-metadata write moves the public counter alone.
-        expect(result.publicUpdated.statusCode).toEqual(0);
+        expect(result.publicUpdated.error).toBeNull();
         expect(result.publicUpdated.publicMetaVersion).toEqual(2);
         expect(result.publicUpdated.privateMetaVersion).toEqual(1);
         expect(result.publicUpdated.publicMeta).toEqual("v2");
         expect(result.publicUpdated.privateMeta).toEqual("v1_priv");
 
         // And a private-metadata write moves the private one alone.
-        expect(result.privateUpdated.statusCode).toEqual(0);
+        expect(result.privateUpdated.error).toBeNull();
         expect(result.privateUpdated.publicMetaVersion).toEqual(2);
         expect(result.privateUpdated.privateMetaVersion).toEqual(2);
         expect(result.privateUpdated.privateMeta).toEqual("v2_priv");
@@ -295,7 +299,7 @@ test.describe("GroupTest", () => {
         expect(result.privateUpdated.users).toEqual([users.u1.id]);
         expect(result.privateUpdated.managers).toEqual([users.u1.id]);
         expect(result.privateUpdated.addMembers).toEqual("managers");
-        expect(result.rulesUpdated.statusCode).toEqual(0);
+        expect(result.rulesUpdated.error).toBeNull();
         expect(result.rulesUpdated.publicMetaVersion).toEqual(2);
         expect(result.rulesUpdated.privateMetaVersion).toEqual(2);
         expect(result.rulesUpdated.rosterVersion).toEqual(1);
@@ -381,14 +385,14 @@ test.describe("GroupTest", () => {
 
             return {
                 groupId,
-                statusCode: group.statusCode,
+                error: group.error,
                 readGroupId: group.groupId,
                 publicMeta: dec.decode(group.publicMeta),
                 privateMeta: dec.decode(group.privateMeta),
             };
         }, args);
 
-        expect(result.statusCode).toEqual(0);
+        expect(result.error).toBeNull();
         expect(result.readGroupId).toEqual(result.groupId);
         expect(result.publicMeta).toEqual("shared_public");
         expect(result.privateMeta).toEqual("shared_private");
@@ -444,7 +448,7 @@ test.describe("GroupTest", () => {
                     rosterVersion: after.rosterVersion,
                 },
                 newMember: {
-                    statusCode: asNewMember.statusCode,
+                    error: asNewMember.error,
                     privateMeta: dec.decode(asNewMember.privateMeta),
                 },
             };
@@ -459,7 +463,7 @@ test.describe("GroupTest", () => {
         // The roster counter is the one that moves on a membership change.
         expect(result.beforeRosterVersion).toEqual(1);
         expect(result.after.rosterVersion).toEqual(2);
-        expect(result.newMember.statusCode).toEqual(0);
+        expect(result.newMember.error).toBeNull();
         // The metadata carries through untouched - seating a member is not a metadata edit.
         expect(result.newMember.privateMeta).toEqual("roster_private");
     });
@@ -552,7 +556,7 @@ test.describe("GroupTest", () => {
             return {
                 beforeKeyVersion: before.keyVersion,
                 after: {
-                    statusCode: after.statusCode,
+                    error: after.error,
                     users: after.users,
                     keyVersion: after.keyVersion,
                     rosterVersion: after.rosterVersion,
@@ -561,7 +565,7 @@ test.describe("GroupTest", () => {
         }, args);
 
         expect(result.beforeKeyVersion).toEqual(1);
-        expect(result.after.statusCode).toEqual(0);
+        expect(result.after.error).toBeNull();
         expect(result.after.users).toHaveLength(2);
         expect(result.after.users).not.toContain(users.u3.id);
         // A removal replaces the path to the root and mints a new epoch key.
@@ -667,14 +671,14 @@ test.describe("GroupTest", () => {
             const after = await groupApi.getGroup(groupId);
 
             return {
-                statusCode: after.statusCode,
+                error: after.error,
                 users: after.users,
                 keyVersion: after.keyVersion,
                 rosterVersion: after.rosterVersion,
             };
         }, args);
 
-        expect(result.statusCode).toEqual(0);
+        expect(result.error).toBeNull();
         expect(result.users).toEqual([users.u1.id]);
         // Removing them one at a time would have charged two epochs; a batch costs one.
         expect(result.keyVersion).toEqual(2);
@@ -748,7 +752,7 @@ test.describe("GroupTest", () => {
                         userId: data.userId,
                         authorPubKey: data.authorPubKey,
                         payload: dec.decode(data.payload),
-                        statusCode: data.statusCode,
+                        error: data.error,
                     },
                     u1Id: users.u1.id,
                     u1PubKey: users.u1.pubKey,
@@ -758,7 +762,7 @@ test.describe("GroupTest", () => {
         );
 
         expect(result.type).toEqual("groupCustom");
-        expect(result.data.statusCode).toEqual(0);
+        expect(result.data.error).toBeNull();
         expect(result.data.groupId).toEqual(result.groupId);
         expect(result.data.channelName).toEqual("typing");
         // Opened with the key the recipient already holds, sender's signature verified.

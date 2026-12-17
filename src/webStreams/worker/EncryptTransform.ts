@@ -15,10 +15,12 @@ const GCM_TAG_LENGTH_BYTES = 16;
 export type { RTCEncodedVideoFrameType } from "./codecHeader.js";
 
 /**
- * Identifies the track a transform pipeline belongs to.
+ * Identifies the stream room a transform pipeline belongs to - and so which key
+ * store it encrypts/decrypts with - plus the track, where one applies.
  * @internal
  */
 export interface TransformContext {
+    streamRoomId: string;
     id?: string;
 }
 

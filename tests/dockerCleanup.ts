@@ -1,6 +1,6 @@
 import { execSync } from "child_process";
 
-const CONTAINER_NAME_PREFIX = "privmx_e2e_worker_";
+const CONTAINER_NAME_PREFIX = process.env.E2E_CONTAINER_PREFIX || "privmx_e2e_worker_";
 
 /**
  * Removes all bridge containers spawned by the workerBackend fixture, including

@@ -11,6 +11,7 @@ import {
     WindowWithRTCRtpScriptTransform,
 } from "./types/WebRtcExtensions.js";
 import { E2eeWorker } from "./E2eeWorker.js";
+import { StreamRoomId } from "./types/ApiTypes.js";
 
 /**
  * Wires the E2EE worker into WebRTC sender and receiver pipelines.
@@ -37,20 +38,29 @@ export class E2eeTransformManager {
      * renegotiation/reconnect the sender's track can still be null here, which
      * would make the worker fall back to the "video" header layout and corrupt
      * outgoing audio frames (audio uses a 1-byte header, video 1/3/10 bytes).
+     *
+     * `streamRoomId` picks the worker-side key store, so tracks published to
+     * different rooms over the same connection are each encrypted with their
+     * own room's keys.
      */
-    async setupSenderTransform(sender: RTCRtpSender, kind: "audio" | "video"): Promise<void> {
+    async setupSenderTransform(
+        streamRoomId: StreamRoomId,
+        sender: RTCRtpSender,
+        kind: "audio" | "video",
+    ): Promise<void> {
         const win = window as unknown as WindowWithRTCRtpScriptTransform;
         const senderExt = sender as RTCRtpSenderWithTransform;
         if (win.RTCRtpScriptTransform) {
             const worker = await this.e2eeWorker.get();
             senderExt.transform = new win.RTCRtpScriptTransform(worker, {
                 operation: "encode",
+                streamRoomId,
                 kind,
             });
         } else {
             this.logger.debug("Sender: using EncodedStreams");
             const { readable, writable } = senderExt.createEncodedStreams();
-            await this.e2eeWorker.postEncode(readable, writable, kind);
+            await this.e2eeWorker.postEncode(streamRoomId, readable, writable, kind);
         }
     }
 
@@ -65,8 +75,14 @@ export class E2eeTransformManager {
      * rejoins, the SFU recycles the freed m-line and `ontrack` re-fires with a
      * receiver whose transform is already installed. The transform is then
      * replaced; the two transform APIs are never mixed on one receiver.
+     *
+     * `streamRoomId` picks the worker-side key store the inbound frames are
+     * decrypted with.
      */
-    async setupReceiverTransform(receiver: RTCRtpReceiver): Promise<void> {
+    async setupReceiverTransform(
+        streamRoomId: StreamRoomId,
+        receiver: RTCRtpReceiver,
+    ): Promise<void> {
         const win = window as unknown as WindowWithRTCRtpScriptTransform;
         const receiverExt = receiver as RTCRtpReceiverWithTransform;
         const kind = receiver.track.kind as "audio" | "video";
@@ -78,6 +94,7 @@ export class E2eeTransformManager {
             try {
                 receiverExt.transform = new win.RTCRtpScriptTransform(worker, {
                     operation: "decode",
+                    streamRoomId,
                     id: receiver.track.id,
                     kind,
                 });
@@ -106,7 +123,16 @@ export class E2eeTransformManager {
             id: receiver.track.id,
         };
         this.encByReceiver.set(receiver, enc);
-        await this.e2eeWorker.postDecode(enc.id, enc.readable, enc.writable, kind);
+        await this.e2eeWorker.postDecode(streamRoomId, enc.id, enc.readable, enc.writable, kind);
+    }
+
+    /**
+     * Drops the worker-side key store for `streamRoomId` once the connection has
+     * left that room, so its keys do not outlive it. Key sets of the other rooms
+     * on the same connection are untouched.
+     */
+    async releaseRoom(streamRoomId: StreamRoomId): Promise<void> {
+        await this.e2eeWorker.postCloseRoom(streamRoomId);
     }
 
     /**

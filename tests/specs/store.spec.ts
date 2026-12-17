@@ -5,6 +5,10 @@ import type { Endpoint } from "../../src";
 import { ContainerPolicy, SortOrder } from "../../src/Types";
 import { setupUsers } from "../test-utils";
 
+// Own context and main user per test on a running Bridge (fixtures.ts freshContext), so tests can run in parallel.
+test.use({ freshContext: true });
+test.describe.configure({ mode: "parallel" });
+
 declare global {
     interface Window {
         Endpoint: typeof Endpoint;
@@ -605,12 +609,20 @@ test.describe("StoreTest", () => {
             await storeApi.updateFileMeta(fId, enc.encode("new"), enc.encode("new"));
             const file = await storeApi.getFile(fId);
 
-            return { file };
+            return { file, u1PubKey: users.u1.pubKey, u1Id: users.u1.id };
         }, args);
 
         // Verify meta content (needs decoding in test or comparison of values)
         // Assuming success if no error thrown and object returned
         expect(result.file).toBeDefined();
+        expect(result.file.lastModifierPubKey).toEqual(result.u1PubKey);
+        expect(result.file.schemaVersion).toEqual(expect.any(Number));
+        expect(result.file.randomWrite).toEqual(false);
+        expect(result.file.info.author).toEqual(result.u1Id);
+        expect(result.file.info.lastModifier).toEqual(result.u1Id);
+        expect(result.file.info.lastModificationDate).toBeGreaterThanOrEqual(
+            result.file.info.createDate,
+        );
     });
 
     test("Access Control: Unauthorized & Public Access", async ({ page, backend, cli }) => {

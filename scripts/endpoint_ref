@@ -1,0 +1,34 @@
+#!/bin/bash
+# Prints "<kind> <sha>" for the privmx-endpoint version pinned in build-manifest.sh,
+# kind being tag, branch or commit. Fails when the version names nothing in the repo.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+VERSION="$(sed -n 's/^PRIVMX_ENDPOINT="\(.*\)"$/\1/p' "$ROOT/build-manifest.sh")"
+REPO="https://github.com/simplito/privmx-endpoint.git"
+
+if [ -z "$VERSION" ]; then
+    echo "PRIVMX_ENDPOINT not found in build-manifest.sh" >&2
+    exit 1
+fi
+
+# An annotated tag lists its commit under "<tag>^{}"; prefer that over the tag object.
+tag_sha="$(git ls-remote "$REPO" "refs/tags/$VERSION" "refs/tags/$VERSION^{}" | sort -k2 | tail -1 | cut -f1)"
+if [ -n "$tag_sha" ]; then
+    echo "tag $tag_sha"
+    exit 0
+fi
+
+branch_sha="$(git ls-remote "$REPO" "refs/heads/$VERSION" | cut -f1)"
+if [ -n "$branch_sha" ]; then
+    echo "branch $branch_sha"
+    exit 0
+fi
+
+if [[ "$VERSION" =~ ^[0-9a-f]{7,40}$ ]]; then
+    echo "commit $VERSION"
+    exit 0
+fi
+
+echo "privmx-endpoint has no tag, branch or commit '$VERSION'" >&2
+exit 1

@@ -8,6 +8,9 @@ import { describe, expect, it, vi, type Mock } from "vitest";
 import { GroupApi } from "../GroupApi.js";
 import { NO_LOCATION, id, toNativePath } from "../groupPaths.js";
 import type { GroupApiNative } from "../../native/GroupApiNative.js";
+import { endpointError } from "./endpointError.js";
+import { NativeError } from "../../native/NativeError.js";
+import { CoreErrorCode } from "../../native/NativeErrorCodes.js";
 
 const PTR = 7;
 const LOCATION = ["crm", "note", id("n1")] as const;
@@ -35,6 +38,16 @@ const nativeState = {
     privateMeta: new Uint8Array([2]),
     publicMetaVersion: 1,
     privateMetaVersion: 3,
+    rules: {
+        addGroupRecipients: "managers",
+        addUserRecipients: "members",
+        removeRecipients: "managers",
+        changeRoles: "managers",
+        changeRules: "managers",
+        rotateKey: "members",
+        editPublicMeta: "managers",
+        editPrivateMeta: "members",
+    },
 };
 
 describe("GroupApi spaces", () => {
@@ -61,10 +74,12 @@ describe("GroupApi spaces", () => {
             meta,
             meta,
             undefined,
+            undefined,
         ]);
         const seed = new Uint8Array([5]);
-        await api.createSpace("ctx", [], meta, meta, seed);
+        await api.createSpace("ctx", [], meta, meta, seed, { rotateKey: "managers" });
         expect(native.createSpace.mock.lastCall![1][4]).toBe(seed);
+        expect(native.createSpace.mock.lastCall![1][5]).toEqual({ rotateKey: "managers" });
     });
 
     it("getSpace and listSpaces name a recipient Group's epoch and keep the stale flag", async () => {
@@ -77,6 +92,7 @@ describe("GroupApi spaces", () => {
         expect(state.users).toEqual([{ userId: "bob", pubKey: "PKB", role: "user" }]);
         expect(state.keyVersion).toBe(2);
         expect(state.keyIsStale).toBe(true);
+        expect(state.rules).toEqual(nativeState.rules);
         const page = await api.listSpaces("ctx", { skip: 0, limit: 10, sortOrder: "desc" });
         expect(page.totalAvailable).toBe(1);
         expect(page.readItems[0]).toEqual(state);
@@ -99,6 +115,46 @@ describe("GroupApi spaces", () => {
         await expect(api.rotateSpaceKey("s1")).resolves.toBe(4);
         await api.deleteSpace("s1");
         expect(native.deleteSpace).toHaveBeenCalledWith(PTR, ["s1"]);
+    });
+
+    it("roles go by group or user; a rules update sends the rules it names", async () => {
+        const { api, native } = setup();
+        await api.setSpaceRoles("s1", [
+            { group: "legal", role: "manager" },
+            { userId: "bob", role: "user" },
+        ]);
+        expect(native.setSpaceRoles).toHaveBeenCalledWith(PTR, [
+            "s1",
+            [
+                { groupId: "legal", role: "manager" },
+                { userId: "bob", role: "user" },
+            ],
+        ]);
+        const both = { group: "legal", userId: "bob", role: "user" } as never;
+        await expect(api.setSpaceRoles("s1", [both])).rejects.toThrow(TypeError);
+        await expect(api.removeSpaceRecipients("s1", [both])).rejects.toThrow(TypeError);
+        await expect(api.setSpaceRoles("s1", [{ group: undefined, userId: "bob", role: "user" } as never])).resolves.toBeUndefined();
+        await expect(api.addSpaceRecipients("s1", [{ ...(both as object), user: ALICE } as never])).rejects.toThrow(
+            TypeError,
+        );
+        await api.updateSpaceRules("s1", { rotateKey: "managers" });
+        expect(native.updateSpaceRules).toHaveBeenCalledWith(PTR, ["s1", { rotateKey: "managers" }]);
+    });
+
+    it("a rules update the core refuses (none named, or a key that is no rule) rejects with its InvalidParams", async () => {
+        const { api, native } = setup();
+        const refused = new NativeError({
+            code: CoreErrorCode.INVALID_PARAMS,
+            name: "InvalidParamsException",
+            scope: "Core",
+            description: "",
+            full: "",
+        });
+        native.updateSpaceRules.mockRejectedValue(refused);
+        for (const rules of [{}, { rotateKey: undefined }, { rotateKeys: "members" } as never]) {
+            await expect(api.updateSpaceRules("s1", rules)).rejects.toBe(refused);
+            expect(native.updateSpaceRules).toHaveBeenLastCalledWith(PTR, ["s1", rules]);
+        }
     });
 
     it("the meta calls carry the version they replace", async () => {
@@ -171,7 +227,7 @@ describe("GroupApi spaces", () => {
         const { api } = setup({
             decryptManyInSpace: [
                 {
-                    statusCode: 0,
+                    error: null,
                     envelope: {
                         data: new Uint8Array([1]),
                         origin: { author: ALICE, via: "user", authorAccess: "yes", keyVersion: 1 },
@@ -180,7 +236,7 @@ describe("GroupApi spaces", () => {
                     details: { userId: "", pubKey: "", envelopeKind: "" },
                 },
                 {
-                    statusCode: 0xd0016,
+                    error: endpointError(0xd0016),
                     envelope: {},
                     details: { userId: "", pubKey: "", envelopeKind: "member" },
                 },
@@ -274,7 +330,7 @@ describe("GroupApi spaces", () => {
                     { ...create, refreshedGroups: [] },
                     {
                         ...rotate,
-                        refreshedGroups: [{ groupId: "sales", role: "manager", keyVersion: 4 }],
+                        refreshedGroups: [{ groupId: "sales", keyVersion: 4 }],
                     },
                 ],
             },
@@ -284,7 +340,7 @@ describe("GroupApi spaces", () => {
             totalAvailable: 2,
             readItems: [
                 { ...create, refreshedGroups: [] },
-                { ...rotate, refreshedGroups: [{ groupId: "sales", role: "manager", epoch: 4 }] },
+                { ...rotate, refreshedGroups: [{ groupId: "sales", epoch: 4 }] },
             ],
         });
         expect(native.getSpaceLog).toHaveBeenCalledWith(PTR, ["s1", query]);

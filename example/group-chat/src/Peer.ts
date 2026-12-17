@@ -180,7 +180,7 @@ export class Peer {
         const rooms = threads.readItems.filter((t) => json(t.publicMeta).room === ROOM);
         // Listed but undecryptable: the Bridge matches on user *id*, while keys are wrapped to
         // the public key that id had at the time. A user who lost their key must skip it.
-        const room = rooms.find((t) => t.statusCode === 0);
+        const room = rooms.find((t) => t.error === null);
         if (rooms.length && !room) {
             log(
                 this.userId,
@@ -310,7 +310,7 @@ export class Peer {
         const page = await this.threadApi.listMessages(this.threadId, { ...PAGE, limit: 10 });
         const before = this.messages.size;
         page.readItems.forEach((m) => this.addMessage(m));
-        const locked = page.readItems.filter((m) => m.statusCode !== 0).length;
+        const locked = page.readItems.filter((m) => m.error !== null).length;
         this.hint(
             `fetched ${page.readItems.length} of ${page.totalAvailable} message(s), ` +
                 `${this.messages.size - before} new` +
@@ -323,9 +323,9 @@ export class Peer {
     private addMessage(m: Types.Message): void {
         this.messages.set(m.info.messageId, {
             author: m.info.author,
-            text: m.statusCode === 0 ? dec(m.data) : "",
+            text: m.error === null ? dec(m.data) : "",
             ts: m.info.createDate,
-            locked: m.statusCode !== 0,
+            locked: m.error !== null,
         });
     }
 

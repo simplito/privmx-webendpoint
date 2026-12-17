@@ -1,3 +1,5 @@
+import type { EndpointError } from "../../Types.js";
+
 export interface UserWithPubKey {
     userId: string;
     key: string;
@@ -41,7 +43,7 @@ export interface DataChannelMessage {
 }
 
 export interface DecryptedDataChannelMessage extends DataChannelMessage {
-    statusCode: number;
+    error: EndpointError | null;
 }
 
 export interface StreamTrack {

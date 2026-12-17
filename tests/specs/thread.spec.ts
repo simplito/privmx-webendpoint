@@ -6,6 +6,10 @@ import { ContainerPolicy, SortOrder } from "../../src/Types";
 import { Sort } from "mongodb";
 import { setupUsers } from "../test-utils";
 
+// Own context and main user per test on a running Bridge (fixtures.ts freshContext), so tests can run in parallel.
+test.use({ freshContext: true });
+test.describe.configure({ mode: "parallel" });
+
 declare global {
     interface Window {
         Endpoint: typeof Endpoint;
@@ -730,10 +734,15 @@ test.describe("ThreadTest", () => {
             // Valid Message (after force key gen logic simulation)
             // Just fetching normally here as force key gen is its own test
             const message = await threadApi.getMessage(msgId);
-            return { message };
+            return { message, u1PubKey: users.u1.pubKey, u1Id: users.u1.id };
         }, args);
 
         expect(result.message).toBeDefined();
+        expect(result.message.lastModifierPubKey).toEqual(result.u1PubKey);
+        expect(result.message.schemaVersion).toEqual(expect.any(Number));
+        expect(result.message.info.author).toEqual(result.u1Id);
+        expect(result.message.info.lastModifier).toEqual(result.u1Id);
+        expect(result.message.info.lastModificationDate).toEqual(result.message.info.createDate);
     });
 
     test("Listing messages with invalid input data", async ({ page, backend, cli }) => {
@@ -1431,7 +1440,7 @@ test.describe("ThreadTest", () => {
             return { msg };
         }, args);
 
-        expect(result.msg.statusCode).toEqual(0);
+        expect(result.msg.error).toBeNull();
     });
 
     test("Checking if cache can detect old keys (updateMessage)", async ({
@@ -1489,7 +1498,7 @@ test.describe("ThreadTest", () => {
             return { msg };
         }, args);
 
-        expect(result.msg.statusCode).toEqual(0);
+        expect(result.msg.error).toBeNull();
     });
 
     test("Using api with UserVerifier that always return false", async ({ page, backend, cli }) => {
@@ -1543,10 +1552,13 @@ test.describe("ThreadTest", () => {
                     await api.sendMessage(tId, enc.encode("p"), enc.encode("p"), enc.encode("d")),
             );
 
-            return { threadStatus: thread.statusCode, msgStatus: msgList.readItems[0].statusCode };
+            return {
+                threadError: thread.error?.code ?? null,
+                msgError: msgList.readItems[0].error?.code ?? null,
+            };
         }, args);
 
-        expect(result.threadStatus).toEqual(65550); // Verification Failed Code
-        expect(result.msgStatus).toEqual(65550);
+        expect(result.threadError).toEqual(65550); // Verification Failed Code
+        expect(result.msgError).toEqual(65550);
     });
 });

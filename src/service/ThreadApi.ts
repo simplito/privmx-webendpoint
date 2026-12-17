@@ -295,8 +295,9 @@ export class ThreadApi extends BaseApi {
      *
      * Downloads the message from the Bridge and decrypts `data` and
      * `privateMeta` client-side with the thread key; per-field SHA-256
-     * checksums and the author's ECDSA signature protect the content against
-     * tampering, and `Message.authorPubKey` identifies the signer.
+     * checksums and the writer's ECDSA signature protect the content against
+     * tampering; `Message.lastModifierPubKey` is the key it was signed with -
+     * the author's until the message is edited, the editor's afterwards.
      *
      * Use it to resolve a single message ID delivered by an event
      * subscription ({@link subscribeFor}); for bulk reading prefer
@@ -305,8 +306,9 @@ export class ThreadApi extends BaseApi {
      * @param {string} messageId ID of the message, returned by
      *   {@link sendMessage} or from `Message.info.messageId` in
      *   {@link listMessages}
-     * @returns {Message} decrypted message - payload in `data`, metadata and
-     *   author info alongside
+     * @returns {Message} decrypted message - payload in `data`, metadata
+     *   alongside; `info.author` is who created it, `info.lastModifier` and
+     *   `lastModifierPubKey` who last changed it
      * @throws {NativeError} when the message does not exist or the user is
      *   not a member of its Thread
      */

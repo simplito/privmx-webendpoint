@@ -13,9 +13,12 @@ limitations under the License.
 import {
     type GroupChangedEventData,
     type GroupDeletedEventData,
+    type SpaceChangedEventData,
+    type SpaceDeletedEventData,
     // oxlint-disable-next-line no-unused-vars -- referenced by {@link} in JSDoc
     type GroupRules,
     type GroupRulesUpdate,
+    type SpaceRules,
     type UserWithPubKey,
 } from "../../Types.js";
 import type { Location, PathSegment } from "../groupPaths.js";
@@ -40,6 +43,11 @@ export interface GroupSignal {
 export type GroupChange =
     | GroupChangedEventData
     | (GroupDeletedEventData & { changeKind: "deleted" });
+
+/** What {@link Space.onChange} delivers, as {@link GroupChange} for a Group. */
+export type SpaceChange =
+    | SpaceChangedEventData
+    | (SpaceDeletedEventData & { changeKind: "deleted" });
 
 /** The path of the entity a Group or Space serves. */
 export type Subject = Location;
@@ -75,7 +83,7 @@ export type OpenOptions =
     | {
           /**
            * The user who created the Group: `group.createdBy` from {@link GroupClient.create}, stored with your
-           * record. Every signed statement of the Group names who created it (the verified `creator`); someone
+           * record. The Group's first statement is signed by who created it (the verified `creator`); someone
            * else's fails with `GROUP_WRONG_CREATOR`.
            */
           createdBy: string;
@@ -83,8 +91,8 @@ export type OpenOptions =
       }
     | {
           /**
-           * For a Group made with `createImmutable`: the users it must hold, exactly.
-           * Anything else fails with `GROUP_MEMBERSHIP_MISMATCH`.
+           * For a Group made with `createImmutable`: the users its verified roster must hold, exactly, at
+           * open time. Anything else fails with `GROUP_MEMBERSHIP_MISMATCH`.
            */
           immutableMembers: string[];
           createdBy?: undefined;
@@ -112,4 +120,11 @@ export interface CreateOptions {
     /** A preset, or the rules to set; a rule left out takes its default (see {@link GroupRules}). */
     rules?: RulesPreset | GroupRulesUpdate;
     visibleTo?: "members" | "context";
+}
+
+/** Options of {@link GroupClient.createSpace} and {@link GroupClient.createUnboundSpace}; a rule left out takes its default. */
+export interface SpaceCreateOptions {
+    publicMeta?: Uint8Array;
+    privateMeta?: Uint8Array;
+    rules?: Partial<SpaceRules>;
 }

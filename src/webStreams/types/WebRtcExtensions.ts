@@ -10,6 +10,7 @@ export interface EncodedStreams {
 
 export interface RTCRtpScriptTransformOptions {
     operation: "encode" | "decode";
+    streamRoomId: string;
     id?: string;
     kind?: string;
 }

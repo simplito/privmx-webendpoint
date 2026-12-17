@@ -5,10 +5,14 @@ import { Key } from "../../Types.js";
 /**
  * Worker message: install an encrypting transform on an outbound encoded
  * stream pair.
+ *
+ * `streamRoomId` selects the key store the transform encrypts with - one
+ * connection can be joined to several rooms at once, each with its own keys.
  * @internal
  */
 export interface EncodeEvent {
     operation: "encode";
+    streamRoomId: string;
     kind?: "audio" | "video";
     readableStream: ReadableStream<unknown>;
     writableStream: WritableStream<unknown>;
@@ -16,11 +20,12 @@ export interface EncodeEvent {
 
 /**
  * Worker message: install a decrypting transform on an inbound encoded stream
- * pair.
+ * pair. `streamRoomId` selects the key store, as for {@link EncodeEvent}.
  * @internal
  */
 export interface DecodeEvent {
     operation: "decode";
+    streamRoomId: string;
     kind?: "audio" | "video";
     id: string;
     readableStream: ReadableStream<unknown>;
@@ -28,11 +33,13 @@ export interface DecodeEvent {
 }
 
 /**
- * Worker message: replace the worker-side key set.
+ * Worker message: replace the worker-side key set of a single stream room.
+ * Key sets of the connection's other rooms are untouched.
  * @internal
  */
 export interface SetKeysEvent {
     operation: "setKeys";
+    streamRoomId: string;
     keys: Key[];
 }
 
@@ -46,10 +53,25 @@ export interface StopEvent {
 }
 
 /**
+ * Worker message: the connection has left `streamRoomId` - drop its key store
+ * (unregistering its keys) and abort any decode pipeline still running for it.
+ * @internal
+ */
+export interface CloseRoomEvent {
+    operation: "closeRoom";
+    streamRoomId: string;
+}
+
+/**
  * Union of all messages sent from the main thread to the E2EE worker.
  * @internal
  */
-export type WorkerInboundEvent = EncodeEvent | DecodeEvent | SetKeysEvent | StopEvent;
+export type WorkerInboundEvent =
+    | EncodeEvent
+    | DecodeEvent
+    | SetKeysEvent
+    | StopEvent
+    | CloseRoomEvent;
 
 // ---- Outbound messages (worker → main thread) ----
 

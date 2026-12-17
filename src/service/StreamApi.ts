@@ -30,6 +30,7 @@ import {
     RemoteStreamListener,
 } from "../Types.js";
 import { StreamApiNative } from "../native/StreamApiNative.js";
+import { logger } from "../webStreams/Logger.js";
 
 /**
  * Real-time WebRTC streaming API: manages Stream Rooms (audio/video/data
@@ -599,8 +600,28 @@ export class StreamApi extends BaseApi {
      * flagged by {@link removeStreamTrack}; the E2EE worker keeps encrypting
      * outgoing frames with AES-256-GCM across the renegotiation.
      *
+     * Tracks staged with `createDataChannel` are part of the update too: their
+     * data channel is created on the existing peer connection and reaches the
+     * other participants with this renegotiation, so {@link sendData} works on
+     * a data track added after {@link publishStream}. A data track flagged by
+     * {@link removeStreamTrack} has its channel closed here, whether or not it
+     * also carries media.
+     *
      * Call after staging more {@link addStreamTrack} / {@link removeStreamTrack}
      * changes on a stream already sent with {@link publishStream}.
+     *
+     * An update that succeeds is also recorded locally: the added tracks count
+     * as published and the removed ones are dropped from the handle, so a later
+     * update renegotiates only what changed since. The handle's `MediaStream`
+     * is kept in step with them, so the tracks it carries are exactly the ones
+     * currently being sent.
+     *
+     * An update that fails discards the tracks it was adding (and takes their
+     * senders back off the peer connection), so the same tracks can simply be
+     * added again and are never published by some later, unrelated update.
+     * Removals are not undone: by the time an update can fail its senders are
+     * already off the connection, so the removal stays staged and the next
+     * {@link updateStream} renegotiates it and drops the tracks for good.
      *
      * @param {number} streamHandle local stream handle returned by
      *   {@link createStream} and already published via {@link publishStream}
@@ -614,24 +635,87 @@ export class StreamApi extends BaseApi {
             throw new Error("No stream defined to publish");
         }
 
-        const tracksToAdd: MediaStreamTrack[] = [];
-        const tracksToRemove: MediaStreamTrack[] = [];
+        const added: StreamTrack[] = [];
+        const removed: StreamTrack[] = [];
 
         for (const track of this.streamTracks.values()) {
-            if (track.streamHandle !== streamHandle || !track.track) continue;
-            if (!track.published && !track.markedToRemove) tracksToAdd.push(track.track);
-            if (track.markedToRemove) tracksToRemove.push(track.track);
+            if (track.streamHandle !== streamHandle) continue;
+            if (track.markedToRemove) removed.push(track);
+            else if (!track.published) added.push(track);
         }
+        // A track may carry media, a data channel, or both; only the media part
+        // has a sender to renegotiate.
+        const tracksToAdd = added.flatMap((t) => (t.track ? [t.track] : []));
+        const tracksToRemove = removed.flatMap((t) => (t.track ? [t.track] : []));
+        const dataTracksToAdd = added.filter((t) => t.dataChannelMeta.created);
 
         const turnCredentials = await this.native.getTurnCredentials(this.servicePtr, []);
         await this.client.setTurnCredentials(turnCredentials);
-        await this.client.updatePeerConnectionWithLocalStream(
-            stream.streamRoomId,
-            stream.localMediaStream,
-            tracksToAdd,
-            tracksToRemove,
-        );
-        return this.native.updateStream(this.servicePtr, [streamHandle]);
+
+        // The published stream may so far carry data channels only, in which case
+        // there is no MediaStream yet to associate the new senders with.
+        if (tracksToAdd.length > 0 && !stream.localMediaStream) {
+            stream.localMediaStream = new MediaStream();
+        }
+        for (const track of tracksToAdd) stream.localMediaStream.addTrack(track);
+
+        let result: StreamPublishResult;
+        try {
+            await this.client.updatePeerConnectionWithLocalStream(
+                stream.streamRoomId,
+                stream.localMediaStream,
+                tracksToAdd,
+                tracksToRemove,
+                dataTracksToAdd,
+            );
+            result = await this.native.updateStream(this.servicePtr, [streamHandle]);
+        } catch (e) {
+            await this.rollbackAddedTracks(stream, added, tracksToAdd);
+            throw e;
+        }
+
+        for (const track of added) track.published = true;
+        for (const track of removed) {
+            if (track.track) stream.localMediaStream?.removeTrack(track.track);
+            closeDataChannel(track);
+            this.streamTracks.delete(track.id);
+        }
+        return result;
+    }
+
+    /**
+     * Undoes a half-applied addition after a failed {@link updateStream}: takes
+     * the senders back off the peer connection (they may already have been added
+     * before the failure), closes any data channel opened for the added tracks,
+     * and un-stages the tracks.
+     * @param {Stream} stream the local stream whose update failed
+     * @param {StreamTrack[]} added the staged tracks the failed update tried to publish
+     * @param {MediaStreamTrack[]} tracksToAdd the browser tracks of `added`
+     * @returns {Promise<void>} resolves once the senders are off and the tracks un-staged
+     */
+    private async rollbackAddedTracks(
+        stream: Stream,
+        added: StreamTrack[],
+        tracksToAdd: MediaStreamTrack[],
+    ): Promise<void> {
+        if (tracksToAdd.length > 0) {
+            try {
+                await this.client.updatePeerConnectionWithLocalStream(
+                    stream.streamRoomId,
+                    undefined,
+                    [],
+                    tracksToAdd,
+                );
+            } catch (e) {
+                // Reported, never rethrown: the caller must see the original failure.
+                logger.error("[updateStream] rollback of added tracks failed:", e);
+            }
+            for (const track of tracksToAdd) stream.localMediaStream?.removeTrack(track);
+        }
+        for (const track of added) {
+            closeDataChannel(track);
+            this.streamTracks.delete(track.id);
+        }
     }
 
     /**
@@ -931,20 +1015,26 @@ export class StreamApi extends BaseApi {
      *
      * Requires a data track staged with `createDataChannel` via
      * {@link addStreamTrack} and a stream already sent with
-     * {@link publishStream}.
+     * {@link publishStream} (or, for a track staged afterwards,
+     * {@link updateStream}). A channel whose negotiation is still in flight is
+     * waited for, so this can be called right after the publish or update.
      *
      * @param {string} streamTrackId track ID returned by
      *   {@link addStreamTrack} for a data channel track
      * @param {Uint8Array} data raw bytes to deliver to remote participants
      * @throws {Error} when there is no data channel for the given
      *   `streamTrackId` (track not staged with a data channel, or not yet
-     *   published)
+     *   published), or when the channel closed, failed, or did not open within
+     *   15 seconds of the renegotiation
      */
     async sendData(streamTrackId: string, data: Uint8Array): Promise<void> {
         const streamTrack = this.streamTracks.get(streamTrackId as StreamTrackId);
         const dataChannel = streamTrack?.dataChannelMeta.dataChannel;
         if (!streamTrack || !dataChannel) {
             throw new Error(`There is no DataTrack with given streamTrackId: ${streamTrackId}`);
+        }
+        if (dataChannel.readyState === "connecting") {
+            await waitUntilOpen(dataChannel, streamTrackId);
         }
         const streamRoomId = this.streams.get(streamTrack.streamHandle)?.streamRoomId;
         if (!streamRoomId) {
@@ -958,4 +1048,60 @@ export class StreamApi extends BaseApi {
         ]);
         dataChannel.send(new Uint8Array(frame));
     }
+}
+
+/**
+ * How long {@link waitUntilOpen} gives a data channel to finish negotiating
+ * before it gives up. A renegotiation that never completes (the media server
+ * never answers, the connection fails) fires no event on the channel at all,
+ * so without this the wait - and the {@link StreamApi.sendData} call behind it
+ * - would hang forever.
+ * @internal
+ */
+const DATA_CHANNEL_OPEN_TIMEOUT_MS = 15_000;
+
+/**
+ * Resolves once `dataChannel` is open; rejects if it closes, errors, or stays
+ * in `connecting` for {@link DATA_CHANNEL_OPEN_TIMEOUT_MS}. A channel created
+ * by {@link StreamApi.updateStream} is still negotiating when the update
+ * returns, and `RTCDataChannel.send` throws on a connecting channel.
+ * @internal
+ */
+function waitUntilOpen(dataChannel: RTCDataChannel, streamTrackId: string): Promise<void> {
+    return new Promise<void>((resolve, reject) => {
+        let timer: ReturnType<typeof setTimeout>;
+        const settle = (error?: Error) => {
+            clearTimeout(timer);
+            dataChannel.removeEventListener("open", onOpen);
+            dataChannel.removeEventListener("close", onClose);
+            dataChannel.removeEventListener("error", onError);
+            if (error) reject(error);
+            else resolve();
+        };
+        const failed = (reason: string) =>
+            new Error(`DataChannel for streamTrackId ${streamTrackId} ${reason}`);
+        const onOpen = () => settle();
+        const onClose = () => settle(failed("closed before it opened"));
+        const onError = (event: Event) => {
+            const cause = (event as RTCErrorEvent).error;
+            settle(failed(`failed before it opened: ${cause?.message ?? event.type}`));
+        };
+        timer = setTimeout(
+            () => settle(failed(`did not open within ${DATA_CHANNEL_OPEN_TIMEOUT_MS} ms`)),
+            DATA_CHANNEL_OPEN_TIMEOUT_MS,
+        );
+        dataChannel.addEventListener("open", onOpen);
+        dataChannel.addEventListener("close", onClose);
+        dataChannel.addEventListener("error", onError);
+    });
+}
+
+/**
+ * Closes the data channel of `track`, if it has one, and forgets it - so a
+ * track that is no longer part of the stream cannot be sent on.
+ * @internal
+ */
+function closeDataChannel(track: StreamTrack): void {
+    track.dataChannelMeta.dataChannel?.close();
+    track.dataChannelMeta.dataChannel = undefined;
 }

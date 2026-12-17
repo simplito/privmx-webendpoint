@@ -65,6 +65,11 @@ jobs:
       - name: Install CMake and build tools
         run: sudo apt-get update && sudo apt-get install -y cmake build-essential
 
+      # The manifest may name a branch: key the cache on the commit it resolves to, so a moved branch rebuilds.
+      - name: Resolve privmx-endpoint revision
+        id: endpoint
+        run: echo "sha=$(scripts/endpoint_ref | cut -d' ' -f2)" >> "$GITHUB_OUTPUT"
+
       - name: Cache C++ / WASM build
         id: cppcache
         uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
@@ -75,7 +80,7 @@ jobs:
             webendpoint-cpp/build-emscripten
             drivers/*/build-emscripten
             async-engine/build-emscripten
-          key: cpp-${{ runner.os }}-${{ hashFiles('build-manifest.sh', 'scripts/**', 'patches/**', 'webendpoint-cpp/**', 'drivers/**', 'async-engine/**') }}
+          key: cpp-${{ runner.os }}-${{ steps.endpoint.outputs.sha }}-${{ hashFiles('build-manifest.sh', 'scripts/**', 'patches/**', 'webendpoint-cpp/**', 'drivers/**', 'async-engine/**') }}
           restore-keys: |
             cpp-${{ runner.os }}-
 
@@ -136,8 +141,9 @@ jobs:
         if: ${{ inputs.run_e2e }}
         run: |
           cd tests
-          docker compose up -d
-          sleep 15
+          docker compose up -d --wait --wait-timeout 120
+          # Janus has no healthcheck (no curl in its image) and generates certs first: wait for its HTTP API.
+          curl -sf --retry 60 --retry-connrefused --retry-all-errors --retry-delay 2 http://localhost:8088/janus/info > /dev/null
 
       - name: Run e2e tests
         if: ${{ inputs.run_e2e }}

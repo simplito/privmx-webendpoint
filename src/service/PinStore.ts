@@ -29,7 +29,8 @@ export interface PinStore {
     save(key: string, blob: Uint8Array, expected: Uint8Array): Promise<boolean>;
 }
 
-const sameBytes = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((v, i) => v === b[i]);
+const sameBytes = (a: Uint8Array, b: Uint8Array) =>
+    a.length === b.length && a.every((v, i) => v === b[i]);
 
 /**
  * A {@link PinStore} in the browser's IndexedDB. One readwrite transaction does
@@ -43,14 +44,31 @@ const sameBytes = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.e
 export class IndexedDbPinStore implements PinStore {
     private db?: Promise<IDBDatabase>;
 
-    /** @param {string} dbName name of the IndexedDB database (one object store, `pins`) */
-    constructor(private readonly dbName = "privmx-pins") {}
+    /**
+     * @param {string} dbName name of the IndexedDB database (object store `pins`)
+     * @param {Promise<IDBDatabase>} [db] an open database to use instead, as {@link IndexedDbDeviceStore} passes
+     */
+    constructor(
+        private readonly dbName = "privmx-pins",
+        db?: Promise<IDBDatabase>,
+    ) {
+        this.db = db;
+    }
 
     private open(): Promise<IDBDatabase> {
+        // No version: a database an IndexedDbDeviceStore upgraded (to add `chunks`) opens as it is.
         return (this.db ??= new Promise((resolve, reject) => {
-            const request = indexedDB.open(this.dbName, 1);
+            const request = indexedDB.open(this.dbName);
             request.onupgradeneeded = () => request.result.createObjectStore("pins");
-            request.onsuccess = () => resolve(request.result);
+            request.onsuccess = () => {
+                const db = request.result;
+                // Lets another tab upgrade the database (an IndexedDbDeviceStore adding a store); the next call reopens.
+                db.onversionchange = () => {
+                    db.close();
+                    this.db = undefined;
+                };
+                resolve(db);
+            };
             request.onerror = () => reject(request.error);
         }));
     }

@@ -29,6 +29,7 @@ import {
     GroupSummary,
     GroupMemberToAdd,
     DecryptedEnvelope,
+    EnvelopeAuthor,
     DecryptedOutsiderEnvelope,
     DecryptedAnonymousEnvelope,
     DecryptedSharedEnvelope,
@@ -49,6 +50,8 @@ import {
     SequenceMarkInfo,
     SpaceRecipient,
     SpaceRecipientRef,
+    SpaceRoleChange,
+    SpaceRules,
     SpaceState,
     SpaceOrigin,
     DecryptedSpaceEnvelope,
@@ -65,6 +68,7 @@ import type {
     NativeSpaceState,
     NativeSpaceLogEntry,
     NativeDecryptedEnvelope,
+    NativeEnvelopeAuthor,
     NativeDecryptOptions,
     NativeDecryptResult,
     NativeEncryptOptions,
@@ -118,14 +122,20 @@ function toNativeEncryptOptions(options?: EncryptOptions): NativeEncryptOptions 
     };
 }
 
+// The core reports a removed author with an empty role. Any other role it does not call "manager" is a member's,
+// never shown as a manager's.
+function fromNativeAuthor(native: NativeEnvelopeAuthor): EnvelopeAuthor {
+    return {
+        userId: native.userId,
+        pubKey: native.pubKey,
+        role: native.role === "" ? null : native.role === "manager" ? "manager" : "user",
+    };
+}
+
 function fromNativeEnvelope(native: NativeDecryptedEnvelope): DecryptedEnvelope {
     return {
         data: native.data,
-        author: {
-            userId: native.author.userId,
-            pubKey: native.author.pubKey,
-            role: native.author.role === "manager" ? "manager" : "user",
-        },
+        author: fromNativeAuthor(native.author),
         epoch: native.keyVersion,
         encryptedAt: native.encryptedAt,
         sharedWith: native.sharedWith,
@@ -134,10 +144,27 @@ function fromNativeEnvelope(native: NativeDecryptedEnvelope): DecryptedEnvelope 
 
 const asRole = (role: string): "user" | "manager" => (role === "manager" ? "manager" : "user");
 
+type Named = { group?: string; userId?: string; user?: UserWithPubKey };
+
+// A Space recipient, reference or role change names a Group or a user: exactly one, by a defined value.
+function assertGroupOrUser(x: Named): void {
+    if ((x.group !== undefined) === (x.userId !== undefined || x.user !== undefined)) {
+        throw new TypeError("name a recipient by `group` or by its user, not both or neither");
+    }
+}
+
+function toNativeRef(ref: SpaceRecipientRef): { groupId?: string; userId?: string } {
+    const x = ref as Named;
+    assertGroupOrUser(x);
+    return x.group !== undefined ? { groupId: x.group } : { userId: x.userId };
+}
+
 function toNativeSpaceRecipient(recipient: SpaceRecipient): NativeSpaceRecipient {
-    return "group" in recipient
-        ? { groupId: recipient.group, role: recipient.role }
-        : { user: recipient.user, role: recipient.role };
+    const x = recipient as Named;
+    assertGroupOrUser(x);
+    return x.group !== undefined
+        ? { groupId: x.group, role: recipient.role }
+        : { user: x.user, role: recipient.role };
 }
 
 function fromNativeSpaceState(native: NativeSpaceState): SpaceState {
@@ -157,6 +184,7 @@ function fromNativeSpaceState(native: NativeSpaceState): SpaceState {
         privateMeta: native.privateMeta,
         publicMetaVersion: native.publicMetaVersion,
         privateMetaVersion: native.privateMetaVersion,
+        rules: native.rules,
     };
 }
 
@@ -165,7 +193,6 @@ function fromNativeSpaceLogEntry(native: NativeSpaceLogEntry): SpaceLogEntry {
         ...native,
         refreshedGroups: native.refreshedGroups.map((g) => ({
             groupId: g.groupId,
-            role: asRole(g.role),
             epoch: g.keyVersion,
         })),
     };
@@ -335,6 +362,25 @@ function fromNativeDetails(native: NativeDecryptResult["details"]): GroupErrorDe
  * lifecycle events (created / updated / deleted) come from
  * {@link buildSubscriptionQuery} the same way.
  *
+ * ## Trust model
+ *
+ * Who is a member of a Group or a Space, its keys and their history are
+ * signed by the members and verified by this client, and so is the creator
+ * (the signer of the first statement). Roles (`user` or `manager`) and rules
+ * ({@link GroupRules}, {@link SpaceRules}) grant no key: the Bridge keeps and
+ * enforces them, and this client takes them on its word, as Signal and Matrix
+ * do for admin rights. {@link setGroupRoles}, {@link updateGroupRules},
+ * {@link setSpaceRoles} and {@link updateSpaceRules} are plain requests that
+ * send no statement of their own, safe to retry. A narrowing or demotion may
+ * carry a metadata plane forward under the caller's name (retried on the next
+ * call if it fails).
+ *
+ * So a member colluding with the Bridge can add, remove or reseat members and
+ * edit metadata whatever the rules say; each such change is still signed by
+ * that member and in the log ({@link getGroupLog}, {@link getSpaceLog}). The
+ * Bridge alone can never add anyone or read what the keys protect, and
+ * confidentiality is unchanged: a member could leak the data anyway.
+ *
  * ## Cost, in one line
  *
  * Adding members is a single delta over their shared key-tree paths, and
@@ -375,9 +421,8 @@ export class GroupApi extends BaseApi {
      *   never place secrets here
      * @param {Uint8Array} privateMeta metadata encrypted client-side; only Group
      *   members can decrypt it
-     * @param {GroupRulesUpdate} [rules] who may do what in the Group, signed
-     *   into its state with the creator; a rule left out takes its default
-     *   (`"managers"`). The creator must hold
+     * @param {GroupRulesUpdate} [rules] who may do what in the Group; a rule
+     *   left out takes its default (`"managers"`). The creator must hold
      *   `editPublicMeta` and `editPrivateMeta` under them, or it could not
      *   write the Group's metadata.
      * @param {object} [options] `idSeed` derives the Group's ID from a seed;
@@ -567,14 +612,14 @@ export class GroupApi extends BaseApi {
      * `Group.keyVersion` are the `groupPubKey` / `groupEpoch` of a
      * `GroupGrantWithKey`.
      *
-     * Check `statusCode` before you use the result. When the Group's history
-     * does not verify, this does not throw: it returns `statusCode !== 0`, an
+     * Check `error` before you use the result. When the Group's history
+     * does not verify, this does not throw: it returns a set `error`, an
      * empty `groupPubKey` and empty metadata, and a roster and rules that are
      * only PrivMX Bridge's word. `GroupClient` (`connection.createGroupClient()`) checks
      * this for you and throws.
      *
      * @param {string} groupId ID of the Group to fetch
-     * @returns {Group} the Group; verified only when `statusCode` is 0
+     * @returns {Group} the Group; verified only when `error` is `null`
      * @throws {NativeError} when the Group does not exist or the user is not a
      *   member of it
      */
@@ -598,7 +643,7 @@ export class GroupApi extends BaseApi {
      * @returns {GroupGrantWithKey} the grant to pass in a container's `groups`
      *   list
      * @throws {NativeError} when the Group does not exist, the user cannot
-     *   read it, or it did not verify (`code` is its `statusCode`)
+     *   read it, or it did not verify (it carries the Group's own `error`)
      * @example
      * const grant = await groups.grantFor(groupId);
      * const threadId = await threads.createThread(
@@ -607,14 +652,14 @@ export class GroupApi extends BaseApi {
      */
     async grantFor(groupId: string, role: "user" | "manager" = "user"): Promise<GroupGrantWithKey> {
         const group = await this.getGroup(groupId);
-        if (group.statusCode !== 0) {
+        if (group.error) {
             const message = "the Group did not verify: no grant is built from an unverified key";
             throw new NativeError({
-                code: group.statusCode,
-                name: "GroupNotVerified",
-                scope: "Group",
+                code: group.error.code,
+                name: group.error.name,
+                scope: group.error.scope,
                 description: message,
-                full: message,
+                full: `${message} (${group.error.what})`,
             });
         }
         return groupGrant(group, role);
@@ -689,12 +734,16 @@ export class GroupApi extends BaseApi {
      * next to the envelope, or {@link ANY_AUTHOR} if you show the author from
      * the result and from nowhere else.
      *
+     * An author removed since is still returned, with `author.role` `null`:
+     * removing a member does not delete what they wrote. Show it as a former
+     * member's.
+     *
      * A removed member keeps the keys of the epochs they were in. For content
      * that arrived as new, set `currentEpochOnly`, and have your server refuse
      * envelopes that are not from the current epoch ({@link peekEnvelope}).
      *
      * @throws {NativeError} `GroupErrorCode.ENVELOPE_WRONG_LOCATION`, `ENVELOPE_WRONG_GROUP`,
-     *   `ENVELOPE_WRONG_AUTHOR`, `ENVELOPE_UNVERIFIED_AUTHOR`, `ENVELOPE_AUTHOR_NOT_MEMBER`,
+     *   `ENVELOPE_WRONG_AUTHOR`, `ENVELOPE_UNVERIFIED_AUTHOR`,
      *   `ENVELOPE_STALE_EPOCH`, `ENVELOPE_WRONG_KIND`
      */
     async decrypt(
@@ -735,11 +784,11 @@ export class GroupApi extends BaseApi {
             })),
         ]);
         return results.map((result) =>
-            result.statusCode === 0
+            result.error === null
                 ? { ok: true as const, ...fromNativeEnvelope(result.envelope) }
                 : {
                       ok: false as const,
-                      code: result.statusCode,
+                      code: result.error.code,
                       details: fromNativeDetails(result.details),
                   },
         );
@@ -921,9 +970,9 @@ export class GroupApi extends BaseApi {
     async getGroups(groupIds: string[]): Promise<GroupOutcome[]> {
         const results = await this.native.getGroups(this.servicePtr, [groupIds]);
         return results.map((result) =>
-            result.statusCode === 0
+            result.error === null
                 ? { ok: true as const, group: result.group }
-                : { ok: false as const, code: result.statusCode },
+                : { ok: false as const, code: result.error.code },
         );
     }
 
@@ -989,12 +1038,18 @@ export class GroupApi extends BaseApi {
     }
 
     /**
-     * Changes the role of members already in the Group. No key moves: a role
-     * decides what the Bridge and the other members accept from somebody, not
-     * what they can read.
+     * Changes the role of members already in the Group; no key moves.
      *
      * Allowed by the `changeRoles` rule. Refused when it would leave a Group
-     * that has managers with none.
+     * that has managers with none. Naming members for the roles they already
+     * have succeeds and changes nothing.
+     *
+     * A demotion refuses a metadata plane written by an author who loses that
+     * plane's rule with it: carried forward under the caller's name as for
+     * {@link updateGroupRules}. A manager that wrote the Group's metadata cannot
+     * take its own role away, even with another manager in the Group: that
+     * throws `GroupErrorCode.GROUP_CHANGE_NEEDS_ANOTHER_MANAGER` before anything
+     * is sent, and another manager has to make the change.
      *
      * @param {string} groupId ID of the Group
      * @param {GroupRoleChange[]} changes the members and the role each takes
@@ -1004,17 +1059,19 @@ export class GroupApi extends BaseApi {
     }
 
     /**
-     * Changes the Group's rules ({@link GroupRules}), as a signed commit by a
-     * member the current rules allow `changeRules`. No key, epoch, roster or
-     * metadata version moves.
+     * Changes the Group's rules ({@link GroupRules}) it names; the others stay
+     * as they are. Allowed by the `changeRules` rule; refused for non-members
+     * and for an update that names no rule or a key that is no rule
+     * (`InvalidParams`). No key, epoch, roster or metadata version moves.
      *
      * Narrowing `editPublicMeta` or `editPrivateMeta` refuses a plane whose
      * author loses the rule: this call carries it forward under the caller's
-     * name, and is refused before signing when the caller would lose that rule
-     * itself while such a plane exists.
+     * name, and throws `GroupErrorCode.GROUP_CHANGE_NEEDS_ANOTHER_MANAGER`
+     * before sending when the caller would lose that rule itself while such a
+     * plane exists: a member that keeps the rule has to make the change.
      *
      * @param {string} groupId ID of the Group
-     * @param {GroupRulesUpdate} rules the rules to change; one left out stays
+     * @param {GroupRulesUpdate} rules the rules to change, at least one
      */
     async updateGroupRules(groupId: string, rules: GroupRulesUpdate): Promise<void> {
         return this.native.updateGroupRules(this.servicePtr, [groupId, rules]);
@@ -1022,8 +1079,12 @@ export class GroupApi extends BaseApi {
 
     /**
      * The Group's history: every signed statement since its creation, verified
-     * from the first to the one the Group is at now. Reads the whole chain on
+     * from the first to the one the Group is at now. Role and rules changes are
+     * not statements, so they are not in it. Reads the whole chain on
      * every call, so its cost grows with the Group's age, not with `limit`.
+     *
+     * Role and rule changes are not statements — the Bridge keeps them — so
+     * they are not in the log.
      *
      * @param {string} groupId ID of the Group
      * @param {PagingQuery} pagingQuery `skip`, `limit` and `sortOrder`
@@ -1245,12 +1306,7 @@ export class GroupApi extends BaseApi {
             complete: info.complete,
             sharedWith: info.sharedWith,
         };
-        if (info.author) {
-            result.author = {
-                ...info.author,
-                role: info.author.role === "manager" ? "manager" : "user",
-            };
-        }
+        if (info.author) result.author = fromNativeAuthor(info.author);
         if (info.sender) result.sender = info.sender;
         if (info.via) {
             result.via = info.via;
@@ -1325,7 +1381,8 @@ export class GroupApi extends BaseApi {
 
     /**
      * Opens a sequence for reading; the header is checked as {@link decrypt}
-     * checks an envelope.
+     * checks an envelope. Its author, from {@link getSequenceAuthor}, may no
+     * longer be a member, as with {@link decrypt}.
      *
      * @param {Uint8Array} [resumeFrom] a checkpoint of this sequence to start after
      */
@@ -1352,6 +1409,16 @@ export class GroupApi extends BaseApi {
      */
     async readSequenceItem(sequence: number, item: Uint8Array): Promise<SequenceItem> {
         return this.native.readSequenceItem(this.servicePtr, [sequence, item]);
+    }
+
+    /**
+     * Who wrote the sequence opened with {@link openSequence}. `role` is read
+     * at open and again at each mark {@link verifySequenceMark} accepts; it is
+     * `null` when they are no longer a member: they keep the sequence key, so
+     * check it before trusting what they append.
+     */
+    async getSequenceAuthor(sequence: number): Promise<EnvelopeAuthor> {
+        return fromNativeAuthor(await this.native.getSequenceAuthor(this.servicePtr, [sequence]));
     }
 
     /**
@@ -1406,7 +1473,7 @@ export class GroupApi extends BaseApi {
      *         id: groupId,
      *         callbacks: [
      *             (e) => {
-     *                 if (e.data.statusCode !== 0) return;   // could not be opened
+     *                 if (e.data.error) return;             // could not be opened
      *                 const { typing } = JSON.parse(dec(e.data.payload));
      *                 showTyping(e.data.authorPubKey, typing); // verified sender
      *             },
@@ -1543,6 +1610,7 @@ export class GroupApi extends BaseApi {
      *   among them as a manager, themselves or through a Group
      * @param {Uint8Array} [idSeed] when set, the Space's ID is `deriveSpaceId(contextId, idSeed)` instead of
      *   random. The ID of a deleted Space is never free again: creating it fails with `DUPLICATE_RESOURCE_ID`
+     * @param {Partial<SpaceRules>} [rules] the Space's rules; a rule left out takes its default
      * @returns {string} the Space's ID
      */
     async createSpace(
@@ -1551,6 +1619,7 @@ export class GroupApi extends BaseApi {
         publicMeta: Uint8Array,
         privateMeta: Uint8Array,
         idSeed?: Uint8Array,
+        rules?: Partial<SpaceRules>,
     ): Promise<string> {
         return this.native.createSpace(this.servicePtr, [
             contextId,
@@ -1558,6 +1627,7 @@ export class GroupApi extends BaseApi {
             publicMeta,
             privateMeta,
             idSeed,
+            rules,
         ]);
     }
 
@@ -1614,6 +1684,10 @@ export class GroupApi extends BaseApi {
      * after a lost answer looks the same). It throws `InvalidParams` for an
      * empty list, a recipient named twice, a mix of recipients already there
      * and not, or one that is there with another role or key.
+     *
+     * Allowed by the Space's `addGroupRecipients` rule for Groups and
+     * `addUserRecipients` for users (both for an addition of both kinds), and
+     * `changeRoles` too for a manager.
      */
     async addSpaceRecipients(spaceId: string, recipients: SpaceRecipient[]): Promise<void> {
         return this.native.addSpaceRecipients(this.servicePtr, [
@@ -1624,7 +1698,8 @@ export class GroupApi extends BaseApi {
 
     /**
      * Makes a new key the removed do not get, and returns its version (the
-     * current one when nothing was removed).
+     * current one when nothing was removed). Allowed by the `removeRecipients`
+     * rule, and `changeRoles` too for a manager.
      *
      * Checked against the Space's verified history before anything is sent.
      * When every recipient named is already out of the Space, the call
@@ -1637,13 +1712,14 @@ export class GroupApi extends BaseApi {
     async removeSpaceRecipients(spaceId: string, recipients: SpaceRecipientRef[]): Promise<number> {
         return this.native.removeSpaceRecipients(this.servicePtr, [
             spaceId,
-            recipients.map((r) => ("group" in r ? { groupId: r.group } : { userId: r.userId })),
+            recipients.map(toNativeRef),
         ]);
     }
 
     /**
      * Makes a new key, wrapped for every recipient's current key, with its
-     * rungs to the earlier keys, and returns its version.
+     * rungs to the earlier keys, and returns its version. Allowed by the
+     * `rotateKey` rule.
      *
      * The key ladder: only the current key is wrapped for the recipients, and
      * each version seals the earlier ones it skips to, so whoever holds the
@@ -1663,9 +1739,39 @@ export class GroupApi extends BaseApi {
     }
 
     /**
+     * Changes the roles of recipients already in the Space; no new key.
+     * Allowed by the `changeRoles` rule; a Space keeps a manager. Naming
+     * recipients for the roles they already have succeeds and changes nothing.
+     *
+     * @param {string} spaceId the Space
+     * @param {SpaceRoleChange[]} changes each recipient at most once, by `group` or `userId`, with its new role
+     * @returns {Promise<void>} resolves once the Bridge has taken the change
+     */
+    async setSpaceRoles(spaceId: string, changes: SpaceRoleChange[]): Promise<void> {
+        return this.native.setSpaceRoles(this.servicePtr, [
+            spaceId,
+            changes.map((c) => ({ ...toNativeRef(c), role: c.role })),
+        ]);
+    }
+
+    /**
+     * Changes the Space's rules it names; rules not named stay as they are, and
+     * at least one must be named (`InvalidParams` otherwise, and for a key that
+     * is no rule or a value a rule does not take). No new key. Allowed by the
+     * `changeRules` rule.
+     *
+     * @param {string} spaceId the Space
+     * @param {Partial<SpaceRules>} rules the rules to change
+     * @returns {Promise<void>} resolves once the Bridge has taken the change
+     */
+    async updateSpaceRules(spaceId: string, rules: Partial<SpaceRules>): Promise<void> {
+        return this.native.updateSpaceRules(this.servicePtr, [spaceId, rules]);
+    }
+
+    /**
      * Public metadata is the Bridge's word: it is neither encrypted nor
      * signed, so a reader cannot tell who wrote it.
-     * Only managers of the Space change it.
+     * Allowed by the `editPublicMeta` rule.
      *
      * A compare-and-swap on `version`: when the Space moved, it fails with
      * `GroupErrorCode.SPACE_VERSION_MISMATCH`; read the Space again and retry.
@@ -1680,7 +1786,7 @@ export class GroupApi extends BaseApi {
     }
 
     /**
-     * Only managers of the Space change it (PrivMX Bridge refuses anyone
+     * Allowed by the `editPrivateMeta` rule (PrivMX Bridge refuses anyone
      * else); it is sealed under the Space's key and signed by its writer.
      *
      * A compare-and-swap on `version`: when the Space moved, it fails with
@@ -1761,11 +1867,11 @@ export class GroupApi extends BaseApi {
             })),
         ]);
         return results.map((result) =>
-            result.statusCode === 0
+            result.error === null
                 ? { ok: true as const, ...fromNativeSpaceEnvelope(result.envelope) }
                 : {
                       ok: false as const,
-                      code: result.statusCode,
+                      code: result.error.code,
                       details: fromNativeDetails(result.details),
                   },
         );

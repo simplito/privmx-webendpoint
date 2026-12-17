@@ -68,6 +68,42 @@ describe("KeyStore", () => {
         });
     });
 
+    describe("one store per stream room", () => {
+        it("keeps two stores' key sets apart, even for the same wire key id", async () => {
+            const roomA = new KeyStore();
+            const roomB = new KeyStore();
+
+            await roomA.setKeys([key("shared-id", 0x01, 0)]);
+            await roomB.setKeys([key("shared-id", 0x02, 0)]);
+
+            // Same external id, different session prefixes -> different registry
+            // entries, so room B's set does not overwrite room A's key material.
+            expect(roomA.getEncryptionKeyId()).not.toBe(roomB.getEncryptionKeyId());
+            expect(roomA.hasKey("shared-id")).toBe(true);
+            expect(roomB.hasKey("shared-id")).toBe(true);
+        });
+
+        it("dispose empties the store and leaves the other room's keys usable", async () => {
+            const roomA = new KeyStore();
+            const roomB = new KeyStore();
+            await roomA.setKeys([key("ka", 0x01, 0)]);
+            await roomB.setKeys([key("kb", 0x02, 0)]);
+
+            roomB.dispose();
+
+            expect(roomB.hasKey("kb")).toBe(false);
+            expect(() => roomB.getEncryptionKeyId()).toThrow(/No encryption key/);
+            expect(roomB.resolveInternalKeyIdsByEpoch(0x00)).toEqual([]);
+
+            // Leaving one room must not disturb the rooms still joined.
+            expect(roomA.hasKey("ka")).toBe(true);
+            expect(roomA.getEncryptionExternalKeyId()).toBe("ka");
+
+            roomB.dispose(); // idempotent
+            expect(roomB.hasKey("kb")).toBe(false);
+        });
+    });
+
     it("throws for accessors when no encryption key is set", async () => {
         const ks = new KeyStore();
         await ks.setKeys([key("only-remote", 0x01, 1)]); // no type-0 key

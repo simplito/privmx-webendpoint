@@ -530,8 +530,10 @@ export class Connection extends BaseApi {
 
     /**
      * Gives the connection a place to keep, between sessions, what this device
-     * has already verified about Groups and Spaces - see {@link PinStore}.
-     * Without it a reload forgets, and a Bridge may serve an older history.
+     * has already verified about Groups and Spaces, and the keys key continuity
+     * accepted - see {@link PinStore}. Without it a reload forgets, and a Bridge
+     * may serve an older history or swap a key. With a `deviceStore` in
+     * {@link EndpointFactory.setup} every connection gets one without this call.
      *
      * Call it right after connecting, before `getGroupApi()`, `createGroupClient()` or any
      * other API of this connection: each reads the store when it is created.
@@ -539,6 +541,8 @@ export class Connection extends BaseApi {
      * @param {PinStore} store e.g. `new IndexedDbPinStore()`
      * @returns {Promise<void>} resolves when the store is registered with the WASM core
      * @throws {Error} when this connection already has a GroupApi, which would not see the store
+     * @throws {NativeError} `LOCAL_STATE_INTEGRITY` when key continuity is on and the store's key pins
+     *   fail their integrity check; the store is not taken
      */
     async setPinStore(store: PinStore): Promise<void> {
         if (this.hasApi("groups")) {
@@ -576,11 +580,15 @@ export class Connection extends BaseApi {
      * {@link UserVerifierInterface} instead, which also covers the first key.
      *
      * Not the default, and not free of consequences. What it knows lives in
-     * this connection's memory, so every new connection trusts first use again
-     * and has to be told again of every change it must accept. And a user whose
+     * this connection's memory, and in its {@link PinStore} when it has one:
+     * without a store every new connection trusts first use again and has to
+     * be told again of every change it must accept. And a user whose
      * key changed is refused wherever both keys appear: in a Group's history
      * after a leaf renewal, or on an item one user wrote and another edited.
      * Call it right after connecting, before creating any module API.
+     *
+     * @throws {NativeError} `LOCAL_STATE_INTEGRITY` when the pin store's key pins fail their integrity
+     *   check; the connection is left as it was
      */
     useKeyContinuity(): Promise<void> {
         return this.native.useKeyContinuity(this.servicePtr, []);
@@ -593,7 +601,15 @@ export class Connection extends BaseApi {
      *
      * After this call `newPubKey` is the user's key; `previousPubKey` stays
      * good for what is dated before this call, and for nothing dated later.
-     * The knowledge lives in this connection's memory only.
+     * The knowledge lives in this connection's memory, and in its
+     * {@link PinStore} when it has one.
+     *
+     * The change is checked, not taken on the application's word: `newPubKey`
+     * must be the key the Bridge lists for `userId` in that Context now (the
+     * call asks the Bridge), `previousPubKey` the key this connection knows the
+     * user by, and neither key may be pinned to another user of that Context.
+     * Pass a pair the application checked itself: the pair a failed decryption
+     * reports names the author the envelope claims, which is the writer's word.
      *
      * A GroupApi envelope is checked as of now, not as of the date it claims
      * (that date is the signer's word, and a stolen retired key could backdate
@@ -601,8 +617,10 @@ export class Connection extends BaseApi {
      * retired it, as it is after {@link renewIdentity}. Re-encrypt what must
      * stay readable before the change.
      *
-     * Rejects when `previousPubKey` is not the key this connection knows the
-     * user by, or when key continuity is not on: the application's own
+     * Rejects with `InvalidParams` when `newPubKey` is not the key the Bridge
+     * lists for `userId` there, when `previousPubKey` is not the key this
+     * connection knows the user by, when either key is pinned to another user
+     * of that Context, or when key continuity is not on: the application's own
      * verifier decides then, and is the thing to update.
      *
      * @param {string} contextId ID of the Context the user belongs to

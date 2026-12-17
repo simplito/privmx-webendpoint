@@ -161,19 +161,22 @@ export class WebRtcClient {
 
     /**
      * Adds and removes tracks on the existing publisher peer connection for
-     * `streamRoomId`. E2EE sender transforms are installed on newly added tracks.
+     * `streamRoomId`. E2EE sender transforms are installed on newly added tracks,
+     * and a data channel is created for each entry in `dataTracks`.
      */
     async updatePeerConnectionWithLocalStream(
         streamRoomId: StreamRoomId,
-        localStream: MediaStream,
+        localStream: MediaStream | undefined,
         tracksToAdd: MediaStreamTrack[],
         tracksToRemove: MediaStreamTrack[],
+        dataTracks?: StreamTrack[],
     ): Promise<RTCPeerConnection> {
         return this.publisher.updateLocalStream(
             streamRoomId,
             localStream,
             tracksToAdd,
             tracksToRemove,
+            dataTracks,
         );
     }
 
@@ -181,7 +184,7 @@ export class WebRtcClient {
      * Stops audio level metering for all tracks in `stream` and closes the
      * publisher peer connection for `streamRoomId`.
      */
-    removeSenderPeerConnectionOnUnpublish(streamRoomId: StreamRoomId, stream: MediaStream): void {
+    removeSenderPeerConnectionOnUnpublish(streamRoomId: StreamRoomId, stream?: MediaStream): void {
         this.publisher.stopAndClose(streamRoomId, stream);
     }
 

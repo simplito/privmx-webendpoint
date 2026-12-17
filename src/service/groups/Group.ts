@@ -14,7 +14,6 @@ import type { LocationOrNone } from "../groupPaths.js";
 import type { GroupApi, DecryptOptions } from "../GroupApi.js";
 import {
     createGroupCustomEventSubscription,
-    createGroupSubscription,
     type GenericEvent,
 } from "../../events/subscriptions.js";
 import {
@@ -35,13 +34,14 @@ import {
     type GroupMemberToAdd,
     type GroupRoleChange,
     type GroupRules,
+    type ServedRules,
     type GroupRulesUpdate,
     type PagingList,
     type PagingQuery,
     type GroupCustomEventData,
 } from "../../Types.js";
 import type { GroupChange, GroupSignal, Subject, Place, ClientRecipient } from "./types.js";
-import { verified, join, resumedAt, closeOnError, Core } from "./internal.js";
+import { verified, join, resumedAt, closeOnError, Core, onChangeOrDelete } from "./internal.js";
 import { SequenceEncryptor } from "./SequenceEncryptor.js";
 import { SequenceDecryptor } from "./SequenceDecryptor.js";
 
@@ -71,13 +71,13 @@ export class Group<P = Place> {
     }
 
     /**
-     * The Group's verified state: roster, rules, epoch (`keyVersion`) and metadata.
+     * The Group's state: roster, keys, epoch (`keyVersion`), metadata and rules.
      * @throws {GroupClientError} when the Group did not verify
      */
     async state(): Promise<GroupState> {
         return verified(await this.core.api.getGroup(this.groupId));
     }
-    /** The signed history of the Group, verified from its creation: who added, removed or promoted whom, and when. */
+    /** The signed history of the Group, verified from its creation: who added or removed whom, and key changes. */
     log(query: PagingQuery): Promise<PagingList<GroupLogEntry>> {
         return this.core.api.getGroupLog(this.groupId, query);
     }
@@ -100,7 +100,7 @@ export class Group<P = Place> {
             await this.core.alsoFor(opts.alsoFor),
         );
     }
-    /** Reads a member's envelope written at `place`. `opts.expectedAuthor` is required (or `ANY_AUTHOR`); another author fails with `ENVELOPE_WRONG_AUTHOR`, and a signing key the user verifier refuses with `ENVELOPE_UNVERIFIED_AUTHOR`. */
+    /** Reads a member's envelope written at `place`. `opts.expectedAuthor` is required (or `ANY_AUTHOR`); another author fails with `ENVELOPE_WRONG_AUTHOR`, and a signing key the user verifier refuses with `ENVELOPE_UNVERIFIED_AUTHOR`. An author removed since is returned with `author.role` `null`. */
     async decrypt(
         place: P,
         envelope: Uint8Array,
@@ -146,7 +146,7 @@ export class Group<P = Place> {
                 .then((options) => api.beginFileEncryption(this.groupId, location, options)),
         );
     }
-    /** Reads a member's file written at `place`, as a stream. `opts.from` / `opts.length` read part of it. */
+    /** Reads a member's file written at `place`, as a stream. `opts.from` / `opts.length` read part of it. An author removed since has `author.role` `null` in the `info` it resolves. */
     async openFile(
         place: P,
         envelope: Uint8Array,
@@ -185,7 +185,7 @@ export class Group<P = Place> {
             await closeOnError(api, handle, () => api.getSequenceHeader(handle)),
         );
     }
-    /** Reads a sequence written at `place`, as a stream of events. Apply only what a `verified` event covers; see {@link SequenceDecryptor}. */
+    /** Reads a sequence written at `place`, as a stream of events. Apply only what a `verified` event covers; see {@link SequenceDecryptor}. `author` on the reader says who wrote it; its `role` is `null` once they are no longer a member. */
     async decryptSequence(
         place: P,
         header: Uint8Array,
@@ -199,11 +199,10 @@ export class Group<P = Place> {
             opts,
             opts.resumeFrom,
         );
-        return new SequenceDecryptor(
-            api,
-            handle,
-            await closeOnError(api, handle, () => resumedAt(api, opts.resumeFrom)),
+        const [from, author] = await closeOnError(api, handle, () =>
+            Promise.all([resumedAt(api, opts.resumeFrom), api.getSequenceAuthor(handle)]),
         );
+        return new SequenceDecryptor(api, handle, from, { author });
     }
 
     // ── membership ──
@@ -227,7 +226,7 @@ export class Group<P = Place> {
     replaceMemberKey(userIds: string[]): Promise<number> {
         return this.core.api.replaceGroupMemberKeys(this.groupId, userIds);
     }
-    /** Changes roles; nobody loses access. Needs `changeRoles` (and `addMembers` to promote, `removeMembers` to demote a manager). */
+    /** Changes roles; nobody loses access. Needs `changeRoles`. */
     setRoles(changes: GroupRoleChange[]): Promise<void> {
         return this.core.api.setGroupRoles(this.groupId, changes);
     }
@@ -247,14 +246,15 @@ export class Group<P = Place> {
     updatePrivateMeta(meta: Uint8Array, version: number): Promise<void> {
         return this.core.api.updateGroupPrivateMeta(this.groupId, meta, version);
     }
-    /** @returns {Promise<GroupRules>} the Group's signed rules, as of now */
-    async rules(): Promise<GroupRules> {
+    /** @returns {Promise<ServedRules<GroupRules>>} the Group's rules */
+    async rules(): Promise<ServedRules<GroupRules>> {
         return (await this.state()).rules;
     }
     /**
-     * Changes the rules named; the others stay. Needs `changeRules`.
+     * Changes the rules named; the others stay. At least one, and only rule names (`InvalidParams`
+     * otherwise). Needs `changeRules`.
      * @param {GroupRulesUpdate} rules the rules to change
-     * @returns {Promise<void>} resolves once the signed change has landed
+     * @returns {Promise<void>} resolves once the Bridge has taken the change
      */
     updateRules(rules: GroupRulesUpdate): Promise<void> {
         return this.core.api.updateGroupRules(this.groupId, rules);
@@ -285,33 +285,19 @@ export class Group<P = Place> {
      *
      * @returns a function that ends the subscription
      */
-    async onChange(
-        callback: (event: GenericEvent<GroupChange>) => void,
-    ): Promise<() => Promise<void>> {
-        const events = await this.core.eventManager();
-        const selector = GroupEventSelectorType.GROUP_ID;
-        const ids = await events.subscribe([
-            createGroupSubscription({
-                type: GroupEventType.GROUP_UPDATE,
-                selector,
-                id: this.groupId,
-                callbacks: [callback],
-            }),
-            createGroupSubscription({
-                type: GroupEventType.GROUP_DELETE,
-                selector,
-                id: this.groupId,
-                callbacks: [
-                    (event) =>
-                        callback({ ...event, data: { ...event.data, changeKind: "deleted" } }),
-                ],
-            }),
-        ]);
-        return () => events.unsubscribe(ids);
+    onChange(callback: (event: GenericEvent<GroupChange>) => void): Promise<() => Promise<void>> {
+        return onChangeOrDelete(
+            this.core,
+            GroupEventType.GROUP_UPDATE,
+            GroupEventType.GROUP_DELETE,
+            GroupEventSelectorType.GROUP_ID,
+            this.groupId,
+            callback,
+        );
     }
     /**
      * Calls back for every signal on `channel` whose payload opened and verified. A signal that did not
-     * (`statusCode !== 0`) goes to `opts.onError`, never to `callback`.
+     * (`error` is set) goes to `opts.onError`, never to `callback`.
      *
      * @returns a function that ends the subscription
      */
@@ -325,7 +311,7 @@ export class Group<P = Place> {
         const events = await this.core.eventManager();
         const deliver = (event: GenericEvent<GroupCustomEventData>) => {
             const e = event.data;
-            if (e.statusCode !== 0) return opts.onError?.(event);
+            if (e.error) return opts.onError?.(event);
             callback({
                 channel: e.channelName,
                 data: e.payload,

@@ -2,12 +2,13 @@ import { Connection } from "../Connection.js";
 import { GroupApi } from "../GroupApi.js";
 import { groupGrant } from "../groupGrant.js";
 import type { Group, PagingList, UserInfo } from "../../Types.js";
+import { endpointError } from "./endpointError.js";
 
 const group = {
     groupId: "g1",
     groupPubKey: "PUBKEY",
     keyVersion: 7,
-    statusCode: 0,
+    error: null,
 } as Group;
 
 describe("groupGrant", () => {
@@ -44,7 +45,7 @@ describe("GroupApi.grantFor", () => {
     });
 
     test("refuses a Group that did not verify: no grant from an unverified key", async () => {
-        const unverified = { ...group, statusCode: 0xd0002 };
+        const unverified = { ...group, error: endpointError(0xd0002) };
         const call = GroupApi.prototype.grantFor.call(
             { getGroup: async () => unverified } as never,
             "g1",

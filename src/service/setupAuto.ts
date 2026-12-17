@@ -9,19 +9,19 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-import { EndpointFactory } from "./EndpointFactory.js";
+import { EndpointFactory, type EndpointSetupOptions } from "./EndpointFactory.js";
 
 /**
  * Options for {@link setupAuto}.
  */
-export interface SetupAutoOptions {
-    /**
-     * Number of async-engine worker threads the WASM module spawns (default 4,
-     * minimum 2). Forwarded to {@link EndpointFactory.setup}; raise it for
-     * heavily parallel file transfers.
-     */
-    workerCount?: number;
-}
+/**
+ * The options of {@link EndpointFactory.setup} other than where the assets are:
+ * `setupAuto` finds those itself.
+ */
+export type SetupAutoOptions = Omit<
+    EndpointSetupOptions,
+    "assetsBasePath" | "wasmModuleUrl" | "wasmUrl" | "workerUrl"
+>;
 
 const assetUrl = (file: string) => new URL(`../../assets/${file}`, import.meta.url).href;
 
@@ -59,6 +59,6 @@ export async function setupAuto(options: SetupAutoOptions = {}): Promise<void> {
         wasmModuleUrl: assetUrl("endpoint-wasm-module.js"),
         wasmUrl: assetUrl("endpoint-wasm-module.wasm"),
         workerUrl: assetUrl("privmx-worker.js"),
-        workerCount: options.workerCount,
+        ...options,
     });
 }

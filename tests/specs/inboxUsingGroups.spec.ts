@@ -5,6 +5,10 @@ import type { Endpoint } from "../../src";
 import { setupUsers } from "../test-utils";
 import { installGroupKit } from "../groupKit";
 
+// Own context and main user per test on a running Bridge (fixtures.ts freshContext), so tests can run in parallel.
+test.use({ freshContext: true });
+test.describe.configure({ mode: "parallel" });
+
 declare global {
     interface Window {
         Endpoint: typeof Endpoint;
@@ -74,10 +78,10 @@ test.describe("InboxUsingGroupsTest", () => {
 
                 return {
                     groupId: group1.groupId,
-                    groupStatusCode: group1.statusCode,
+                    groupError: group1.error,
                     groupPubKey: group1.groupPubKey,
                     inboxId,
-                    statusCode: inbox.statusCode,
+                    error: inbox.error,
                     publicMeta: gk.dec(inbox.publicMeta),
                     groups: inbox.groups,
                 };
@@ -85,10 +89,10 @@ test.describe("InboxUsingGroupsTest", () => {
             argsFor(backend, users),
         );
 
-        expect(result.groupStatusCode).toEqual(0);
+        expect(result.groupError).toBeNull();
         expect(result.groupPubKey).not.toEqual("");
         expect(result.inboxId).toBeTruthy();
-        expect(result.statusCode).toEqual(0);
+        expect(result.error).toBeNull();
         expect(result.publicMeta).toEqual("public_meta");
         expect(result.groups).toEqual([{ groupId: result.groupId, role: "user" }]);
     });
@@ -133,14 +137,14 @@ test.describe("InboxUsingGroupsTest", () => {
                 return {
                     group1: group1.groupId,
                     group2: group2.groupId,
-                    statusCode: inbox.statusCode,
+                    error: inbox.error,
                     groups: inbox.groups,
                 };
             },
             argsFor(backend, users),
         );
 
-        expect(result.statusCode).toEqual(0);
+        expect(result.error).toBeNull();
         expect(result.groups).toHaveLength(2);
         expect(result.groups).toEqual(
             expect.arrayContaining([
@@ -168,13 +172,13 @@ test.describe("InboxUsingGroupsTest", () => {
                     gk.enc("no_groups_private"),
                 );
                 const inbox = await inboxApi.getInbox(inboxId);
-                return { inboxId, statusCode: inbox.statusCode, groups: inbox.groups };
+                return { inboxId, error: inbox.error, groups: inbox.groups };
             },
             argsFor(backend, users),
         );
 
         expect(result.inboxId).toBeTruthy();
-        expect(result.statusCode).toEqual(0);
+        expect(result.error).toBeNull();
         expect(result.groups).toEqual([]);
     });
 
@@ -223,7 +227,7 @@ test.describe("InboxUsingGroupsTest", () => {
                 return {
                     groupId: group1.groupId,
                     createdGroups: created.groups,
-                    statusCode: updated.statusCode,
+                    error: updated.error,
                     publicMeta: gk.dec(updated.publicMeta),
                     groups: updated.groups,
                 };
@@ -232,7 +236,7 @@ test.describe("InboxUsingGroupsTest", () => {
         );
 
         expect(result.createdGroups).toEqual([]);
-        expect(result.statusCode).toEqual(0);
+        expect(result.error).toBeNull();
         expect(result.publicMeta).toEqual("after_group");
         expect(result.groups).toEqual([{ groupId: result.groupId, role: "user" }]);
     });
@@ -306,16 +310,16 @@ test.describe("InboxUsingGroupsTest", () => {
                 return {
                     createdGroups: created.groups,
                     before: {
-                        statusCode: beforeRemoval.statusCode,
+                        error: beforeRemoval.error,
                         privateMeta: gk.dec(beforeRemoval.privateMeta),
                     },
                     updated: {
-                        statusCode: updated.statusCode,
+                        error: updated.error,
                         publicMeta: gk.dec(updated.publicMeta),
                         groups: updated.groups,
                     },
                     after: {
-                        statusCode: afterRemoval.statusCode,
+                        error: afterRemoval.error,
                         privateMeta: gk.dec(afterRemoval.privateMeta),
                     },
                 };
@@ -324,12 +328,12 @@ test.describe("InboxUsingGroupsTest", () => {
         );
 
         expect(result.createdGroups).toHaveLength(1);
-        expect(result.before.statusCode).toEqual(0);
+        expect(result.before.error).toBeNull();
         expect(result.before.privateMeta).toEqual("with_group_private");
-        expect(result.updated.statusCode).toEqual(0);
+        expect(result.updated.error).toBeNull();
         expect(result.updated.publicMeta).toEqual("no_group_now");
         expect(result.updated.groups).toEqual([]);
-        expect(result.after.statusCode).not.toEqual(0);
+        expect(result.after.error).not.toBeNull();
         expect(result.after.privateMeta).toEqual("");
     });
 
@@ -430,7 +434,7 @@ test.describe("InboxUsingGroupsTest", () => {
                 return {
                     groupId: group1.groupId,
                     found: listed !== undefined,
-                    statusCode: listed?.statusCode,
+                    error: listed?.error,
                     groups: listed?.groups,
                 };
             },
@@ -438,7 +442,7 @@ test.describe("InboxUsingGroupsTest", () => {
         );
 
         expect(result.found).toBe(true);
-        expect(result.statusCode).toEqual(0);
+        expect(result.error).toBeNull();
         expect(result.groups).toEqual([{ groupId: result.groupId, role: "user" }]);
     });
 
@@ -540,7 +544,7 @@ test.describe("InboxUsingGroupsTest", () => {
 
                 return {
                     listed: list.readItems.length,
-                    statusCode: entry.statusCode,
+                    error: entry.error,
                     data: gk.dec(entry.data),
                 };
             },
@@ -548,7 +552,7 @@ test.describe("InboxUsingGroupsTest", () => {
         );
 
         expect(result.listed).toEqual(1);
-        expect(result.statusCode).toEqual(0);
+        expect(result.error).toBeNull();
         expect(result.data).toEqual("entry_data");
     });
 
@@ -603,7 +607,7 @@ test.describe("InboxUsingGroupsTest", () => {
 
                 return {
                     totalAvailable: list.totalAvailable,
-                    statusCodes: list.readItems.map((e) => e.statusCode),
+                    errors: list.readItems.map((e) => e.error),
                     datas: list.readItems.map((e) => gk.dec(e.data)),
                 };
             },
@@ -611,7 +615,7 @@ test.describe("InboxUsingGroupsTest", () => {
         );
 
         expect(result.totalAvailable).toEqual(2);
-        expect(result.statusCodes).toEqual([0, 0]);
+        expect(result.errors).toEqual([null, null]);
         expect(result.datas).toEqual(expect.arrayContaining(["data1", "data2"]));
     });
 
@@ -661,7 +665,7 @@ test.describe("InboxUsingGroupsTest", () => {
                     const entry = await api.readEntry(list.readItems[0].entryId);
                     return {
                         listed: list.readItems.length,
-                        statusCode: entry.statusCode,
+                        error: entry.error,
                         data: gk.dec(entry.data),
                     };
                 };
@@ -676,7 +680,7 @@ test.describe("InboxUsingGroupsTest", () => {
 
         for (const seen of [result.user2, result.user3]) {
             expect(seen.listed).toEqual(1);
-            expect(seen.statusCode).toEqual(0);
+            expect(seen.error).toBeNull();
             expect(seen.data).toEqual("shared_data");
         }
     });
@@ -751,10 +755,10 @@ test.describe("InboxUsingGroupsTest", () => {
                 const entryAfter = await inboxApi3b.readEntry(entryId);
 
                 return {
-                    beforeInbox: inboxBefore.statusCode,
-                    afterInbox: inboxAfter.statusCode,
+                    beforeInbox: inboxBefore.error,
+                    afterInbox: inboxAfter.error,
                     afterEntry: {
-                        statusCode: entryAfter.statusCode,
+                        error: entryAfter.error,
                         data: gk.dec(entryAfter.data),
                     },
                 };
@@ -762,9 +766,9 @@ test.describe("InboxUsingGroupsTest", () => {
             argsFor(backend, users),
         );
 
-        expect(result.beforeInbox).not.toEqual(0);
-        expect(result.afterInbox).toEqual(0);
-        expect(result.afterEntry.statusCode).toEqual(0);
+        expect(result.beforeInbox).not.toBeNull();
+        expect(result.afterInbox).toBeNull();
+        expect(result.afterEntry.error).toBeNull();
         expect(result.afterEntry.data).toEqual("entry_data");
     });
 
@@ -832,14 +836,14 @@ test.describe("InboxUsingGroupsTest", () => {
                 const updated = await inboxApi.getInbox(inboxId);
 
                 return {
-                    inbox: { statusCode: inbox.statusCode, groups: inbox.groups.length },
-                    entry: { statusCode: entry.statusCode, data: gk.dec(entry.data) },
+                    inbox: { error: inbox.error, groups: inbox.groups.length },
+                    entry: { error: entry.error, data: gk.dec(entry.data) },
                     list: {
                         totalAvailable: list.totalAvailable,
-                        statusCodes: list.readItems.map((e) => e.statusCode),
+                        errors: list.readItems.map((e) => e.error),
                     },
                     updated: {
-                        statusCode: updated.statusCode,
+                        error: updated.error,
                         privateMeta: gk.dec(updated.privateMeta),
                     },
                 };
@@ -847,13 +851,13 @@ test.describe("InboxUsingGroupsTest", () => {
             argsFor(backend, users),
         );
 
-        expect(result.inbox.statusCode).toEqual(0);
+        expect(result.inbox.error).toBeNull();
         expect(result.inbox.groups).toEqual(1);
-        expect(result.entry.statusCode).toEqual(0);
+        expect(result.entry.error).toBeNull();
         expect(result.entry.data).toEqual("direct_data");
         expect(result.list.totalAvailable).toEqual(1);
-        expect(result.list.statusCodes).toEqual([0]);
-        expect(result.updated.statusCode).toEqual(0);
+        expect(result.list.errors).toEqual([null]);
+        expect(result.updated.error).toBeNull();
         expect(result.updated.privateMeta).toEqual("direct_updated_private");
     });
 
@@ -912,17 +916,17 @@ test.describe("InboxUsingGroupsTest", () => {
                 const entry = await inboxApi2.readEntry(list.readItems[0].entryId);
 
                 return {
-                    inbox: { statusCode: inbox.statusCode, groups: inbox.groups.length },
-                    entry: { statusCode: entry.statusCode, data: gk.dec(entry.data) },
+                    inbox: { error: inbox.error, groups: inbox.groups.length },
+                    entry: { error: entry.error, data: gk.dec(entry.data) },
                 };
             },
             argsFor(backend, users),
         );
 
-        expect(result.inbox.statusCode).toEqual(0);
+        expect(result.inbox.error).toBeNull();
         // `groups` stays unnarrowed, so user_2 still sees the grant it is not part of.
         expect(result.inbox.groups).toEqual(1);
-        expect(result.entry.statusCode).toEqual(0);
+        expect(result.entry.error).toBeNull();
         expect(result.entry.data).toEqual("nogroup_data");
     });
 
@@ -983,16 +987,16 @@ test.describe("InboxUsingGroupsTest", () => {
                 const entry = await inboxApi2.readEntry(list.readItems[0].entryId);
 
                 return {
-                    inbox: { statusCode: inbox.statusCode, groups: inbox.groups.length },
-                    entry: { statusCode: entry.statusCode, data: gk.dec(entry.data) },
+                    inbox: { error: inbox.error, groups: inbox.groups.length },
+                    entry: { error: entry.error, data: gk.dec(entry.data) },
                 };
             },
             argsFor(backend, users),
         );
 
-        expect(result.inbox.statusCode).toEqual(0);
+        expect(result.inbox.error).toBeNull();
         expect(result.inbox.groups).toEqual(2);
-        expect(result.entry.statusCode).toEqual(0);
+        expect(result.entry.error).toBeNull();
         expect(result.entry.data).toEqual("twogroups_data");
     });
 
@@ -1071,18 +1075,18 @@ test.describe("InboxUsingGroupsTest", () => {
 
                 return {
                     groupId: granteeGroup.groupId,
-                    beforeStatusCode: before.statusCode,
-                    after: { statusCode: after.statusCode, groups: after.groups },
-                    entry: { statusCode: entry.statusCode, data: gk.dec(entry.data) },
+                    beforeError: before.error,
+                    after: { error: after.error, groups: after.groups },
+                    entry: { error: entry.error, data: gk.dec(entry.data) },
                 };
             },
             argsFor(backend, users),
         );
 
-        expect(result.beforeStatusCode).toEqual(0);
-        expect(result.after.statusCode).toEqual(0);
+        expect(result.beforeError).toBeNull();
+        expect(result.after.error).toBeNull();
         expect(result.after.groups).toEqual([{ groupId: result.groupId, role: "user" }]);
-        expect(result.entry.statusCode).toEqual(0);
+        expect(result.entry.error).toBeNull();
         expect(result.entry.data).toEqual("post_rekey_data");
     });
 
@@ -1153,14 +1157,14 @@ test.describe("InboxUsingGroupsTest", () => {
                     groupId: group.groupId,
                     groupKeyVersion: group.keyVersion,
                     rotatedKeyVersion: rotatedGroup.keyVersion,
-                    stale: { statusCode: stale.statusCode, staleGroups: stale.staleGroups },
+                    stale: { error: stale.error, staleGroups: stale.staleGroups },
                     fresh: {
-                        statusCode: fresh.statusCode,
+                        error: fresh.error,
                         staleGroups: fresh.staleGroups,
                         groups: fresh.groups.length,
                     },
                     oldEpochEntry: {
-                        statusCode: oldEpochEntry.statusCode,
+                        error: oldEpochEntry.error,
                         data: gk.dec(oldEpochEntry.data),
                     },
                 };
@@ -1170,12 +1174,12 @@ test.describe("InboxUsingGroupsTest", () => {
 
         expect(result.groupKeyVersion).toEqual(1);
         expect(result.rotatedKeyVersion).toEqual(2);
-        expect(result.stale.statusCode).toEqual(0);
+        expect(result.stale.error).toBeNull();
         expect(result.stale.staleGroups).toEqual([result.groupId]);
-        expect(result.fresh.statusCode).toEqual(0);
+        expect(result.fresh.error).toBeNull();
         expect(result.fresh.staleGroups).toEqual([]);
         expect(result.fresh.groups).toEqual(1);
-        expect(result.oldEpochEntry.statusCode).toEqual(0);
+        expect(result.oldEpochEntry.error).toBeNull();
         expect(result.oldEpochEntry.data).toEqual("old_epoch_data");
     });
 });

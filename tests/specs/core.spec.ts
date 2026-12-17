@@ -4,6 +4,10 @@ import { testData } from "../datasets/testData";
 import type { Endpoint } from "../../src";
 import { setupTestUser } from "../test-utils";
 
+// Own context and main user per test on a running Bridge (fixtures.ts freshContext), so tests can run in parallel.
+test.use({ freshContext: true });
+test.describe.configure({ mode: "parallel" });
+
 declare global {
     interface Window {
         Endpoint: typeof Endpoint;
@@ -218,7 +222,21 @@ test.describe("CoreTest: Connection & Contexts", () => {
         }, args);
     });
 
-    test("Listing context with valid input data", async ({ page, backend }) => {
+    test("Listing context with valid input data", async ({ page, backend, cli }) => {
+        // The paging below expects the user in exactly 4 contexts (the dataset's "janek" is).
+        for (let i = 0; i < 3; i++) {
+            const { contextId } = await cli.call("context/createContext", {
+                solution: testData.solutionId,
+                name: "e2e",
+                description: "",
+                scope: "private",
+            });
+            await cli.call("context/addUserToContext", {
+                contextId,
+                userId: testData.userId,
+                userPubKey: testData.userPubKey,
+            });
+        }
         const args = {
             bridgeUrl: backend.bridgeUrl,
             user: { privKey: testData.userPrivKey, solutionId: testData.solutionId },

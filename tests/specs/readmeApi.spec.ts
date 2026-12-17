@@ -4,6 +4,10 @@ import { testData } from "../datasets/testData";
 import type { Endpoint } from "../../src";
 import { setupUsers } from "../test-utils";
 
+// Own context and main user per test on a running Bridge (fixtures.ts freshContext), so tests can run in parallel.
+test.use({ freshContext: true });
+test.describe.configure({ mode: "parallel" });
+
 declare global {
     interface Window {
         Endpoint: typeof Endpoint;
@@ -84,7 +88,7 @@ test.describe("README API paths", () => {
                 grant,
                 byHand,
                 readByGroupMember: page1.readItems.map((m) => ({
-                    statusCode: m.statusCode,
+                    error: m.error,
                     text: dec.decode(m.data),
                 })),
             };
@@ -96,9 +100,7 @@ test.describe("README API paths", () => {
         expect(result.grant.groupEpoch).toEqual(1);
 
         // And the grant is the only reason u2 can read this Thread.
-        expect(result.readByGroupMember).toEqual([
-            { statusCode: 0, text: "through the grant" },
-        ]);
+        expect(result.readByGroupMember).toEqual([{ error: null, text: "through the grant" }]);
     });
 
     test("resolveUsers turns container ids into users with keys", async ({

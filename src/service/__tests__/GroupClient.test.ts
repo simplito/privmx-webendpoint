@@ -12,6 +12,8 @@ import { NO_LOCATION, id, toNativePath, type Location } from "../groupPaths.js";
 import { GroupErrorCode } from "../../native/NativeErrorCodes.js";
 import { NativeError } from "../../native/NativeError.js";
 import type { GroupApi } from "../GroupApi.js";
+import type { EndpointError, EnvelopeAuthor } from "../../Types.js";
+import { endpointError } from "./endpointError.js";
 
 const CTX = "ctx";
 const ALICE = { userId: "alice", pubKey: "PKA" };
@@ -50,7 +52,7 @@ function groupState(over: Record<string, unknown> = {}) {
         users: ["bob"],
         managers: ["alice"],
         rules: DEFAULT_RULES,
-        statusCode: 0,
+        error: null as EndpointError | null,
         ...over,
     };
 }
@@ -244,7 +246,7 @@ describe("GroupClient: opening", () => {
         const unverified = setup({
             getGroup: groupState({
                 creator: "alice",
-                statusCode: GroupErrorCode.GROUP_HISTORY_FORK,
+                error: endpointError(GroupErrorCode.GROUP_HISTORY_FORK),
             }),
         });
         expect(await codeOf(unverified.groups.open(CHAT, { createdBy: "alice" }))).toBe(
@@ -318,7 +320,7 @@ describe("GroupClient: opening", () => {
             users: [],
             managers: ["alice", "bob"],
             rules: FROZEN,
-            statusCode: GroupErrorCode.GROUP_HISTORY_FORK,
+            error: endpointError(GroupErrorCode.GROUP_HISTORY_FORK),
         });
         const { groups } = setup({ getGroup: forged, getGroups: [{ ok: true, group: forged }] });
         expect(await codeOf(groups.open(CHAT, { immutableMembers: ["alice", "bob"] }))).toBe(
@@ -338,7 +340,10 @@ describe("GroupClient: opening", () => {
         const { groups, api } = setup({ getGroup: groupState() });
         const chat = await groups.open(CHAT, { createdBy: "alice" });
         api.getGroup.mockResolvedValue(
-            groupState({ rules: FROZEN, statusCode: GroupErrorCode.GROUP_DATA_INTEGRITY }),
+            groupState({
+                rules: FROZEN,
+                error: endpointError(GroupErrorCode.GROUP_DATA_INTEGRITY),
+            }),
         );
         const refused = await chat.state().catch((e: unknown) => e);
         expect(refused).toBeInstanceOf(GroupClientError);
@@ -451,7 +456,7 @@ describe("Group: values at subject + place", () => {
         expect(api.decrypt).not.toHaveBeenCalled();
     });
 
-    it("a further reader named by subject is named with its creator, and the Group's signed rules must agree", async () => {
+    it("a further reader named by subject is named with its creator, and the Group's verified creator must agree", async () => {
         const key = (creator: string) => ({ groupId: "b", epoch: 1, pubKey: "PUB", creator });
         const { group, api } = await chat({ getGroupPublicKey: key("bob") });
         await group.encrypt(["discharge", id("d1")], DATA, {
@@ -573,8 +578,10 @@ describe("Group: values at subject + place", () => {
         const refused = Object.assign(new Error("order"), {
             code: GroupErrorCode.ENVELOPE_SEQUENCE_ORDER,
         });
+        const author: EnvelopeAuthor = { userId: "alice", pubKey: "PK", role: null };
         const { group, api } = await chat({
             openSequence: 6,
+            getSequenceAuthor: author,
             peekSequenceItem: (p: Uint8Array) => ({
                 sequenceId: "q",
                 index: 0,
@@ -589,6 +596,8 @@ describe("Group: values at subject + place", () => {
         const place = ["ops", id("s1")] as const;
         const resumeFrom = new Uint8Array([4]);
         const dec = await group.decryptSequence(place, ENVELOPE, { ...BY_ALICE, resumeFrom });
+        expect(dec.author).toEqual(author); // removed since: role null
+        expect(api.getSequenceAuthor).toHaveBeenCalledWith(6);
         expect(api.openSequence).toHaveBeenCalledWith(
             group.groupId,
             [...CHAT, ...place],
@@ -607,6 +616,24 @@ describe("Group: values at subject + place", () => {
         ]);
         expect([dec.verifiedUpTo, dec.closed]).toEqual([1, true]);
         expect(api.closeSequence).toHaveBeenCalledWith(6);
+    });
+
+    it("each verified mark confirms the author's role again: removed since, it is null", async () => {
+        const roles: Array<"user" | null> = ["user", null];
+        const { group } = await chat({
+            openSequence: 6,
+            getSequenceAuthor: () => ({ userId: "alice", pubKey: "PK", role: roles.shift() }),
+            peekSequenceItem: { sequenceId: "q", index: 0, isMark: true },
+            verifySequenceMark: { attestedFrom: 0, attestedItems: 0, closed: false },
+        });
+        const dec = await group.decryptSequence(["ops"], ENVELOPE, BY_ALICE);
+        expect(dec.author?.role).toBe("user");
+        const events = collect(dec.readable);
+        const w = dec.writable.getWriter();
+        await w.write(new Uint8Array([1]));
+        await w.close();
+        expect((await events).map((e) => e.kind)).toEqual(["verified"]);
+        expect(dec.author?.role).toBeNull();
     });
 
     it("a reader resumed from a mark starts with what that mark confirmed, in a Group and in a Space", async () => {
@@ -734,11 +761,11 @@ describe("Group: values at subject + place", () => {
         const got: unknown[] = [];
         const failed: unknown[] = [];
         await group.onSignal("typing", (signal) => got.push(signal), {
-            onError: (e) => failed.push(e.data.statusCode),
+            onError: (e) => failed.push(e.data.error?.code),
         });
         const sub = events.subscribe.mock.lastCall![0][0];
         expect(sub).toMatchObject({ module: "groupCustom", type: "typing", id: group.groupId });
-        const event = (statusCode: number) => ({
+        const event = (error: EndpointError | null) => ({
             type: "groupCustomEvent",
             channel: "typing",
             connectionId: 1,
@@ -750,11 +777,11 @@ describe("Group: values at subject + place", () => {
                 userId: "bob",
                 authorPubKey: "PK",
                 payload: DATA,
-                statusCode,
+                error,
             },
         });
-        sub.callbacks[0](event(0));
-        sub.callbacks[0](event(GroupErrorCode.GROUP_DATA_INTEGRITY));
+        sub.callbacks[0](event(null));
+        sub.callbacks[0](event(endpointError(GroupErrorCode.GROUP_DATA_INTEGRITY)));
         expect(got).toEqual([
             { channel: "typing", data: DATA, senderPubKey: "PK", claimedUserId: "bob" },
         ]);
@@ -937,6 +964,44 @@ describe("GroupClient: Spaces", () => {
         await expect(space.encrypt(NO_LOCATION as never, DATA)).rejects.toThrow(TypeError);
     });
 
+    it("createSpace passes its rules; roles name a recipient Group by its subject; a rules update names some", async () => {
+        const rules = { rotateKey: "managers" as const };
+        const { groups, api } = setup({ createSpace: "made", getSpace: state("alice") });
+        await groups.createSpace(PROJECT, [{ user: BOB, role: "manager" }], { rules });
+        expect(api.createSpace.mock.lastCall![5]).toBe(rules);
+        await groups.createUnboundSpace([{ user: BOB, role: "manager" }], { rules });
+        expect(api.createSpace.mock.lastCall!.slice(4)).toEqual([undefined, rules]);
+
+        const space = await groups.openSpace(PROJECT, { createdBy: "alice" });
+        await space.setRoles([
+            { subject: SALES, role: "manager" },
+            { userId: "bob", role: "user" },
+        ]);
+        expect(api.setSpaceRoles).toHaveBeenCalledWith(space.spaceId, [
+            { group: idOf("group", SALES), role: "manager" },
+            { userId: "bob", role: "user" },
+        ]);
+        await space.updateRules({ addUserRecipients: "nobody" });
+        expect(api.updateSpaceRules).toHaveBeenCalledWith(space.spaceId, { addUserRecipients: "nobody" });
+    });
+
+    it('a Space\'s onChange reports a deletion as "deleted"', async () => {
+        const { groups, events } = setup({ getSpace: state("alice") });
+        const space = await groups.openSpace(PROJECT, { createdBy: "alice" });
+        const seen: unknown[] = [];
+        await space.onChange((event) => seen.push(event.data.changeKind));
+        const [update, del] = events.subscribe.mock.lastCall![0];
+        update.callbacks[0]({
+            type: "spaceUpdated",
+            data: { spaceId: space.spaceId, changeKind: "rolesChanged" },
+        });
+        del.callbacks[0]({
+            type: "spaceDeleted",
+            data: { spaceId: space.spaceId, contextId: CTX },
+        });
+        expect(seen).toEqual(["rolesChanged", "deleted"]);
+    });
+
     it("a recipient Group leaves by its subject; a sequence read from a Space says who wrote it", async () => {
         const origin = { author: ALICE, via: "sales", authorAccess: "unknown", keyVersion: 1 };
         const { groups, api } = setup({
@@ -996,7 +1061,8 @@ describe("GroupClient: Spaces", () => {
     it("an unbound Space takes a full location, or none", async () => {
         const { groups, api } = setup({ createSpace: "u", getSpace: state("alice") });
         const space = await groups.createUnboundSpace([{ user: ALICE, role: "manager" }]);
-        expect(api.createSpace.mock.lastCall!.length).toBe(4);
+        // No seed (the ID is random) and no rules (the defaults).
+        expect(api.createSpace.mock.lastCall!.slice(4)).toEqual([undefined, undefined]);
         await space.encrypt(NO_LOCATION, DATA);
         expect(api.encryptInSpace).toHaveBeenCalledWith("u", NO_LOCATION, DATA);
         await expect(

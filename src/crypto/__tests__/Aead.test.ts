@@ -105,7 +105,8 @@ describe("AEAD (AES-GCM) Tests", () => {
         const decrypted = await CryptoFacade.aeadDecrypt(keyId, iv, aad, ciphertext, tag);
         expect(new Uint8Array(decrypted)).toEqual(data);
         CryptoFacade.unregisterKey(keyId);
-    });
+        // toEqual walks the 1 MB element by element (~1.2 s idle), so a loaded runner overruns the 5 s default.
+    }, 30_000);
 
     it("should reject raw Uint8Array keys at the facade level", async () => {
         const rawKey = new Uint8Array(32).fill(99);

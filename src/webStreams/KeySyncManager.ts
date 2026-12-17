@@ -15,12 +15,13 @@ export class KeySyncManager {
     constructor(private readonly e2eeWorker: E2eeWorker) {}
 
     /**
-     * Replaces the active key set on the E2EE worker. The worker call awaits a
-     * `setKeys-ack` message before resolving. `streamRoomId` is used only for
-     * debug logging.
+     * Replaces the key set of `streamRoomId` on the E2EE worker, leaving the key
+     * sets of the connection's other rooms alone - one connection can be joined
+     * to several rooms at once. The worker call awaits a `setKeys-ack` message
+     * before resolving.
      */
     async updateKeys(streamRoomId: StreamRoomId, keys: Key[]): Promise<void> {
         this.logger.debug("UPDATE KEYS", streamRoomId, keys.length);
-        await this.e2eeWorker.setKeys(keys);
+        await this.e2eeWorker.setKeys(streamRoomId, keys);
     }
 }

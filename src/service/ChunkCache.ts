@@ -32,6 +32,8 @@ export interface IndexedDbChunkCacheOptions {
     dbName?: string;
     /** Size limit of the stored chunks in bytes; the least recently used go first. Default 256 MiB. */
     maxBytes?: number;
+    /** An open database to use instead of `dbName`, as {@link IndexedDbDeviceStore} passes. */
+    db?: Promise<IDBDatabase>;
 }
 
 declare global {
@@ -70,6 +72,12 @@ export class IndexedDbChunkCache implements ChunkCache {
     constructor(options: IndexedDbChunkCacheOptions = {}) {
         this.dbName = options.dbName ?? "privmx-chunks";
         this.maxBytes = options.maxBytes ?? 256 * 1024 * 1024;
+        if (options.db) {
+            this.db = options.db.then(async (db) => {
+                this.totalBytes = await this.count(db);
+                return db;
+            });
+        }
     }
 
     async get(key: string): Promise<Uint8Array | undefined> {
