@@ -44,7 +44,6 @@ const PLACEHOLDERS: Record<string, string> = {
     danaOldPubKey: "string",
     previousPrivKeyWif: "string",
     // APIs and values earlier blocks produce
-    conn: "__Connection",
     groups: "__GroupApi",
     threads: "__ThreadApi",
     store: "__StoreApi",

@@ -47,22 +47,24 @@ app, and encrypts a value for it:
 import { Endpoint, IndexedDbDeviceStore, id, setupAuto } from "@simplito/privmx-webendpoint";
 
 await setupAuto({ deviceStore: new IndexedDbDeviceStore() });
-const conn = await Endpoint.connect(privateKey, solutionId, bridgeUrl);
+const connection = await Endpoint.connect(privateKey, solutionId, bridgeUrl);
+await connection.useKeyContinuity();
 
-const groups = await conn.createGroupClient(contextId);
-const note   = await groups.create(["my-app", "note", id(noteId)], [
+const client = await connection.createGroupClient(contextId);
+const note   = await client.create(["my-app", "note", id(noteId)], [
     { user: alice, role: "manager" },
     { user: bob, role: "user" },
 ]);
 
 const sealed = await note.encrypt(["body"], new TextEncoder().encode("ship it"));
-const opened = await note.decrypt(["body"], sealed, { expectedAuthor: "alice" });
+const opened = await note.decrypt(["body"], sealed, { expectedAuthor: alice.userId });
 ```
 
-The Group takes its name from the note it serves. Store `note.createdBy` with
-your record, because every device opens the Group with it. The envelope is bound
-to where the value lives in your data, and `decrypt` checks that the author you
-expect wrote it.
+`useKeyContinuity` makes the connection remember the first key it sees for each
+user and refuse a swapped one. The Group takes its name from the note it serves.
+Store `note.createdBy` with your record, because every device opens the Group
+with it. The envelope is bound to where the value lives in your data, and
+`decrypt` checks that the author you expect wrote it.
 
 To run it, you need a browser page with cross-origin isolation (see
 [Before you start](#before-you-start)) and a running
@@ -86,14 +88,16 @@ runs in browsers only.
   - [6. Live notifications](#6-live-notifications)
   - [7. Groups by the entity they serve](#7-groups-by-the-entity-they-serve)
     - [One key for several Groups](#one-key-for-several-groups)
-    - [Remember what was verified](#remember-what-was-verified)
 - [What's included](#whats-included)
+  - [Giving a Group access](#giving-a-group-access)
+  - [Files in a Store](#files-in-a-store)
+  - [Submissions from outside (Inbox)](#submissions-from-outside-inbox)
+  - [Listing, paging and filtering](#listing-paging-and-filtering)
 - [Search over encrypted data](#search-over-encrypted-data)
 - [Live audio and video](#live-audio-and-video)
 - [Small helpers](#small-helpers)
 - [Examples](#examples)
 - [Loading the WASM assets](#loading-the-wasm-assets)
-- [Common tasks](#common-tasks)
 - [Receiving events](#receiving-events)
 - [Error handling](#error-handling)
 - [Logging](#logging)
@@ -132,33 +136,6 @@ Two words you will meet right away:
   and the usual thing to put in them is a JSON string, so the SDK ships
   `serializeObject` / `deserializeObject` for exactly that (see
   [Small helpers](#small-helpers)).
-
-### Listing, paging and filtering
-
-Every `list*` call takes the same `PagingQuery`: `skip`, `limit` (100 max),
-`sortOrder`, and optionally `sortBy`, `lastId` and `queryAsJson`. Prefer `lastId`
-over `skip` on long lists, because it does not shift when somebody writes while
-you page.
-
-`queryAsJson` filters **on `publicMeta` only**, the one part of an object
-the server can read, so it is the one part it can filter on. Decide what belongs
-there when you design the object, not when you need the query:
-
-```ts
-const page = await threads.listMessages(threadId, {
-    skip: 0, limit: 50, sortOrder: "desc",
-    queryAsJson: JSON.stringify({
-        kind: "invoice",
-        "meta.amount": { $gt: 1000 },
-        "#creator": "alice",
-    }),
-});
-```
-
-`$gt`/`$gte`/`$lt`/`$lte`/`$eq`/`$ne`, `$in`/`$nin`, `$startsWith`/`$endsWith`/
-`$contains` and `$and`/`$or`/`$nor` are available. The full list, the built-in
-`#` fields and the cursor rules are in
-[Queries and pagination](https://docs.privmx.dev/docs/latest/start/pagination).
 
 ---
 
@@ -242,8 +219,8 @@ const connection = await Endpoint.connect(privateKey, solutionId, bridgeUrl);
 
 **4. A pin store, and who vouches for keys.** Pass a `deviceStore` to `setupAuto`
 (or `Endpoint.setup`): every connection then gets it as its pin store. Right after
-connecting, before any Group API, decide who vouches for your users' keys: your server (`setUserVerifier`) or the
-user on first contact (`useKeyContinuity`). Every Group check that names a user
+connecting, before any Group API, decide who vouches for your users' keys: your
+server (`setUserVerifier`) or the user on first contact (`useKeyContinuity`). Every Group check that names a user
 (`createdBy`, `expectedAuthor`, `immutableMembers`) trusts this answer; without
 one, PrivMX Bridge decides which key belongs to which user.
 
@@ -259,10 +236,13 @@ await connection.setUserVerifier({
 `verify` gets a batch of requests and returns one boolean per request. With no
 server of your own, call `connection.useKeyContinuity()` instead.
 
-With key continuity, the pin store also keeps the key accepted for each user, so
-a key that changed while the app was closed is still refused. To keep the pins
-somewhere else, call `connection.setPinStore(store)` right after connecting
-instead: it throws once a Group API exists.
+The pin store also remembers how far the library verified each Group's and
+Space's signed history, and, with key continuity, the key accepted for each user.
+Without it every reload starts from first contact, so a Bridge that serves an
+older history or swaps a key after a reload is not caught. To keep the pins
+somewhere else, pass any `PinStore` (`load(key)`, and `save(key, blob, expected)`
+as a compare-and-swap) to `connection.setPinStore(store)` right after
+connecting: it throws once a Group API exists.
 
 The rest of this README assumes `connection` is that Connection and `me` is
 `{ userId, pubKey }`.
@@ -388,10 +368,9 @@ rules are the Bridge's, `open(subject, { immutableMembers })` is what checks the
 signed roster.
 
 A member who lost the Group's current key can still remove someone, but that
-abandons the Group's history for everyone and needs `changeRules`,
-`editPublicMeta` and `editPrivateMeta` beside `removeMembers` (or beside
-`changeRoles` too, when the one removed is a manager). Without them the
-call is refused: recover the key (`renewIdentity`) or leave it to another member.
+abandons the Group's history for everyone, so it also needs `changeRules`,
+`editPublicMeta` and `editPrivateMeta`. Otherwise recover the key with
+`renewIdentity` first, or leave the removal to another member.
 
 Every membership and key change above is a signed statement, and `getGroupLog`
 returns them all, verified from the Group's creation. Role and rule changes are
@@ -579,16 +558,16 @@ const { data, missing } = await groups.readSequenceItem(reading, item);
 const { attestedFrom, attestedItems } = await groups.verifySequenceMark(reading, mark);
 ```
 
-An item is readable at once, and at that point you know a member of the Group
-made it and where it belongs. That the **author** made it you know after the
-next checkpoint verifies: items `attestedFrom .. attestedItems-1` are exactly
-the author's. `attestedFrom` is the count of the last checkpoint this reader
-verified or resumed from (0 at the start); after a failed checkpoint, that
-checkpoint's count, so the items before it stay unconfirmed. `GroupClient`'s `decryptSequence` keeps this for
-you: its `verified` event carries the checkpoint's `from`/`to` and
-`verifiedUpTo`, the end of the prefix confirmed with no gap. A sequence ends with its epoch: after a removal
-`appendToSequence` fails with `ENVELOPE_STALE_EPOCH` and you begin a new one, so
-the removed member reads nothing new.
+You can read an item as soon as it arrives: at that point you know a member of
+the Group made it and where it belongs. Proof that the **author** made it comes
+with the next checkpoint, when `verifySequenceMark` confirms items
+`attestedFrom .. attestedItems-1`. `GroupClient`'s `decryptSequence` tracks these
+ranges for you; its `verified` event carries `verifiedUpTo`, the end of the
+prefix confirmed with no gap.
+
+A sequence ends with its epoch. After a removal, `appendToSequence` fails with
+`ENVELOPE_STALE_EPOCH` and you begin a new one, so the removed member reads
+nothing new.
 
 ### 5. Senders with no account
 
@@ -667,10 +646,9 @@ await events.subscribe([
 ]);
 ```
 
-An event whose `error` is set could not be opened: skip it. Payloads cap out around 11 KB, and anyone offline misses the event. Put anything
-that has to survive in a container.
-
----
+An event whose `error` is set could not be opened: skip it. Payloads cap out
+around 11 KB, and anyone offline misses the event. Put anything that has to
+survive in a container.
 
 ### 7. Groups by the entity they serve
 
@@ -681,7 +659,7 @@ Group is named by its **subject**, the path of the entity it belongs to, and
 its ID follows from that path.
 
 ```ts
-const client = await conn.createGroupClient(contextId);
+const client = await connection.createGroupClient(contextId);
 
 const chatId = crypto.randomUUID();
 const chat = await client.create(
@@ -722,11 +700,10 @@ Pick the pair that fits the entity:
 Never "open it, and create it if it is not there". That is how a Group someone
 else made under your subject gets used.
 
-A Group you are not in is named with its creator too, wherever something is
-wrapped for it or written to it. Naming a Group by its subject reads its public
-key, which a non-member sees only when the Group was created with
-`{ visibleTo: "context" }` (the default, `"members"`, hides it), so create every
-Group that non-members name that way:
+To write for a Group you are not in, you name it by its subject and creator,
+and the library reads its public key. A non-member sees that key only when the
+Group was created with `{ visibleTo: "context" }` (the default, `"members"`,
+hides it), so create every Group that outsiders write to that way:
 
 ```ts
 const billing = await client.create(
@@ -838,23 +815,7 @@ An addition of both kinds takes both add rules, and adding a manager also takes
 `changeRoles`. Pass rules to `createSpace` in `opts.rules`; `space.updateRules`
 changes only the rules it names (at least one).
 
-#### Remember what was verified
-
-The library checks the signed history of every Group and Space, and remembers
-how far it got. In a browser that memory ends with the page unless you give it
-a place to live:
-
-```ts
-import { IndexedDbDeviceStore, setupAuto } from "@simplito/privmx-webendpoint";
-
-await setupAuto({ deviceStore: new IndexedDbDeviceStore() });
-```
-
-Without it every reload starts from first contact, and a Bridge that serves an
-older history or swaps a key after a reload is not caught. Your own store works
-too: any object with `load(key)` and `save(key, blob, expected)` (`PinStore`),
-where `save` is a compare-and-swap, passed to `connection.setPinStore` right
-after connecting.
+---
 
 ## What's included
 
@@ -917,6 +878,43 @@ To read, call `store.fileReadable(fileId, { from, length })` and you get an
 ordinary `ReadableStream`. Hand it to `new Response(...)`, pipe it somewhere, or
 take a self-closing handle with `store.openFileHandle(fileId)` when you want to
 seek by hand. `InboxApi` has the same two read methods for attachments.
+
+### Submissions from outside (Inbox)
+
+An Inbox takes submissions on a guest connection from `connectPublic`:
+`createFileHandle` per attachment, then `prepareEntry`, `writeToFile` and
+`sendEntry`. To take a submission the Bridge never records at all, see
+[Senders with no account](#5-senders-with-no-account).
+
+### Listing, paging and filtering
+
+Every `list*` call takes the same `PagingQuery`: `skip`, `limit` (100 max),
+`sortOrder`, and optionally `sortBy`, `lastId` and `queryAsJson`. Prefer `lastId`
+over `skip` on long lists, because it does not shift when somebody writes while
+you page.
+
+`queryAsJson` filters **on `publicMeta` only**, the one part of an object
+the server can read, so it is the one part it can filter on. Decide what belongs
+there when you design the object, not when you need the query:
+
+```ts
+const page = await threads.listMessages(threadId, {
+    skip: 0, limit: 50, sortOrder: "desc",
+    queryAsJson: JSON.stringify({
+        kind: "invoice",
+        "meta.amount": { $gt: 1000 },
+        "#creator": "alice",
+    }),
+});
+```
+
+`$gt`/`$gte`/`$lt`/`$lte`/`$eq`/`$ne`, `$in`/`$nin`, `$startsWith`/`$endsWith`/
+`$contains` and `$and`/`$or`/`$nor` are available. The full list, the built-in
+`#` fields and the cursor rules are in
+[Queries and pagination](https://docs.privmx.dev/docs/latest/start/pagination).
+
+See the [API reference](https://docs.privmx.dev/docs/latest/reference/webendpoint/core/endpoint)
+for the full surface; every method carries inline docs (hover in your IDE).
 
 ---
 
@@ -1095,19 +1093,15 @@ whatever interval your UI needs.
 Four things come up in every project, so the SDK ships them. Import from the
 package root.
 
-**Turn a Group into a grant.** Every `create*` and `update*` call wants the same
-four fields copied off a Group:
+**Turn a Group you already hold into a grant.** `grantFor` (see
+[Giving a Group access](#giving-a-group-access)) reads the Group first;
+`groupGrant` builds the same grant from a Group you have read already:
 
 ```ts
 import { groupGrant } from "@simplito/privmx-webendpoint";
 
-const readGrant = await groups.grantFor(groupId);
 const heldGrant = groupGrant(group, "manager");
 ```
-
-`grantFor` reads the Group for you, and `groupGrant` takes a Group you already
-hold. `grantFor` defaults to the `"user"` role and takes `"manager"` as a second
-argument.
 
 **Turn ids into users with keys.** `Thread.users` and its siblings hold ids,
 while `update*` and `rotate*Keys` want public keys:
@@ -1219,57 +1213,12 @@ Framework copy snippets (for strategy C): **Vite**:
 
 ---
 
-## Common tasks
-
-Files and Groups have their own sections above:
-[Files of any size](#4-files-of-any-size) and
-[Files in a Store](#files-in-a-store). The rest:
-
-**Take submissions from outside (Inbox).** Works on a guest connection from
-`connectPublic`: `createFileHandle` per attachment, then `prepareEntry`,
-`writeToFile`, `sendEntry`. To take a submission the Bridge never records at
-all, see [senders with no account](#5-senders-with-no-account).
-
-**Older file helpers.** `FileUploader`, `StreamReader` and `downloadFile` in
-`@simplito/privmx-webendpoint/extra` still work the way they always did. In new
-code use the methods on `StoreApi`, `InboxApi` and `GroupApi`. Those stream,
-take an `AbortSignal`, and close their own handles.
-
-See the [API reference](https://docs.privmx.dev/docs/latest/reference/webendpoint/core/endpoint)
-for the full surface; every method carries inline docs (hover in your IDE).
-
----
-
 ## Receiving events
 
-Build a subscription query, subscribe, then drive the global queue:
-
-```ts
-import { Endpoint, Types } from "@simplito/privmx-webendpoint";
-
-const query = await threadApi.buildSubscriptionQuery(
-  Types.ThreadEventType.MESSAGE_CREATE,
-  Types.ThreadEventSelectorType.THREAD_ID,
-  threadId,
-);
-await threadApi.subscribeFor([query]);
-
-const queue = await Endpoint.getEventQueue();
-for await (const event of queue) {
-  console.log(event.channel, event.type, event.data);
-}
-```
-
-The loop ends when `queue.emitBreakEvent()` fires. (`queue.waitEvent()` is still
-there if you would rather drive the loop yourself.)
-
-For a higher-level option, every connection exposes a **single event manager**
-(`connection.getEventManager()`) that runs the loop and dispatches to **typed**
-callbacks for you. Subscribe to events from any container: Threads, Stores, Inboxes,
-KVDBs, Streams, Groups, custom events, user/Context membership and connection-state, all
-through one `subscribe()` call, mixing containers freely. Use only one of the two: a
-`GroupClient` (`onChange`, `onSignal`) runs the event manager, and a second reader
-of the raw queue loses events to it.
+Every connection has a **single event manager** (`connection.getEventManager()`)
+that runs the event loop and dispatches to **typed** callbacks. One `subscribe()`
+call takes events from any container: Threads, Stores, Inboxes, KVDBs, Streams,
+Groups, custom events, user and Context membership, and connection state.
 
 ```ts
 import {
@@ -1300,11 +1249,35 @@ await events.unsubscribe(ids);
 
 Build each entry with the typed `create*Subscription` helper for the container you
 want (`createThreadSubscription`, `createStoreSubscription`,
-`createInboxSubscription`, `createKvdbSubscription`, `createStreamSubscription`, `createGroupSubscription`,
-`createGroupCustomEventSubscription`, `createEventSubscription`,
-`createUserEventSubscription`, `createConnectionSubscription`). `PrivmxClient`
-exposes the same single `getEventManager()`. See the [example](example/vite) and
-the API reference.
+`createInboxSubscription`, `createKvdbSubscription`, `createStreamSubscription`,
+`createGroupSubscription`, `createGroupCustomEventSubscription`,
+`createEventSubscription`, `createUserEventSubscription`,
+`createConnectionSubscription`). `PrivmxClient` exposes the same
+`getEventManager()`. See the [example](example/vite) and the API reference.
+
+To drive the loop yourself instead, build a subscription query, subscribe, and
+read the global queue:
+
+```ts
+import { Endpoint, Types } from "@simplito/privmx-webendpoint";
+
+const query = await threadApi.buildSubscriptionQuery(
+  Types.ThreadEventType.MESSAGE_CREATE,
+  Types.ThreadEventSelectorType.THREAD_ID,
+  threadId,
+);
+await threadApi.subscribeFor([query]);
+
+const queue = await Endpoint.getEventQueue();
+for await (const event of queue) {
+  console.log(event.channel, event.type, event.data);
+}
+```
+
+The loop ends when `queue.emitBreakEvent()` fires (`queue.waitEvent()` reads one
+event at a time). Use one of the two, not both: the event manager, which
+`GroupClient` (`onChange`, `onSignal`) also runs, and a second reader of the raw
+queue take events from each other.
 
 ---
 
@@ -1330,7 +1303,7 @@ again and retry.
 `NativeError` carries `code` (number), `scope` (`"Core"`, `"Store"`, …) and
 `fullMessage`. Code constants are exported per scope: `CoreErrorCode`,
 `ConnectionErrorCode`, `ThreadErrorCode`, `StoreErrorCode`, `InboxErrorCode`,
-`KvdbErrorCode`, `LockErrorCode`, `SearchErrorCode`, `GroupErrorCode`, 
+`KvdbErrorCode`, `LockErrorCode`, `SearchErrorCode`, `GroupErrorCode`,
 `EventErrorCode`, `StreamRoomErrorCode`.
 
 The checks `GroupClient` makes itself (who created a Group, its exact members,
@@ -1421,6 +1394,11 @@ bundler, and `import.meta.url`-based asset loading via `setupAuto()`. Use it
 from a bundler (Vite, webpack 5, Rollup, Next, …) or native ESM; there is no
 CommonJS `require` build. For `<script>`-tag / non-bundler usage, a standalone
 browser bundle is available at `dist/bundle/privmx-endpoint-web.js`.
+
+The older file helpers (`FileUploader`, `StreamReader`, `downloadFile`) in
+`@simplito/privmx-webendpoint/extra` still work. In new code use the methods on
+`StoreApi`, `InboxApi` and `GroupApi`, which stream, take an `AbortSignal`, and
+close their own handles.
 
 > **Subresource Integrity (CDN users):** the `.wasm` is pinned by `build-manifest.sh`.
 > If you serve it from a CDN, generate an SRI hash
