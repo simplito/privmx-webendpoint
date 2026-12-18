@@ -48,7 +48,6 @@ import { Endpoint, IndexedDbDeviceStore, id, setupAuto } from "@simplito/privmx-
 
 await setupAuto({ deviceStore: new IndexedDbDeviceStore() });
 const connection = await Endpoint.connect(privateKey, solutionId, bridgeUrl);
-await connection.useKeyContinuity();
 
 const client = await connection.createGroupClient(contextId);
 const note   = await client.create(["my-app", "note", id(noteId)], [
@@ -60,10 +59,8 @@ const sealed = await note.encrypt(["body"], new TextEncoder().encode("ship it"))
 const opened = await note.decrypt(["body"], sealed, { expectedAuthor: alice.userId });
 ```
 
-`useKeyContinuity` makes the connection remember the first key it sees for each
-user and refuse a swapped one. The Group takes its name from the note it serves.
-Store `note.createdBy` with your record, because every device opens the Group
-with it. The envelope is bound to where the value lives in your data, and
+The Group takes its name from the note it serves. Store `note.createdBy` with
+your record, because every device opens the Group with it. The envelope is bound to where the value lives in your data, and
 `decrypt` checks that the author you expect wrote it.
 
 To run it, you need a browser page with cross-origin isolation (see
@@ -81,7 +78,7 @@ runs in browsers only.
   - [2. Install the package](#2-install-the-package)
   - [3. Serve the page cross-origin isolated](#3-serve-the-page-cross-origin-isolated)
   - [4. Create a key and register the user](#4-create-a-key-and-register-the-user)
-  - [5. Connect, and choose who vouches for keys](#5-connect-and-choose-who-vouches-for-keys)
+  - [5. Connect](#5-connect)
 - [Working with Groups](#working-with-groups)
   - [1. Make a Group](#1-make-a-group)
   - [2. Add and remove people](#2-add-and-remove-people)
@@ -201,31 +198,19 @@ That API key can administer your whole Solution, so keep it off the browser.
 [`example/vite/src/server.ts`](example/vite/src/server.ts) shows the two Bridge
 calls your backend makes: `manager/auth` and `context/addUserToContext`.
 
-### 5. Connect, and choose who vouches for keys
+### 5. Connect
 
 ```ts
 import { Endpoint, IndexedDbDeviceStore, setupAuto } from "@simplito/privmx-webendpoint";
 
 await setupAuto({ deviceStore: new IndexedDbDeviceStore() });
 const connection = await Endpoint.connect(privateKey, solutionId, bridgeUrl);
-
-await connection.setUserVerifier({
-    verify: async (requests) => askYourServer(requests),
-});
 ```
 
 `setupAuto` loads the WASM core from the installed package; if your bundler
 cannot resolve package assets, see [Loading the WASM assets](#loading-the-wasm-assets).
 The device store keeps, in IndexedDB, what the library has already verified, so
 a reload does not start trust from scratch.
-
-Right after connecting, before any Group API, decide who vouches for your users'
-keys: your server (`setUserVerifier`, which gets a batch of requests and returns
-one boolean per request) or the user on first contact
-(`connection.useKeyContinuity()`). Every Group check that names a user trusts
-this answer; without one, PrivMX Bridge decides which key belongs to which user.
-See [Key continuity](https://docs.privmx.dev/docs/latest/start/tutorial-key-continuity) and
-[User verifier](https://docs.privmx.dev/docs/latest/start/tutorial-user-verifier).
 
 The rest of this README assumes `connection` is that Connection and `me` is
 `{ userId, pubKey }`.
