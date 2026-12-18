@@ -1,7 +1,7 @@
 {
   "name": "@simplito/privmx-webendpoint",
   "version": "2.9.0-dev",
-  "description": "End-to-end encryption SDK for web apps. Encrypt messages, files, database records, search and video in the browser, so your server stores only ciphertext.",
+  "description": "TypeScript SDK for end-to-end encrypted messaging, file storage, full-text search and audio/video in web apps. Your server and PrivMX Bridge store only ciphertext.",
   "author": "Simplito",
   "license": "PrivMX Free License",
   "repository": {

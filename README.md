@@ -31,9 +31,9 @@
 # PrivMX Web Endpoint
 
 PrivMX Web Endpoint is a TypeScript SDK for end-to-end encrypted messaging, file
-storage, search, and real-time media in the browser. A C++ cryptography core,
-compiled to WebAssembly, encrypts and decrypts everything on the device, and the
-**PrivMX Bridge** your app connects to holds only ciphertext.
+storage, full-text search and audio/video in web apps. Your server and
+**PrivMX Bridge** store only ciphertext: a C++ cryptography core, compiled to
+WebAssembly, encrypts and decrypts everything on the device.
 
 You work with two concepts. A **Group** is who you share with: a list of people
 with a key of its own. A **container** is what you share: Threads, Stores,
@@ -67,7 +67,7 @@ with it. The envelope is bound to where the value lives in your data, and
 `decrypt` checks that the author you expect wrote it.
 
 To run it, you need a browser page with cross-origin isolation (see
-[Before you start](#before-you-start)) and a running
+[Quick start](#quick-start)) and a running
 [PrivMX Bridge](https://docs.privmx.dev/docs/latest/start/quick-start); the SDK
 runs in browsers only.
 
@@ -76,8 +76,12 @@ runs in browsers only.
 ## Contents
 
 - [How it works](#how-it-works)
-- [Installation](#installation)
-- [Before you start](#before-you-start)
+- [Quick start](#quick-start)
+  - [1. Run a PrivMX Bridge](#1-run-a-privmx-bridge)
+  - [2. Install the package](#2-install-the-package)
+  - [3. Serve the page cross-origin isolated](#3-serve-the-page-cross-origin-isolated)
+  - [4. Create a key and register the user](#4-create-a-key-and-register-the-user)
+  - [5. Connect, and choose who vouches for keys](#5-connect-and-choose-who-vouches-for-keys)
 - [Working with Groups](#working-with-groups)
   - [1. Make a Group](#1-make-a-group)
   - [2. Add and remove people](#2-add-and-remove-people)
@@ -102,7 +106,6 @@ runs in browsers only.
 - [Error handling](#error-handling)
 - [Logging](#logging)
 - [Lifecycle](#lifecycle)
-- [Production checklist](#production-checklist)
 - [Packaging](#packaging)
 - [Building from source](#building-from-source)
 - [Testing](#testing)
@@ -139,15 +142,12 @@ Two words you will meet right away:
 
 ---
 
-## Installation
+## Quick start
 
-```bash
-npm install @simplito/privmx-webendpoint
-```
+### 1. Run a PrivMX Bridge
 
-You also need a running **PrivMX Bridge**. The quickest way to get one is the
-Dockerised CLI, which pulls the images and generates the keys and a Context for
-you:
+PrivMX Bridge is the server your app talks to. The Dockerised CLI pulls the
+images and generates the keys and a Context for you:
 
 ```bash
 git clone https://github.com/simplito/privmx-bridge-docker
@@ -156,45 +156,33 @@ cd privmx-bridge-docker
 ```
 
 It prints a Bridge URL, a Solution ID, a Context ID, and a **management API key**
-(`apiKeyId` and `apiKeySecret`) that stays on **your** server. The full
-walkthrough, including the Streams module, is in the
-[Quick Start](https://docs.privmx.dev/docs/latest/start/quick-start), and
+(`apiKeyId` and `apiKeySecret`) that stays on **your** server.
 [Deploy to a VPS](https://docs.privmx.dev/docs/latest/start/deploy-to-vps) covers a server install.
-[How PrivMX Works](https://docs.privmx.dev/docs/latest/start/how-it-works) explains what each part does.
 
----
+### 2. Install the package
 
-## Before you start
+```bash
+npm install @simplito/privmx-webendpoint
+```
 
-Four things have to be in place.
+### 3. Serve the page cross-origin isolated
 
-**1. Cross-origin isolation.** The core uses `SharedArrayBuffer`, which browsers
-only allow on an isolated page. Serve these two headers:
+The core uses `SharedArrayBuffer`, which browsers allow only on an isolated
+page. Serve these two headers, in development and in production:
 
 ```
 Cross-Origin-Opener-Policy: same-origin
 Cross-Origin-Embedder-Policy: require-corp
 ```
 
-In Vite that takes a five-line dev-server plugin. See
-[`example/vite/vite.config.ts`](example/vite/vite.config.ts), and serve the same
-headers in production.
+In Vite that takes a five-line dev-server plugin: see
+[`example/vite/vite.config.ts`](example/vite/vite.config.ts).
 
-**2. The WASM core.** `setupAuto()` finds the assets inside the installed
-package, so you copy nothing into `public/`. Call it once, before anything else:
+### 4. Create a key and register the user
 
-```ts
-import { setupAuto } from "@simplito/privmx-webendpoint";
-await setupAuto();
-```
-
-If your bundler cannot resolve package assets, copy them yourself and call
-`Endpoint.setup({ assetsBasePath: "/privmx" })`. See
-[Loading the WASM assets](#loading-the-wasm-assets).
-
-**3. A key, and a server that vouches for it.** Your app makes the private key
-in the browser and keeps it there. Send the **public** key to your backend, which
-registers it in the Context with the management API key:
+Your app makes the private key in the browser and keeps it there. Send the
+**public** key to your backend, which adds the user to the Context with the
+management API key:
 
 ```ts
 import { Endpoint } from "@simplito/privmx-webendpoint";
@@ -207,42 +195,37 @@ await fetch("/api/register-user", {
     method: "POST",
     body: JSON.stringify({ userId, pubKey }),
 });
-
-const connection = await Endpoint.connect(privateKey, solutionId, bridgeUrl);
 ```
 
-> That API key can administer your whole Solution, so keep it off the browser.
-> [`example/vite/src/server.ts`](example/vite/src/server.ts) shows the two Bridge
-> calls a backend makes: `manager/auth` and `context/addUserToContext`. It runs
-> inside the page so the examples need no server process, and it says so at the
-> top of the file.
+That API key can administer your whole Solution, so keep it off the browser.
+[`example/vite/src/server.ts`](example/vite/src/server.ts) shows the two Bridge
+calls your backend makes: `manager/auth` and `context/addUserToContext`.
 
-**4. A pin store, and who vouches for keys.** Pass a `deviceStore` to `setupAuto`
-(or `Endpoint.setup`): every connection then gets it as its pin store. Right after
-connecting, before any Group API, decide who vouches for your users' keys: your
-server (`setUserVerifier`) or the user on first contact (`useKeyContinuity`). Every Group check that names a user
-(`createdBy`, `expectedAuthor`, `immutableMembers`) trusts this answer; without
-one, PrivMX Bridge decides which key belongs to which user.
+### 5. Connect, and choose who vouches for keys
 
 ```ts
-import { IndexedDbDeviceStore, setupAuto } from "@simplito/privmx-webendpoint";
+import { Endpoint, IndexedDbDeviceStore, setupAuto } from "@simplito/privmx-webendpoint";
 
 await setupAuto({ deviceStore: new IndexedDbDeviceStore() });
+const connection = await Endpoint.connect(privateKey, solutionId, bridgeUrl);
+
 await connection.setUserVerifier({
     verify: async (requests) => askYourServer(requests),
 });
 ```
 
-`verify` gets a batch of requests and returns one boolean per request. With no
-server of your own, call `connection.useKeyContinuity()` instead.
+`setupAuto` loads the WASM core from the installed package; if your bundler
+cannot resolve package assets, see [Loading the WASM assets](#loading-the-wasm-assets).
+The device store keeps, in IndexedDB, what the library has already verified, so
+a reload does not start trust from scratch.
 
-The pin store also remembers how far the library verified each Group's and
-Space's signed history, and, with key continuity, the key accepted for each user.
-Without it every reload starts from first contact, so a Bridge that serves an
-older history or swaps a key after a reload is not caught. To keep the pins
-somewhere else, pass any `PinStore` (`load(key)`, and `save(key, blob, expected)`
-as a compare-and-swap) to `connection.setPinStore(store)` right after
-connecting: it throws once a Group API exists.
+Right after connecting, before any Group API, decide who vouches for your users'
+keys: your server (`setUserVerifier`, which gets a batch of requests and returns
+one boolean per request) or the user on first contact
+(`connection.useKeyContinuity()`). Every Group check that names a user trusts
+this answer; without one, PrivMX Bridge decides which key belongs to which user.
+See [Key continuity](https://docs.privmx.dev/docs/latest/start/tutorial-key-continuity) and
+[User verifier](https://docs.privmx.dev/docs/latest/start/tutorial-user-verifier).
 
 The rest of this README assumes `connection` is that Connection and `me` is
 `{ userId, pubKey }`.
@@ -327,88 +310,26 @@ one call. After a removal:
   which re-keys them for you.
 - A member who is still connected keeps reading with the key their session
   already holds. A fresh session does not.
-  Close the session too if you need the live case shut.
 
 Removal cost grows with the *logarithm* of the Group size, so Groups of a few
-thousand people are fine. For which key versions stay readable and for whom, see
-[Epochs](https://docs.privmx.dev/docs/latest/start/members-roles-and-rules#epochs).
+thousand people are fine.
 
-**Roles, rules, and a member whose key changed.** A role is not a key, so
-changing one moves nothing anybody reads with:
+**Roles and rules.** A role is not a key, so changing one moves nothing anybody
+reads with:
 
 ```ts
 await groups.setGroupRoles(groupId, [{ userId: "dana", role: "manager" }]);
-
 await groups.updateGroupRules(groupId, { addMembers: "members" });
 ```
 
-The second call lets any member add members. There are eight rules. Each is
-`"managers"`, `"members"` or `"nobody"`; roles and rules are kept and enforced by
-the Bridge, not signed (see [Group Rules](https://docs.privmx.dev/docs/latest/start/members-roles-and-rules#group-rules)).
-Pass them to `createGroup` too (`GroupClient.create` also takes the
-presets `"team"`, all defaults, and `"open"`, where members add members):
-
-| Rule | Allows | Default |
-|---|---|---|
-| `addMembers` | adding members | managers |
-| `removeMembers` | removing members | managers |
-| `replaceMemberKeys` | `replaceGroupMemberKeys` | managers |
-| `changeRoles` | granting or revoking the manager role | managers |
-| `changeRules` | `updateGroupRules` | managers |
-| `changeVisibility` | `setGroupVisibility` | managers |
-| `editPublicMeta` | `updateGroupPublicMeta` | managers |
-| `editPrivateMeta` | `updateGroupPrivateMeta` | managers |
-
-An operation needs every rule it touches: adding or removing a **manager** also
-needs `changeRoles`. Some things have no rule: any member may rotate the key
-and renew their own leaf, nobody removes themselves (another member does), and a
-Group with managers always keeps at least one. `createImmutable` sets
-`addMembers`, `removeMembers`, `changeRoles` and `changeRules` to `"nobody"`; as
-rules are the Bridge's, `open(subject, { immutableMembers })` is what checks the
-signed roster.
-
-A member who lost the Group's current key can still remove someone, but that
-abandons the Group's history for everyone, so it also needs `changeRules`,
-`editPublicMeta` and `editPrivateMeta`. Otherwise recover the key with
-`renewIdentity` first, or leave the removal to another member.
-
-Every membership and key change above is a signed statement, and `getGroupLog`
-returns them all, verified from the Group's creation. Role and rule changes are
-not in it.
-
-```ts
-const { readItems } = await groups.getGroupLog(groupId, { skip: 0, limit: 20, sortOrder: "desc" });
-for (const entry of readItems) console.log(entry.seq, entry.kind, entry.author);
-```
-
-A member whose identity key was replaced stays on the roster but can open
-nothing. With the old key at hand they fix it themselves, once, on
-connecting; without it, somebody else lets them back in:
-
-```ts
-await connection.renewIdentity(previousPrivKeyWif);
-
-await groups.replaceGroupMemberKeys(groupId, ["dana"]);
-```
-
-The first call is the member's own, with the old key at hand. The second is
-somebody else's, after checking the new key is Dana's: it starts a new key
-version, and Dana keeps her seat.
-
-The replacement wraps to the key the Context lists for Dana now, so whether that key
-is hers is your `UserVerifierInterface`'s answer. With no service to ask, a
-connection can keep to key continuity instead: it remembers the first key it
-sees each user with and refuses any other until told the change is genuine.
-Turn it on right after connecting:
-
-```ts
-await connection.useKeyContinuity();
-await connection.acceptKeyChange(contextId, "dana", danaOldPubKey, danaPubKey);
-```
-
-`decrypt` checks an envelope against the keys valid now. Once `acceptKeyChange`
-or `renewIdentity` retires a key, `decrypt` refuses whatever that key signed, so
-re-encrypt what must stay readable before the change.
+The second call lets any member add members. Eight rules decide who may add and
+remove members, change roles, rules and visibility, replace member keys, and
+edit the metadata. Each is `"managers"` (the default), `"members"` or
+`"nobody"`, and the Bridge keeps and enforces them. Every membership and key
+change, on the other hand, is a signed statement, and `getGroupLog` returns them
+verified from the Group's creation. The full rules table, key versions, and what
+happens when a member's own key changes are in
+[Members, Roles and Rules](https://docs.privmx.dev/docs/latest/start/members-roles-and-rules).
 
 ### 3. Encrypt something for a Group
 
@@ -536,38 +457,12 @@ The chunked calls underneath (`beginFileEncryption`, `encryptFileChunk`,
 #### Many small items in order
 
 For edits of a shared document, live captions or cursors, signing every item is
-too slow. A **sequence** signs once, in its header, and then seals each item
-under the sequence's own key with its position. Every so often (64 items by
-default) the author signs a checkpoint over everything so far. The writer sends
-the header first, then each item, and a `mark` whenever a checkpoint was due:
-
-```ts
-const ops = await groups.beginSequence(groupId, ["my-app", "doc", id(docId), "ops"]);
-send(await groups.getSequenceHeader(ops));
-
-const { item, mark } = await groups.appendToSequence(ops, edit);
-send(item);
-if (mark) send(mark);
-```
-
-```ts
-const reading = await groups.openSequence(groupId, ["my-app", "doc", id(docId), "ops"], header, {
-    expectedAuthor: authorId,
-});
-const { data, missing } = await groups.readSequenceItem(reading, item);
-const { attestedFrom, attestedItems } = await groups.verifySequenceMark(reading, mark);
-```
-
-You can read an item as soon as it arrives: at that point you know a member of
-the Group made it and where it belongs. Proof that the **author** made it comes
-with the next checkpoint, when `verifySequenceMark` confirms items
-`attestedFrom .. attestedItems-1`. `GroupClient`'s `decryptSequence` tracks these
-ranges for you; its `verified` event carries `verifiedUpTo`, the end of the
-prefix confirmed with no gap.
-
-A sequence ends with its epoch. After a removal, `appendToSequence` fails with
-`ENVELOPE_STALE_EPOCH` and you begin a new one, so the removed member reads
-nothing new.
+too slow. A **sequence** (`beginSequence`, `appendToSequence`, `openSequence`)
+signs once in its header, seals each item under the sequence's own key, and has
+the author sign a checkpoint every 64 items. A reader opens each item at once
+and learns that the author wrote it at the next checkpoint. `GroupClient`'s
+`encryptSequence` and `decryptSequence` keep track of that for you. See
+[Sequences](https://docs.privmx.dev/docs/latest/start/group-files#sequences).
 
 ### 5. Senders with no account
 
@@ -700,62 +595,12 @@ Pick the pair that fits the entity:
 Never "open it, and create it if it is not there". That is how a Group someone
 else made under your subject gets used.
 
-To write for a Group you are not in, you name it by its subject and creator,
-and the library reads its public key. A non-member sees that key only when the
-Group was created with `{ visibleTo: "context" }` (the default, `"members"`,
-hides it), so create every Group that outsiders write to that way:
-
-```ts
-const billing = await client.create(
-    ["chat-app", "billing"],
-    [{ user: me, role: "manager" }],
-    { visibleTo: "context" },
-);
-const billingOwnerId = billing.createdBy;
-
-await chat.encrypt(["note", id(noteId)], strToUint8("Invoice sent"), {
-    alsoFor: [{ subject: ["chat-app", "billing"], createdBy: billingOwnerId }],
-});
-
-const outsider = await client.openAsOutsider({
-    subject: ["chat-app", "chat", id(chatRow.chatId)],
-    createdBy: chatRow.createdBy,
-});
-await outsider.encrypt(["lab", id(noteId)], strToUint8("CRP 3.1"));
-```
-
-`openAsOutsider` gives a writer that is not a member: it writes, and reads
-nothing back. The chat Group has to be visible to the Context for it, and for
-billing's read below.
-
-Billing reads the note it got through `alsoFor` with `decryptShared`, naming the
-author's Group with its creator, as everywhere else:
-
-```ts
-const shared = await client.decryptShared(
-    { subject: ["chat-app", "chat", id(chatRow.chatId)], createdBy: chatRow.createdBy },
-    ["note", id(noteId)],
-    sealedNote,
-    { expectedAuthor: row.authorId },
-);
-if (!shared.senderIsMember) throw new Error("the sender is not confirmed as a member");
-```
-
-Files go through the Group as streams, and members hear about new data through
-signals, which arrive only when they opened and verified:
-
-```ts
-const sealer = chat.encryptFile(["scan", id(scanId)]);
-await file.stream().pipeThrough(sealer).pipeTo(myBucket.upload(scanId));
-await myDb.scans.insert({ scanId, envelope: await sealer.envelope });
-
-const stop = await chat.onSignal("presence", (signal) => {
-    showPresence(signal.senderPubKey, signal.data);
-});
-```
-
-A signal's `claimedUserId` is PrivMX Bridge's word: map `senderPubKey` to a user
-yourself.
+Outsiders can write to a Group too. `alsoFor` adds other Groups as readers of
+one value, `openAsOutsider` gives a non-member a writer that reads nothing back,
+and `encryptFile` and `onSignal` cover files and live signals. A Group that
+outsiders name has to be created with `{ visibleTo: "context" }`, so they can
+read its public key. See [Create and Open Groups](https://docs.privmx.dev/docs/latest/start/create-and-open-groups) and
+[Group Writers](https://docs.privmx.dev/docs/latest/start/group-writers).
 
 #### One key for several Groups
 
@@ -783,37 +628,10 @@ if (!opened.origin.authorAccess) {
 ```
 
 Check `authorAccess`: it is `false`, or `null` when you cannot see the author's
-Group. Someone removed from a team still holds the Space's key
-until it is replaced, so the key alone does not say the author had access. A
-file read from a Space reports it too, on `info` (`(await reader.info).authorAccess`),
-and a sequence on `spaceOrigin`. The
-Bridge marks the Space as stale after such a removal and the next write
-replaces the key first. To close the window at once, call `space.rotateKey()`
-right after the removal.
-
-`space.onChange(callback)` tells you when that happens, or anything else about
-the Space moves (`event.data.changeKind`: `keyStale`, `keyRotated`,
-`recipientsAdded`, `recipientsRemoved`, `metaUpdated`, `rolesChanged`,
-`rulesUpdated`, `deleted`). The event is the Bridge's word; `space.state()`
-after it reads and verifies.
-
-A Space has eight rules, kept and enforced by the Bridge as a Group's are. Each
-is `"managers"`, `"members"` or `"nobody"`:
-
-| Rule | Allows | Default |
-|---|---|---|
-| `addGroupRecipients` | adding a recipient Group | managers |
-| `addUserRecipients` | adding a recipient user | managers |
-| `removeRecipients` | removing recipients | managers |
-| `changeRoles` | `space.setRoles` | managers |
-| `changeRules` | `space.updateRules` | managers |
-| `rotateKey` | `space.rotateKey` (never `"nobody"`) | members |
-| `editPublicMeta` | `space.updatePublicMeta` | managers |
-| `editPrivateMeta` | `space.updatePrivateMeta` | managers |
-
-An addition of both kinds takes both add rules, and adding a manager also takes
-`changeRoles`. Pass rules to `createSpace` in `opts.rules`; `space.updateRules`
-changes only the rules it names (at least one).
+Group. Someone removed from a team still holds the Space's key until it is
+replaced, so the key alone does not say the author had access. Call
+`space.rotateKey()` right after a removal to close that window at once. Rules,
+events and the rest are in [Spaces](https://docs.privmx.dev/docs/latest/start/spaces).
 
 ---
 
@@ -996,10 +814,9 @@ a Thread and an Index, including the batching above.
 
 ### Keep downloaded chunks across reloads
 
-An index lives in Store files, and the library caches their encrypted chunks in
-memory (32 MiB by default, `setup({ memoryCacheBytes })`). A page reload empties
-that cache, so the first search downloads the index again. Keep the chunks in
-the device store to read them from the device instead:
+The library caches encrypted chunks of Store files, an index among them, in
+memory (32 MiB by default, `setup({ memoryCacheBytes })`). To keep them across
+reloads, store them on the device:
 
 ```ts
 import { IndexedDbDeviceStore, setupAuto } from "@simplito/privmx-webendpoint";
@@ -1010,12 +827,8 @@ await setupAuto({
 });
 ```
 
-It covers every Store file too. The cache holds ciphertext only, and the library
-checks each chunk against the file's hash, so a changed entry is downloaded again.
-It does reveal which files the user read, also after logout: on a shared device,
-call `Endpoint.clearCache()` when the user logs out (it keeps the pins). Set it in
-`setup()`, before the first connection; the library fixes the cache at the first
-connection. `cache.chunks: "off"` turns caching off.
+The cache holds ciphertext only, but it reveals which files the user read, so on
+a shared device call `Endpoint.clearCache()` when the user logs out.
 
 ---
 
@@ -1090,18 +903,8 @@ whatever interval your UI needs.
 
 ## Small helpers
 
-Four things come up in every project, so the SDK ships them. Import from the
+Three things come up in every project, so the SDK ships them. Import from the
 package root.
-
-**Turn a Group you already hold into a grant.** `grantFor` (see
-[Giving a Group access](#giving-a-group-access)) reads the Group first;
-`groupGrant` builds the same grant from a Group you have read already:
-
-```ts
-import { groupGrant } from "@simplito/privmx-webendpoint";
-
-const heldGrant = groupGrant(group, "manager");
-```
 
 **Turn ids into users with keys.** `Thread.users` and its siblings hold ids,
 while `update*` and `rotate*Keys` want public keys:
@@ -1307,25 +1110,11 @@ again and retry.
 `EventErrorCode`, `StreamRoomErrorCode`.
 
 The checks `GroupClient` makes itself (who created a Group, its exact members,
-whether its history verified) reject with `GroupClientError`, which is a
-`NativeError` too, with a `GroupErrorCode`. So one branch covers both:
-
-```ts
-import { NativeError, GroupErrorCode, id } from "@simplito/privmx-webendpoint";
-
-try {
-  await client.open(["chat-app", "chat", id(chatRow.chatId)], { createdBy: chatRow.createdBy });
-} catch (e) {
-  if (!(e instanceof NativeError)) throw e;
-  if (e.code === GroupErrorCode.GROUP_DOES_NOT_EXIST) showNotCreatedYet();
-  else if (e.code === GroupErrorCode.GROUP_WRONG_CREATOR || e.code === GroupErrorCode.GROUP_HISTORY_FORK) reportAttack(e);
-  else throw e;
-}
-```
-
-`GROUP_DOES_NOT_EXIST` means nobody created the Group yet. `GROUP_WRONG_CREATOR`
-means someone else created a Group under this subject, and `GROUP_HISTORY_FORK`
-means PrivMX Bridge served another history. Both are attacks: never retry them.
+whether its history verified) reject with `GroupClientError`, a `NativeError`
+with a `GroupErrorCode`. `GROUP_WRONG_CREATOR` and `GROUP_HISTORY_FORK` mean
+someone else created a Group under your subject or PrivMX Bridge served another
+history. Treat both as attacks: never retry them. See
+[Errors](https://docs.privmx.dev/docs/latest/start/errors).
 
 ---
 
@@ -1356,33 +1145,8 @@ setup()  -->  connect() / connectPublic()  -->  connection.getXApi()  -->  …wo
 sessions and the E2EE worker), so you clean up nothing per API. Calling a method
 on an API after disconnect throws.
 
----
-
-## Production checklist
-
-- **Connection:** point the Bridge URL at `https://`, and pass `bridgePubKey` and
-  `bridgeInstanceId` to `connect`, so the connection refuses a server that
-  impersonates your PrivMX Bridge.
-- **Cross-origin isolation:** serve `Cross-Origin-Opener-Policy: same-origin` and
-  `Cross-Origin-Embedder-Policy: require-corp` (see the Vite guide above).
-- **Worker threads:** `setup({ workerCount })` sets the async-engine pool (default 4,
-  min 2); raise it for heavy parallel file transfers.
-- **Memory:** the WASM heap is fixed at 248 MiB, so stream large files in chunks rather
-  than buffering whole files in memory on top of it.
-- **Chunk cache:** the in-memory chunk cache defaults to 32 MiB of that heap
-  (`setup({ memoryCacheBytes })`); add `cache: { chunks: "device" }` beside a
-  `deviceStore` to keep downloaded chunks across reloads (see
-  [Keep downloaded chunks across reloads](#keep-downloaded-chunks-across-reloads)).
-- **Compression:** the `.wasm` is ~8 MB; serve it gzip/brotli (brotli ≈ −70%).
-- **Errors:** treat `NativeError` as your typed failure channel (see above).
-- **Groups:** pass `deviceStore: new IndexedDbDeviceStore()` to `setupAuto`, so what
-  was verified survives a reload, and right after connecting call
-  `connection.setUserVerifier(...)` (or `useKeyContinuity()`), so user IDs in Group
-  checks are bound to the right keys. See [Before you start](#before-you-start).
-- **Pins:** keep the pin store on the device, never on a server, and do not clear
-  it when the user logs out; `Endpoint.clearCache()` keeps it.
-
-The full list is in [Production Checklist](https://docs.privmx.dev/docs/latest/start/production-checklist).
+Before you ship, go through the
+[Production Checklist](https://docs.privmx.dev/docs/latest/start/production-checklist).
 
 ---
 
