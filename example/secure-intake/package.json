@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "update-sdk": "npm install ../../builds/privmx-webendpoint-latest.tgz"
   },
   "dependencies": {
     "@simplito/privmx-webendpoint": "file:../../builds/privmx-webendpoint-latest.tgz",

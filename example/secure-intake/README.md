@@ -8,10 +8,13 @@ no Thread, no Store, no Inbox, no Search. The only other API in the code is
 `CryptoApi`, to generate your key.
 
 ```bash
-scripts/example_bridge                  # from the repo root: a local Bridge
-npm run build-package
+npm run build && npm run build-package  # from the repo root: the SDK
+scripts/example_bridge                  # a local Bridge, writes .env.local here
 cd example/secure-intake && npm install && npm run dev
 ```
+
+After rebuilding the SDK, run `npm run update-sdk` here: a plain `npm install`
+keeps the old copy in `node_modules`.
 
 ## What the two panes show
 

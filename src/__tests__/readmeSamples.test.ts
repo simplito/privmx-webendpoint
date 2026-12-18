@@ -44,7 +44,6 @@ const PLACEHOLDERS: Record<string, string> = {
     danaOldPubKey: "string",
     previousPrivKeyWif: "string",
     // APIs and values earlier blocks produce
-    conn: "__Connection",
     groups: "__GroupApi",
     threads: "__ThreadApi",
     store: "__StoreApi",
@@ -76,6 +75,9 @@ const PLACEHOLDERS: Record<string, string> = {
     body: "Uint8Array",
     myDb: "any",
     strToUint8: "(text: string) => Uint8Array",
+    reopenAndRetry: "() => Promise<void>",
+    showNotCreatedYet: "() => void",
+    reportAttack: "(e: unknown) => void",
     docId: "string",
     uploadedBy: "string",
     authorId: "string",
